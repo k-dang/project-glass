@@ -394,7 +394,7 @@ const turnLabel = (turn: Turn) =>
         Thread: () => messageLabel(turn),
         AgentMessage: () => messageLabel(turn),
         StartedByLead: () => messageLabel(turn),
-        DecisionAnswered: answeredText,
+        DecisionAnswered: (answered) => answeredText(answered, turn.message),
         QuestionAnswered: () => messageLabel(turn),
         Update: ({ subscriptions, cutOff }) =>
           subscriptions.length === 0

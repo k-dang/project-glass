@@ -249,8 +249,9 @@ _Avoid_: Linked PR, agent PR
 
 **Standing**:
 What a Thread is doing now, one of five: Waiting on the user, Working on a Turn, Backgrounded (its
-Turn ended, and a background task still runs or has ended and is about to start a Turn), Idle, or
-Settled. A Thread also counts as Waiting while a Side chat of its waits, and as Backgrounded while one
+Turn ended, and a subagent still runs or a background task has ended and is about to start a Turn), Idle, or
+Settled. A background command that still runs, such as a dev server, leaves a Thread Idle, but keeps it from
+being Settled. A Thread also counts as Waiting while a Side chat of its waits, and as Backgrounded while one
 works. All but Waiting and Working also say how its last Turn ended and whether that is unseen. A
 Lead's Update that finishes without a word to the user leaves nothing unseen, though a reply before it
 stays unseen until read. A Lead's started Thread shows a Failed, Cut off or Interrupted ending until its next Turn. The
@@ -294,12 +295,12 @@ ends the current Session and begins the next; an ended Session stays readable bu
 _Avoid_: Past chat, Past conversation, history, archived chat
 
 **Started work update**:
-An Update carrying the Events of a Thread another Thread started: it finished for the
-first time or in answer to a message, failed, asks a Question, one of its PRs merged or closed, or, unless
-the starter is a Lead, it waits on a Permission request. A Turn that ends with background tasks still
-running isn't a finish. A Lead hears of a finish once the checks on that Thread's open PRs have ended, or
-after 15 minutes. Messaging a Thread counts as starting work, except when a Thread messages the one that
-started it.
+An Update carrying the Events of a Thread another Thread started: it finished (for the first time, in
+answer to a message, or in a Turn that background work started), failed, asks a Question, one of its PRs
+merged or closed, or, unless the starter is a Lead, it waits on a Permission request. A Turn that ends with
+subagents still running isn't a finish, but one that leaves only commands running is. A Lead hears of a
+finish once the checks on that Thread's open PRs have ended, or after 15 minutes. Messaging a Thread counts
+as starting work, except when a Thread messages the one that started it.
 _Avoid_: Global chat update, notification, event, wake-up
 
 **Lead**:
@@ -326,8 +327,8 @@ _Avoid_: Scope, role, system prompt, instructions
 What a Lead asks the user, about one of its Threads or about none: one to four questions, each with two to four options or none, which the
 user answers by picking one, in their own words, or both. A question marked skippable falls back to its
 recommended option. It can come with what to look at: small diagrams, or a Visualization such as a
-mockup of the options. The user then answers it under those in the Artifact view, opened from Needs
-you, and otherwise in Needs you itself. The answers go to the Lead.
+mockup of the options. The user answers it in Needs you, one question at a time, or under what there
+is to look at in the Artifact view, opened from there. The answers go to the Lead.
 _Avoid_: Ask (the user asks those), poll, choices
 
 **Plan**:

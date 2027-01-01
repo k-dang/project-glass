@@ -43,7 +43,7 @@ const sameFacts = (a: StandingFacts, b: StandingFacts) =>
   a.thread.forReview === b.thread.forReview &&
   a.waiting === b.waiting &&
   a.running === b.running &&
-  a.backgrounded === b.backgrounded &&
+  a.background === b.background &&
   a.lastEnd === b.lastEnd &&
   a.lastEndUnseen === b.lastEndUnseen &&
   sameStates(a.pullRequests, b.pullRequests) &&
@@ -74,7 +74,7 @@ export class ThreadStandings extends Context.Service<
         threads.watch().pipe(Stream.orDie),
         pullRequests.watch().pipe(Stream.map(pullRequestsByThread)),
         transcripts.running,
-        transcripts.backgrounded,
+        transcripts.backgroundActivity,
         transcripts.waiting,
         transcripts.unseen,
         transcripts.ended,
@@ -85,7 +85,17 @@ export class ThreadStandings extends Context.Service<
           () => new Map<string, StandingRow>(),
           (
             previous,
-            [all, states, running, backgrounded, waiting, unseen, ended, keptGoing, settledByHand],
+            [
+              all,
+              states,
+              running,
+              backgroundActivity,
+              waiting,
+              unseen,
+              ended,
+              keptGoing,
+              settledByHand,
+            ],
           ) => {
             const next = new Map<string, StandingRow>()
             const settled: Thread[] = []
@@ -101,7 +111,7 @@ export class ThreadStandings extends Context.Service<
 
               const facts: StandingFacts = {
                 thread,
-                ...activityWithSideChats(id, beside, { waiting, running, backgrounded }),
+                ...activityWithSideChats(id, beside, { waiting, running, backgroundActivity }),
                 lastEnd: unseen.get(id) ?? ended.get(id),
                 lastEndUnseen: unseen.has(id),
                 pullRequests: (states[id] ?? []).map(({ state }) => state),
@@ -148,11 +158,11 @@ export class ThreadStandings extends Context.Service<
 
         const waiting = yield* transcripts.waitingNow
         const running = yield* transcripts.runningNow
-        const backgrounded = yield* transcripts.backgroundedNow
+        const backgroundActivity = yield* transcripts.backgroundActivityNow
 
         return isSettledBy({
           thread,
-          ...activityWithSideChats(threadId, sideChats, { waiting, running, backgrounded }),
+          ...activityWithSideChats(threadId, sideChats, { waiting, running, backgroundActivity }),
           pullRequests: opened.map(({ state }) => state),
           keptGoing,
           settledByHand,

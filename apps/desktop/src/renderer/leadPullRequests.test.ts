@@ -1,14 +1,12 @@
-import { PullRequestMerged, PullRequestOpen, PullRequestRef } from "@glass/contracts"
+import { PullRequestMerged, PullRequestRef } from "@glass/contracts"
 import { Array as Arr, DateTime } from "effect"
 import { expect, it } from "vite-plus/test"
-import { inOrder, type LeadPullRequest, openStatus } from "./leadPullRequests"
+import { inOrder, type LeadPullRequest } from "./leadPullRequests"
+import { openStatus } from "./pullRequestUrgency"
 import { mergedLabel } from "./status"
 import { openWith } from "../../../server/test/openWith"
 
 const clear = openWith("passing")
-
-const label = (change: Partial<PullRequestOpen>, threadIsWorking = false) =>
-  openStatus({ ...clear, ...change }, threadIsWorking).label
 
 const pullRequest = (
   repo: string,
@@ -20,36 +18,6 @@ const pullRequest = (
   title: "Greet",
   state,
   status,
-})
-
-it("says what GitHub knows about an open PR, or that its Thread still works", () => {
-  expect(label({})).toBe("Checks passing")
-  expect(label({ checks: "unavailable" })).toBe("Open")
-  expect(label({ mergeConflict: true })).toBe("Conflicts")
-  expect(label({ checks: "failing" })).toBe("Checks failing")
-  expect(label({ changesRequested: true })).toBe("Changes requested")
-  expect(label({ isDraft: true })).toBe("Draft")
-  expect(label({}, true)).toBe("Thread still working")
-  expect(label({ checks: "running" })).toBe("Checks running")
-  expect(label({ checks: "unavailable", mergeConflict: null })).toBe("Checks unavailable")
-  expect(label({ mergeConflict: null })).toBe("Conflicts unknown")
-})
-
-it("shows the status most in the way as each one above it clears", () => {
-  const all = {
-    checks: "failing",
-    isDraft: true,
-    mergeConflict: true,
-    changesRequested: true,
-  } as const
-
-  expect(label(all, true)).toBe("Conflicts")
-  expect(label({ ...all, mergeConflict: null }, true)).toBe("Checks failing")
-  expect(label({ ...all, mergeConflict: null, checks: "running" }, true)).toBe("Changes requested")
-  expect(label({ isDraft: true, mergeConflict: null, checks: "running" }, true)).toBe("Draft")
-  expect(label({ mergeConflict: null, checks: "running" }, true)).toBe("Thread still working")
-  expect(label({ mergeConflict: null, checks: "running" }, false)).toBe("Checks running")
-  expect(label({ mergeConflict: null, checks: "unavailable" }, false)).toBe("Checks unavailable")
 })
 
 it("orders open PRs first, then the rest, whatever order they came in", () => {

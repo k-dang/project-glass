@@ -234,24 +234,25 @@ export const GlassSource = Layer.effectDiscard(
     ) {
       const { question, startedBy } = thread
 
-      if ((yield* transcripts.backgroundedNow).has(turn.threadId)) return null
+      if ((yield* transcripts.backgroundActivityNow).get(turn.threadId) === "reportsBack")
+        return null
 
       const forLead = isStartedByLead(thread, listed)
 
       const last = yield* lastFinishOf(turn.threadId)
 
-      const sender =
+      const promptedBy =
         last === undefined
           ? null
-          : yield* transcripts.messageSenderBetween(turn.threadId, last.event.endedAt, turn.endedAt)
+          : yield* transcripts.promptedBetween(turn.threadId, last.event.endedAt, turn.endedAt)
 
-      const asked = last === undefined || sender !== null
+      const prompted = last === undefined || promptedBy !== null
 
-      if (!asked && !forLead) return null
+      if (!prompted && !forLead) return null
 
       const planAnswersTurn =
         question?.planDoc !== undefined &&
-        (sender === "user" ||
+        (promptedBy === "user" ||
           last === undefined ||
           DateTime.isGreaterThan(question.askedAt, last.event.endedAt))
 
@@ -266,7 +267,7 @@ export const GlassSource = Layer.effectDiscard(
 
       const about = yield* eventsAbout(read?.open ?? [])
 
-      if (!asked) {
+      if (!prompted) {
         if (!failedSince(last, openPullRequests, about)) return null
 
         if (yield* standings.isSettled(turn.threadId)) return null
@@ -412,9 +413,11 @@ export const GlassSource = Layer.effectDiscard(
                   ),
                   Stream.changesWith((a, b) => a.every((one, index) => one === b[index])),
                 ),
-                transcripts.backgrounded.pipe(
-                  Stream.map((backgrounded) =>
-                    [...ofThreads.keys()].filter((threadId) => backgrounded.has(threadId)).join(),
+                transcripts.backgroundActivity.pipe(
+                  Stream.map((backgroundActivity) =>
+                    [...ofThreads.keys()]
+                      .filter((threadId) => backgroundActivity.get(threadId) === "reportsBack")
+                      .join(),
                   ),
                   Stream.changes,
                 ),

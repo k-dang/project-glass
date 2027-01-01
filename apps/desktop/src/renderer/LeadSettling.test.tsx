@@ -3,6 +3,7 @@ import {
   ListedSchedule,
   OnceSchedule,
   ScheduleSubject,
+  StandingIdle,
   StandingSettled,
   StandingWaiting,
   StandingWorking,
@@ -133,6 +134,19 @@ it("settles a Lead with nothing going right away", async () => {
   await settleFromHome(user)
   expect((await next(settles)).payload).toEqual({ threadId: lead.id })
   expect(screen.queryByRole("alertdialog")).toBeNull()
+})
+
+it("names a command that settling a Lead stops in a Thread that already replied", async () => {
+  const { user } = mountLead({
+    WatchThreadStandings: standings({
+      started: StandingIdle.make({ ended: null, unseen: false, commandRunning: true }),
+    }),
+    WatchSchedules: () => Stream.make([]),
+  })
+
+  await settleFromHome(user)
+  const dialog = await screen.findByRole("alertdialog", { name: "Settle Greeter?" })
+  expect(within(dialog).getByRole("listitem").textContent).toBe("Say hiCommand running")
 })
 
 it("still asks when it can't read the Schedules", async () => {

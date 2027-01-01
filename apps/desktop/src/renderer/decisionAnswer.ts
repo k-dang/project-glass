@@ -12,7 +12,7 @@ export const noAnswer: QuestionAnswer = { picked: null, text: "" }
 const textOf = ({ picked, text }: QuestionAnswer) =>
   writtenAnswer(picked === null ? [] : [picked], text)
 
-const isAnswered = (answer: QuestionAnswer = noAnswer) => textOf(answer) !== ""
+export const isAnswered = (answer: QuestionAnswer = noAnswer) => textOf(answer) !== ""
 
 export const unanswered = (
   { questions }: Decision,
@@ -40,6 +40,13 @@ export const decisionMessage = (
       (question, index) => `- ${question.ask} ${written(question, answers[index])}`,
     ),
   ].join("\n")
+
+export const answersIn = (message: string): string =>
+  `\n${message}`
+    .split("\n- ")
+    .slice(1)
+    .map((answered) => answered.replaceAll(/\s+/g, " "))
+    .join(" · ")
 
 export const onlyAnswer = (
   { decision, planDoc }: LeadQuestion,

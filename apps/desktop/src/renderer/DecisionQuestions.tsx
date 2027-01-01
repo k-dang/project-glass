@@ -67,13 +67,13 @@ interface TableLook {
 
 const narrowTable = {
   heading: "hidden @sm:grid",
-  cell: "pl-6.5 @sm:pl-0",
+  cell: "grid grid-cols-[5.25rem_1fr] pl-6.5 @sm:flex @sm:flex-col @sm:pl-0",
   quality: "@sm:sr-only",
 }
 
 const wideTable = {
   heading: "hidden @lg:grid",
-  cell: "pl-6.5 @lg:pl-0",
+  cell: "grid grid-cols-[5.25rem_1fr] pl-6.5 @lg:flex @lg:flex-col @lg:pl-0",
   quality: "@lg:sr-only",
 }
 
@@ -98,7 +98,7 @@ function OptionRow(props: {
   return (
     <Label
       className={cn(
-        "grid cursor-pointer items-start gap-x-3 gap-y-2 rounded-md border px-3 py-2.5 leading-snug font-normal hover:bg-muted/50",
+        "grid cursor-pointer items-start gap-x-3 gap-y-1 rounded-md border px-3 py-2.5 leading-snug font-normal hover:bg-muted/50",
         option.tradeoffs !== undefined && look.row,
         pickable,
       )}
@@ -108,18 +108,22 @@ function OptionRow(props: {
           <RadioGroupItem value={option.label} onClick={onPress} />
         </span>
         <span className="flex min-w-0 flex-col items-start gap-1">
-          <span className="font-medium break-words">{option.label}</span>
-          <Marks option={option} skippable={skippable} />
+          <span className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
+            <span className="min-w-0 font-medium break-words">{option.label}</span>
+            <Marks option={option} skippable={skippable} />
+          </span>
           {option.why !== undefined && (
             <span className="text-xs text-pretty text-muted-foreground">{option.why}</span>
           )}
         </span>
       </span>
       {option.tradeoffs?.map(({ quality, level, because }) => (
-        <span key={quality} className={cn("flex min-w-0 flex-col gap-0.5 text-xs", look.cell)}>
-          <span className={cn("text-muted-foreground", look.quality)}>{quality}</span>
+        <span key={quality} className={cn("min-w-0 gap-0.5 text-xs", look.cell)}>
           <Level level={level} />
-          <span className="text-pretty text-muted-foreground">{because}</span>
+          <span className="min-w-0 text-pretty text-muted-foreground">
+            <span className={cn("text-foreground", look.quality)}>{quality}: </span>
+            {because}
+          </span>
         </span>
       ))}
     </Label>
@@ -195,7 +199,7 @@ function QuestionOptions(props: {
   )
 }
 
-function OwnChoices({ choices }: { choices: ReadonlyArray<string> }) {
+export function OwnChoices({ choices }: { choices: ReadonlyArray<string> }) {
   return (
     <Collapsible>
       <CollapsibleTrigger className="group flex w-full items-center gap-1.5 py-1 text-left text-sm font-medium">
@@ -218,70 +222,87 @@ function OwnChoices({ choices }: { choices: ReadonlyArray<string> }) {
   )
 }
 
+export const focusAnswer = (within: Element | null | undefined) =>
+  (
+    within?.querySelector<HTMLElement>("[role=radio][aria-checked=true]") ??
+    within?.querySelector<HTMLElement>("[role=radio], textarea")
+  )?.focus({ preventScroll: true })
+
+export function QuestionField(props: {
+  question: DecisionQuestion
+  number: number | null
+  changed?: boolean
+  answer: QuestionAnswer
+  sending: boolean
+  onAnswer: ((answer: QuestionAnswer) => void) | null
+}) {
+  const { question, number, changed = false, answer, sending, onAnswer } = props
+  const { ask, lean, options = [] } = question
+  const labelledBy = useId()
+
+  return (
+    <fieldset
+      aria-labelledby={labelledBy}
+      className={cn(
+        "flex min-w-0 flex-col gap-2.5 py-3",
+        changed && "border-l-2 border-l-info pl-3",
+      )}
+    >
+      <div className="flex flex-col gap-0.5">
+        <p id={labelledBy} className="font-medium text-pretty break-words">
+          {number !== null && `${number}. `}
+          {ask}
+        </p>
+        {changed && <p className="text-xs text-info">Changed</p>}
+        {lean !== undefined && <p className="text-xs text-pretty text-muted-foreground">{lean}</p>}
+      </div>
+      {options.length > 0 && (
+        <QuestionOptions
+          question={question}
+          labelledBy={labelledBy}
+          picked={answer.picked}
+          onPick={onAnswer === null || sending ? null : (picked) => onAnswer({ ...answer, picked })}
+        />
+      )}
+      {onAnswer !== null && (
+        <OwnAnswer
+          hasChoices={options.length > 0}
+          chosen={answer.picked === null ? [] : [answer.picked]}
+          typed={answer.text}
+          readOnly={sending}
+          onType={(text) => onAnswer({ ...answer, text })}
+        />
+      )}
+    </fieldset>
+  )
+}
+
 export function DecisionQuestions(props: {
   decision: Decision
   changed?: ReadonlyArray<string> | undefined
   answers: ReadonlyArray<QuestionAnswer>
   sending?: boolean
   onChange: ((question: DecisionQuestion, answer: QuestionAnswer) => void) | null
-  className?: string
 }) {
   const { decision, changed = [], answers, sending = false, onChange } = props
-  const id = useId()
+  const { questions, ownChoices } = decision
 
   return (
-    <div className={cn("@container flex flex-col divide-y", props.className)}>
-      {decision.questions.map((question, index) => {
-        const { ask, lean, options = [] } = question
-        const answer = answers[index] ?? noAnswer
-        const labelledBy = `${id}-${index}`
-
-        return (
-          <fieldset
-            key={ask}
-            aria-labelledby={labelledBy}
-            className={cn(
-              "flex min-w-0 flex-col gap-2.5 py-3",
-              changed.includes(ask) && "border-l-2 border-l-info pl-3",
-            )}
-          >
-            <div className="flex flex-col gap-0.5">
-              <p id={labelledBy} className="font-medium text-pretty break-words">
-                {decision.questions.length > 1 && `${index + 1}. `}
-                {ask}
-              </p>
-              {changed.includes(ask) && <p className="text-xs text-info">Changed</p>}
-              {lean !== undefined && (
-                <p className="text-xs text-pretty text-muted-foreground">{lean}</p>
-              )}
-            </div>
-            {options.length > 0 && (
-              <QuestionOptions
-                question={question}
-                labelledBy={labelledBy}
-                picked={answer.picked}
-                onPick={
-                  onChange === null || sending
-                    ? null
-                    : (picked) => onChange(question, { ...answer, picked })
-                }
-              />
-            )}
-            {onChange !== null && (
-              <OwnAnswer
-                hasChoices={options.length > 0}
-                chosen={answer.picked === null ? [] : [answer.picked]}
-                typed={answer.text}
-                readOnly={sending}
-                onType={(text) => onChange(question, { ...answer, text })}
-              />
-            )}
-          </fieldset>
-        )
-      })}
-      {decision.ownChoices !== undefined && (
+    <div className="@container flex flex-col divide-y">
+      {questions.map((question, index) => (
+        <QuestionField
+          key={question.ask}
+          question={question}
+          number={questions.length > 1 ? index + 1 : null}
+          changed={changed.includes(question.ask)}
+          answer={answers[index] ?? noAnswer}
+          sending={sending}
+          onAnswer={onChange && ((answer) => onChange(question, answer))}
+        />
+      ))}
+      {ownChoices !== undefined && (
         <div className="py-2">
-          <OwnChoices choices={decision.ownChoices} />
+          <OwnChoices choices={ownChoices} />
         </div>
       )}
     </div>

@@ -1,5 +1,6 @@
 import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
+  decisionSummary,
   type LeadQuestion,
   type NeedsYouLeadQuestion,
   type NeedsYouItems,
@@ -11,7 +12,7 @@ import {
 import { Predicate } from "effect"
 import type { Atom } from "effect/reactivity"
 import { artifactViewAtom } from "./artifactView"
-import { needsYouItemsAtom } from "./needsYou"
+import { isAboutNoThread, needsYouItemsAtom } from "./needsYou"
 import type { TranscriptResult } from "./threadsArea"
 import { madeByToolsAtom } from "./toolCalls"
 
@@ -46,7 +47,14 @@ const askingIn = (items: NeedsYouItems, threadId: string): ReadonlyArray<Decisio
     Predicate.isTagged(item, "LeadQuestion") &&
     askerOf(item) === threadId &&
     hasMoreToSee(item.question)
-      ? [{ threadId: item.id, name: item.name, asked: item.question, asking: item }]
+      ? [
+          {
+            threadId: item.id,
+            name: isAboutNoThread(item) ? decisionSummary(item.question.decision) : item.name,
+            asked: item.question,
+            asking: item,
+          },
+        ]
       : [],
   )
 

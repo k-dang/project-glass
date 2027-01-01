@@ -87,6 +87,8 @@ const scriptedUnprompted = /^then-unprompted:(?<name>\S+)(?: (?<args>.+))?$/m
 
 const scriptedOwnHold = /^then-hold:(\S+)$/m
 
+const scriptedOwnAfter = /^then-after:(\S+)$/m
+
 const scriptedAppend = /^append:(?<gate>\S+) (?<text>.+)$/gm
 
 const scriptedDuringUpdate = /^during-update:(.+)$/gm
@@ -439,14 +441,16 @@ export const scriptedAdapter = (gates: string, harness: AgentHarness): PiHarness
               ]),
             )
 
-          if (/start a background task/i.test(script))
+          const background = /start a background (?<kind>task|subagent)/i.exec(script)
+
+          if (background !== null)
             yield* report(
               AgentStatusesChanged.make({
                 agentStatuses: [],
                 backgroundTasks: [
                   {
                     taskId: /won't stop/i.test(script) ? stubbornTask : "background-1",
-                    kind: "command",
+                    kind: background.groups!.kind === "subagent" ? "subagent" : "command",
                     description: "npm run watch",
                     toolCallId: null,
                     startedAt: yield* DateTime.now,
@@ -486,6 +490,14 @@ export const scriptedAdapter = (gates: string, harness: AgentHarness): PiHarness
           const ownHold = scriptedOwnHold.exec(message)?.[1]
 
           if (ownHold !== undefined) yield* beginOwn((id) => holdAt(id, ownHold))
+
+          const ownAfter = scriptedOwnAfter.exec(message)?.[1]
+
+          if (ownAfter !== undefined)
+            yield* waitForGate(ownAfter).pipe(
+              Effect.andThen(beginOwn(() => Effect.void)),
+              Effect.forkIn(scope),
+            )
         })
 
       return {

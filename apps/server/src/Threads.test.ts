@@ -1638,17 +1638,18 @@ it.live(
     }),
 )
 
-it.live("settles a Thread with a background task once settling stops the task", () =>
-  Effect.gen(function* () {
-    const f = yield* threadsFixture
-    const thread = yield* f.start("Please start a background task")
+it.live(
+  "lists a Thread whose command still runs as replied, and settles it once that stops the command",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const thread = yield* f.start("Please start a background task")
+      yield* f.transcript(thread.id, settled(1))
+      yield* until(watchWorkingIds(f.client), (ids) => !ids.includes(thread.id))
 
-    yield* until(watchWorkingIds(f.client), (ids) => ids.includes(thread.id))
-    yield* f.transcript(thread.id, settled(1))
-
-    yield* f.client.SettleThread({ threadId: thread.id })
-    yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
-  }),
+      yield* f.client.SettleThread({ threadId: thread.id })
+      yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
+    }),
 )
 
 it.live(
@@ -1657,8 +1658,6 @@ it.live(
     Effect.gen(function* () {
       const f = yield* threadsFixture
       const thread = yield* f.start("Please start a background task that won't stop")
-
-      yield* until(watchWorkingIds(f.client), (ids) => ids.includes(thread.id))
       yield* f.transcript(thread.id, settled(1))
 
       yield* f.client.SettleThread({ threadId: thread.id })
@@ -1909,8 +1908,8 @@ const notWorking = (
   threadId: string,
 ) =>
   until(
-    Stream.zipLatest(f.transcripts.running, f.transcripts.backgrounded),
-    ([running, backgrounded]) => !running.has(threadId) && !backgrounded.has(threadId),
+    Stream.zipLatest(f.transcripts.running, f.transcripts.backgroundActivity),
+    ([running, backgroundActivity]) => !running.has(threadId) && !backgroundActivity.has(threadId),
   )
 
 const threadEndedWith = Effect.fnUntraced(function* (

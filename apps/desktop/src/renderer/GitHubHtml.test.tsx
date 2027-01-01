@@ -136,6 +136,78 @@ it("keeps website links and modifier clicks, while rejecting authored preview ma
   expect(screen.queryByRole("dialog")).toBeNull()
 })
 
+const signedImage = (read: number, text = "Before the merge") => {
+  const url = `https://private-user-images.githubusercontent.com/1/shot.png?jwt=read${read}`
+
+  return `<p>${text}</p><a href="${url}"><img src="${url}" alt="Shot"></a>`
+}
+
+it("keeps a shown image in place when GitHub only signs its URL again, and opens the new URL", async () => {
+  const { rerender } = render(<GitHubHtml html={signedImage(1)} />)
+  const image = screen.getByRole<HTMLImageElement>("img", { name: "Shot" })
+  Object.defineProperties(image, { complete: { value: true }, naturalWidth: { value: 800 } })
+
+  rerender(<GitHubHtml html={signedImage(2)} />)
+
+  expect(screen.getByRole("img", { name: "Shot" })).toBe(image)
+  expect(image.src).toContain("jwt=read1")
+  const opener = screen.getByRole("button", { name: "Preview Shot" })
+  expect(opener.getAttribute("href")).toContain("jwt=read2")
+
+  await userEvent.setup().click(opener)
+  const dialog = await screen.findByRole("dialog", { name: "Shot" })
+  expect(within(dialog).getByRole<HTMLImageElement>("img").src).toContain("jwt=read2")
+})
+
+const signedVideo = (read: number) => {
+  const url = `https://private-user-images.githubusercontent.com/1/demo.mp4?jwt=read${read}`
+
+  return `<p>Demo</p><video src="${url}" data-canonical-src="${url}" controls></video>`
+}
+
+it("keeps a video in place when GitHub only signs its URLs again", () => {
+  const { container, rerender } = render(<GitHubHtml html={signedVideo(1)} />)
+  const video = container.querySelector("video")
+
+  rerender(<GitHubHtml html={signedVideo(2)} />)
+
+  expect(video).toBeTruthy()
+  expect(container.querySelector("video")).toBe(video)
+})
+
+it.each([
+  { state: "failed", complete: true },
+  { state: "is still loading", complete: false },
+])("loads an image from its new URL when the old one $state", ({ complete }) => {
+  const { rerender } = render(<GitHubHtml html={signedImage(1)} />)
+  const image = screen.getByRole<HTMLImageElement>("img", { name: "Shot" })
+  Object.defineProperties(image, { complete: { value: complete }, naturalWidth: { value: 0 } })
+
+  rerender(<GitHubHtml html={signedImage(2)} />)
+
+  expect(screen.getByRole<HTMLImageElement>("img", { name: "Shot" }).src).toContain("jwt=read2")
+})
+
+it("shows edited text even when the images stay the same", () => {
+  const { rerender } = render(<GitHubHtml html={signedImage(1)} />)
+
+  rerender(<GitHubHtml html={signedImage(2, "After the merge")} />)
+
+  expect(screen.getByText("After the merge")).toBeTruthy()
+  expect(screen.queryByText("Before the merge")).toBeNull()
+})
+
+const pastedUrl = (read: number) =>
+  `<p>Link</p><code>https://private-user-images.githubusercontent.com/1/shot.png?jwt=read${read}</code>`
+
+it("shows an edit to a signed URL written as text", () => {
+  const { rerender } = render(<GitHubHtml html={pastedUrl(1)} />)
+
+  rerender(<GitHubHtml html={pastedUrl(2)} />)
+
+  expect(screen.getByText(/jwt=read2$/)).toBeTruthy()
+})
+
 const enrichmentSection = (type: string, source: string) => `
   <section class="js-render-needs-enrichment render-needs-enrichment" data-type="${type}">
     <div class="js-render-enrichment-target">
@@ -165,4 +237,16 @@ it("draws GitHub's mermaid sections and shows the source of the ones it can't dr
   )
   expect(container.querySelector("section")).toBeNull()
   expect(container.textContent).not.toContain("Loading")
+})
+
+it("draws a mermaid diagram once an edit fixes it", async () => {
+  const { container, rerender } = render(
+    <GitHubHtml html={enrichmentSection("mermaid", "flowchart LR\n  A --&gt;&gt; [[")} />,
+  )
+
+  await waitFor(() => expect(container.querySelector("pre")).toBeTruthy())
+
+  rerender(<GitHubHtml html={enrichmentSection("mermaid", "flowchart LR\n  A --&gt; B")} />)
+
+  await waitFor(() => expect(container.querySelectorAll(".pele-node")).toHaveLength(2))
 })
