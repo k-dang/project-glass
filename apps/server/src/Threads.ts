@@ -96,7 +96,6 @@ import { SqlClient, type SqlError } from "effect/sql"
 import { resolve } from "node:path"
 import { cachedFileSearch } from "./fileSearch"
 import { readImageFiles } from "./imageFiles"
-import { checkOffered } from "./offeredModels"
 import { changesId } from "./Changes"
 import { boundHostCall, HOST_START_DEADLINE } from "./hostControl"
 import type { CanceledFrom } from "./threadState"
@@ -150,7 +149,7 @@ import { type FilePart, type PlacedFile, ReviewBrief } from "./agentHost/protoco
 import { LocalSkills } from "./LocalSkills"
 import { ToDos } from "./ToDos"
 import { leadQuestions } from "./leadQuestions"
-import { onlyDuringItsTurn, Transcripts, type WaitingRequest } from "./Transcripts"
+import { Transcripts, type WaitingRequest } from "./Transcripts"
 import {
   reviewThreadHosting,
   reviewColumns,
@@ -251,9 +250,6 @@ const refuseReach = (
 
 const messageFrom = ({ id, name }: { readonly id?: string; readonly name: string }) =>
   AgentMessage.make({ sender: name, ...(id !== undefined && { threadId: id }) })
-
-const messageFromEarlierAgent = (id: string, harness: AgentHarness) =>
-  messageFrom({ id, name: `${harnessDefinitions[harness].name} in this Thread` })
 
 const isThread = Schema.is(Thread)
 
@@ -564,12 +560,6 @@ export class Threads extends Context.Service<
     ) => Effect.Effect<void, ThreadNotFound | ThreadError>
     readonly newThreadUnsent: Effect.Effect<SentMessage, ThreadError>
     readonly saveNewThreadUnsent: (unsent: SentMessage) => Effect.Effect<void, ThreadError>
-    readonly handOff: (
-      threadId: string,
-      turnId: string | null,
-      choice: ThreadModelChoice,
-      input: SentMessage,
-    ) => Effect.Effect<void, ThreadNotFound | RequestWaiting | ThreadError>
     readonly changeModel: (
       threadId: string,
       choice: ThreadModelChoice,
@@ -1882,9 +1872,6 @@ export class Threads extends Context.Service<
         changeTo: (
           thread: Thread,
         ) => Partial<Pick<Thread, "harness" | "model" | "effort" | "permissionMode">>,
-        saveWith: (save: Effect.Effect<void, ThreadError>) => Effect.Effect<void, ThreadError> = (
-          save,
-        ) => save,
       ) {
         const saved = yield* threadRowsLock.step({
           check: find(threadId).pipe(
@@ -1895,17 +1882,21 @@ export class Threads extends Context.Service<
               UPDATE thread SET harness = ${next.harness}, model = ${next.model}, effort = ${next.effort},
                 permission_mode = ${next.permissionMode}
               WHERE id = ${threadId}
-            `.pipe(stored("save a Thread's settings"), Effect.asVoid, saveWith),
+            `.pipe(stored("save a Thread's settings")),
           apply: (next) => replace(next).pipe(Effect.as(next)),
         })
 
         return yield* withSandbox(saved)
       })
 
-      const modelsToSwitchTo = Effect.fnUntraced(function* (
-        { thread, forReview }: ThreadRow,
-        harness: AgentHarness,
+      const changeModel = Effect.fn("Threads.changeModel")(function* (
+        threadId: string,
+        choice: ThreadModelChoice,
       ) {
+        const { thread, forReview } = yield* find(threadId)
+
+        if (choice.harness === thread.harness) return yield* update(threadId, () => choice)
+
         if (inSandbox(thread.place))
           return yield* new ThreadError({
             message: "A Thread in a Sandbox stays on the Agent harness it started with.",
@@ -1916,70 +1907,14 @@ export class Threads extends Context.Service<
             message: "This Thread can't switch to another Agent harness.",
           })
 
-        return yield* usableModels(placementFor(thread.place), harness)
-      })
+        yield* usableModels(placementFor(thread.place), choice.harness)
 
-      const switchHarness = Effect.fnUntraced(function* (
-        thread: Thread,
-        choice: ThreadModelChoice,
-        saveWith?: Parameters<typeof update>[2],
-      ) {
         const starter = yield* starterOf(thread)
 
-        return yield* update(
-          thread.id,
-          (current) =>
-            choice.harness === current.harness
-              ? choice
-              : { ...choice, permissionMode: carriedMode(current, choice.harness, starter) },
-          saveWith,
-        )
-      })
-
-      const handOff = Effect.fn("Threads.handOff")(function* (
-        threadId: string,
-        turnId: string | null,
-        { harness, model, effort }: ThreadModelChoice,
-        input: SentMessage,
-      ) {
-        const row = yield* find(threadId)
-        const running = yield* transcripts.runningSession(threadId)
-
-        if (running === null || turnId === null) return yield* onlyDuringItsTurn()
-
-        if (harness === running.harness)
-          return yield* new ThreadError({
-            message: `You already run on ${harnessDefinitions[harness].name}. The user can change the model and Effort in the Thread.`,
-          })
-
-        const models = yield* modelsToSwitchTo(row, harness)
-        const choice = { harness, model: yield* checkOffered(models, { model, effort }), effort }
-
-        yield* settling.refuseFromSettledLead(threadId)
-
-        return yield* writeTo(threadId, findWritable(threadId), () =>
-          Effect.asVoid(
-            switchHarness(row.thread, choice, (save) =>
-              transcripts.queueHandoff(
-                threadId,
-                turnId,
-                writtenByAgent(input, messageFromEarlierAgent(threadId, running.harness)),
-                save,
-              ),
-            ),
-          ),
-        )
-      })
-
-      const changeModel = Effect.fn("Threads.changeModel")(function* (
-        threadId: string,
-        choice: ThreadModelChoice,
-      ) {
-        const row = yield* find(threadId)
-
-        if (choice.harness !== row.thread.harness) yield* modelsToSwitchTo(row, choice.harness)
-
-        return yield* switchHarness(row.thread, choice)
+        return yield* update(threadId, (current) => ({
+          ...choice,
+          permissionMode: carriedMode(current, choice.harness, starter),
+        }))
       })
 
       const readImages = Effect.fn("Threads.readImages")(function* (
@@ -2422,7 +2357,6 @@ export class Threads extends Context.Service<
         markTurnUnseen: transcripts.markUnseen,
         followBranch,
         whenIdle: turns.whenIdle,
-        handOff,
         changeModel,
         changePermissionMode,
         answer,

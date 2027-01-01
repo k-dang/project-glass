@@ -367,11 +367,6 @@ const stored = storedOr(
     }),
 )
 
-export const onlyDuringItsTurn = () =>
-  new ThreadError({
-    message: "Only a Turn that is still running can hand its Thread over. Nothing changed.",
-  })
-
 const queuedAgain = (input: MessageWithContext): QueuedMessage => ({
   ...input,
   feedback: [],
@@ -433,7 +428,6 @@ export class Transcripts extends Context.Service<
       turnId: string,
       session: { readonly harness: AgentHarness; readonly fresh: boolean },
     ) => Effect.Effect<UnseenTurns | null, ThreadError>
-    readonly runningSession: (threadId: string) => Effect.Effect<RanOn | null, ThreadError>
     readonly lastSession: (threadId: string) => Effect.Effect<RanOn | null, ThreadError>
     readonly startedTurn: (threadId: string, turnId: string) => Effect.Effect<Turn, ThreadError>
     readonly loadEarlier: (threadId: string, before: string) => Effect.Effect<void, ThreadError>
@@ -489,12 +483,6 @@ export class Transcripts extends Context.Service<
       feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
       messageId?: string,
     ) => Effect.Effect<MessageDelivery, ThreadError>
-    readonly queueHandoff: <E>(
-      threadId: string,
-      turnId: string,
-      input: MessageWithContext,
-      switchHarness: Effect.Effect<void, E>,
-    ) => Effect.Effect<void, E | ThreadError>
     readonly answerAsync: (
       threadId: string,
       requestId: string,
@@ -1804,12 +1792,6 @@ export class Transcripts extends Context.Service<
           stored("read the Turns an agent hasn't seen")(
             withThread(threadId, unseenTurns(threadId, turnId, session)),
           ),
-        runningSession: (threadId) =>
-          stored("read what runs a Thread's Turn")(
-            lastRanOn(threadId, sql`t.ended IS NULL`).pipe(
-              Effect.map((running) => running?.ranOn ?? null),
-            ),
-          ),
         lastSession: (threadId) =>
           stored("read what ran a Thread's last Turn")(
             lastRanOn(threadId, sql`t.ended IS NOT NULL AND ${replied}`).pipe(
@@ -2042,30 +2024,6 @@ export class Transcripts extends Context.Service<
               }),
             ),
           ),
-        queueHandoff: (threadId, turnId, sent, switchHarness) =>
-          stored("hand a Thread over")(
-            change(
-              threadId,
-              Effect.gen(function* () {
-                const [running] = yield* states(
-                  threadId,
-                  sql`id = ${turnId} AND ended IS NULL AND phase <> 'stopping'`,
-                )
-
-                if (running === undefined) return yield* onlyDuringItsTurn()
-
-                yield* switchHarness
-
-                const { updates } = yield* step(threadId, {
-                  type: "handOff",
-                  message: queuedAgain(sent),
-                  threadId,
-                })
-
-                return updates
-              }),
-            ),
-          ),
         answerAsync: (threadId, requestId, given) =>
           stored("answer a Question")(
             changeWith(
@@ -2168,7 +2126,7 @@ export class Transcripts extends Context.Service<
             changeWith(
               threadId,
               Effect.flatMap(
-                step(threadId, { type: "sendQueued", queuedId, threadId }),
+                step(threadId, { type: "sendQueued", queuedId }),
                 ({ outcome, updates }) =>
                   outcome.type === "busy"
                     ? Effect.fail(new ThreadBusy())

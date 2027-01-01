@@ -24,7 +24,6 @@ import {
   type PageState,
   PageText,
   PartSet,
-  type QueuedMessage,
   QueuedMessagesChanged,
   PullRequestClosed,
   PullRequestMerged,
@@ -1227,27 +1226,6 @@ it("Steers the next Queued message with ⌘Enter in an empty composer, showing i
 
   await screen.findByText("Steered")
   expect(screen.queryByText("Waiting for the agent")).toBeNull()
-})
-
-it("offers no Steer for a handoff's message, which is for the next agent", async () => {
-  mount({
-    handlers: {
-      WatchTranscript: () =>
-        running([
-          {
-            id: "queued-1",
-            message: "Add the tests",
-            context: AgentMessage.make({ sender: "pi in this Thread", threadId: thread.id }),
-          },
-          { id: "queued-2", message: "Then docs" },
-        ]),
-    },
-  })
-
-  const queue = await screen.findByRole("region", { name: "Queued messages" })
-  expect(within(queue).getByText(/From pi in this Thread/)).toBeTruthy()
-  expect(within(queue).getByRole("button", { name: "Steer: Then docs" })).toBeTruthy()
-  expect(within(queue).queryByRole("button", { name: "Steer: Add the tests" })).toBeNull()
 })
 
 it("clears a Steered Queued message once it arrives, though another with its text was canceled meanwhile", async () => {
@@ -3571,13 +3549,11 @@ const replied = (text: string) =>
     }),
   )
 
-const running = (
-  queued: ReadonlyArray<Pick<QueuedMessage, "id" | "message"> & Partial<QueuedMessage>> = [],
-) =>
+const running = (queued: ReadonlyArray<{ id: string; message: string }> = []) =>
   Stream.make(
     TranscriptSnapshot.make({
       turns: [runningTurn],
-      queued: queued.map((message) => ({ images: [], context: null, feedback: [], ...message })),
+      queued: queued.map((message) => ({ ...message, images: [], context: null, feedback: [] })),
       status: null,
     }),
   )

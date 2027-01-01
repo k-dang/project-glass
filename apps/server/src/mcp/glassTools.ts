@@ -19,6 +19,7 @@ import {
   type NoteChanged,
   type NoteRefused,
   LocalCheckout,
+  type ModelChoice,
   isLocalFolder,
   repositoryKey,
   ThreadRepository,
@@ -54,7 +55,6 @@ import { PullRequestMaterial, pullRequestMaterial } from "../agentReviewPrompt"
 import type { FileMaterial } from "../tourPrompt"
 import { ToldThread } from "../toldThread"
 import { type AgentSender, Threads } from "../Threads"
-import { checkOffered } from "../offeredModels"
 import { ThreadStandings } from "../ThreadStandings"
 import type { DocError } from "../GlassDocs"
 import { GitHubClient } from "../github/GitHubClient"
@@ -337,7 +337,7 @@ const CreateThread = Tool.make(CREATE_THREAD_TOOL, {
 
 const HandOffThread = Tool.make("hand_off_thread", {
   description:
-    'Hands this Thread, the one you work in, over to another Agent harness, as when the user says "hand this over to Codex". Use it only when the user asks. Once your Turn ends, the next one runs there with the Thread\'s history and your message, before any Queued messages, and background tasks stop. So end your Turn right after this call.',
+    'Switches this Thread, the one you work in, to another Agent harness, as when the user says "hand this over to Codex". Use it only when the user asks. Your Turn goes on as usual. The next message starts the new agent, which gets the Thread\'s history, and background tasks stop then. So end your Turn after this call, and tell the user that the new agent starts with their next message.',
   parameters: Schema.Struct({
     harness: AgentHarness.annotate({ description: "The Agent harness that takes over." }),
     model: Schema.optionalKey(
@@ -352,13 +352,13 @@ const HandOffThread = Tool.make("hand_off_thread", {
           "One of that model's Efforts. Leave it out for the default, unless the user names one.",
       }),
     ),
-    message: MessageText.annotate({
-      description:
-        "What the new agent should do next, in a sentence or two. It sees the Thread's history, so don't retell it.",
-    }),
   }),
   success: Schema.Struct({
-    startsAfterThisTurn: Schema.Boolean,
+    nextMessageRunsOn: Schema.Struct({
+      harness: AgentHarness,
+      model: Schema.NullOr(Schema.String).annotate({ description: "Null is the default." }),
+      effort: Schema.NullOr(Schema.String).annotate({ description: "Null is the default." }),
+    }),
   }),
   failure: GlassToolFailure,
 }).annotateMerge(acting.pipe(Context.merge(forThreads)))
@@ -596,6 +596,31 @@ const recordedFor = <A, E, R, E2>(
     return done
   }).pipe(Effect.uninterruptible)
 
+const offered = (ids: ReadonlyArray<string>) =>
+  ids.length === 0 ? "It offers none to choose." : `Choose from: ${ids.join(", ")}.`
+
+export const checkOffered = Effect.fnUntraced(function* (
+  { defaultModel, models }: AgentModels,
+  { model, effort }: ModelChoice,
+) {
+  const chosen =
+    model === null || model === defaultModel?.id
+      ? defaultModel
+      : models.find(({ id }) => id === model)
+
+  if (model !== null && !chosen)
+    yield* new ThreadError({
+      message: `That place has no model "${model}". ${offered(models.map(({ id }) => id))}`,
+    })
+
+  const efforts = chosen?.efforts ?? []
+
+  if (effort !== null && !efforts.includes(effort))
+    yield* new ThreadError({
+      message: `That model has no Effort "${effort}". ${offered(efforts)}`,
+    })
+})
+
 export const GlassToolHandlers = GlassTools.toLayer(
   Effect.gen(function* () {
     const lists = yield* PullRequestLists
@@ -632,7 +657,10 @@ export const GlassToolHandlers = GlassTools.toLayer(
     }: Pick<Tool.Parameters<typeof CreateThread>, "harness" | "place" | "model" | "effort">) {
       if (model === null && effort === null) return null
 
-      return yield* checkOffered(yield* threads.models(harness, place), { model, effort })
+      const models = yield* threads.models(harness, place)
+      yield* checkOffered(models, { model, effort })
+
+      return model === models.defaultModel?.id ? null : model
     })
 
     return GlassTools.of({
@@ -782,20 +810,20 @@ export const GlassToolHandlers = GlassTools.toLayer(
 
           return { thread }
         }).pipe(Effect.mapError(explained)),
-      hand_off_thread: ({ harness, model = null, effort = null, message }) =>
+      hand_off_thread: ({ harness, model: asked = null, effort = null }) =>
         Effect.gen(function* () {
-          const caller = yield* McpCaller.current
-
-          if (!Predicate.isTagged(caller, "Thread")) return yield* notAThread
-
+          const threadId = yield* callingThread(notAThread)
+          const model = yield* modelFor({ harness, place: localPlace, model: asked, effort })
           const choice = { harness, model, effort }
 
-          yield* threads
-            .handOff(caller.threadId, caller.turnId, choice, { message, images: [] })
-            .pipe(Effect.mapError(explained))
+          yield* threads.changeModel(threadId, choice)
 
-          return { startsAfterThisTurn: true }
-        }),
+          return { nextMessageRunsOn: choice }
+        }).pipe(
+          Effect.mapError((error) =>
+            Predicate.isTagged(error, "GlassToolFailure") ? error : explained(error),
+          ),
+        ),
       [SEND_THREAD_MESSAGE_TOOL]: ({ threadId, message, images, steer }) =>
         Effect.gen(function* () {
           const input = {

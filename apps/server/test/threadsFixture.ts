@@ -309,17 +309,12 @@ export const threadsFixtureWith = ({
       github,
       baseUrl,
       mcpCredentials,
-      pastTheHost: (
-        threadId: string,
-        name: string,
-        args: Schema.JsonObject,
-        turnId: string | null = null,
-      ) =>
+      pastTheHost: (threadId: string, name: string, args: Schema.JsonObject) =>
         glassToolRelay
           .answer(ToolCallOrigin.ThisDevice(), {
             callId: "past-the-host",
             threadId,
-            turnId,
+            turnId: null,
             name,
             arguments: args,
           })

@@ -99,19 +99,10 @@ it("starts an idle-only Turn after the running Turn, and after Queued messages u
 })
 
 it("starts a chosen Queued message when no Turn is running, and takes it out to Steer otherwise", () => {
-  assert.deepStrictEqual(
-    stepThread(busy, { type: "sendQueued", queuedId: "b", threadId: "thread" }),
-    {
-      outcome: { type: "steering", message: message("b") },
-      writes: [{ type: "dequeue", queuedId: "b" }],
-    },
-  )
-  assert.deepStrictEqual(
-    stepThread(idle, { type: "sendQueued", queuedId: "b", threadId: "thread" }),
-    startsQueued("b"),
-  )
-  assert.deepStrictEqual(
-    stepThread(idle, { type: "sendQueued", queuedId: "x", threadId: "thread" }),
-    unchanged,
-  )
+  assert.deepStrictEqual(stepThread(busy, { type: "sendQueued", queuedId: "b" }), {
+    outcome: { type: "steering", message: message("b") },
+    writes: [{ type: "dequeue", queuedId: "b" }],
+  })
+  assert.deepStrictEqual(stepThread(idle, { type: "sendQueued", queuedId: "b" }), startsQueued("b"))
+  assert.deepStrictEqual(stepThread(idle, { type: "sendQueued", queuedId: "x" }), unchanged)
 })

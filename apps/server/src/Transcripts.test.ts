@@ -22,7 +22,6 @@ import {
   TurnEnded,
   TurnFailed,
   TurnInterrupted,
-  ThreadError,
   TurnStarted,
   Update,
 } from "@glass/contracts"
@@ -90,51 +89,6 @@ it.live("hands its harness only the Turns Glass started, not one the Thread star
       ["", "Next"],
     )
   }).pipe(Effect.scoped, Effect.provide(transcriptsLayer)),
-)
-
-it.effect("queues a handoff only with its switch saved, and never for a Turn being stopped", () =>
-  Effect.gen(function* () {
-    const transcripts = yield* Transcripts
-    const sql = yield* SqlClient.SqlClient
-    yield* insertThread(sql, "agent-1")
-
-    yield* transcripts.save("agent-1", [
-      TurnStarted.make({
-        turnId: "turn-1",
-        message: "",
-        images: [],
-        context: null,
-        feedback: [],
-        sentAt: yield* DateTime.now,
-      }),
-    ])
-
-    const renamed = sql`UPDATE thread SET name = 'Switched' WHERE id = 'agent-1'`.pipe(Effect.orDie)
-
-    const handOff = (switchHarness: Effect.Effect<void, ThreadError>) =>
-      transcripts
-        .queueHandoff(
-          "agent-1",
-          "turn-1",
-          { message: "Add the tests", images: [], context: null },
-          switchHarness,
-        )
-        .pipe(Effect.flip)
-
-    const nothingSaved = Effect.gen(function* () {
-      assert.lengthOf((yield* transcripts.read("agent-1")).queued, 0)
-      assert.lengthOf(yield* sql`SELECT id FROM thread WHERE name = 'Switched'`, 0)
-    })
-
-    const unsaved = new ThreadError({ message: "Couldn't save" })
-    assert.equal(yield* handOff(Effect.andThen(renamed, Effect.fail(unsaved))), unsaved)
-    yield* nothingSaved
-
-    const stopped = yield* transcripts.advance("agent-1", "turn-1", { type: "stop" })
-    assert.equal(stopped?.after.phase, "stopping")
-    assert.include((yield* handOff(Effect.asVoid(renamed))).message, "still running")
-    yield* nothingSaved
-  }).pipe(Effect.provide(Layer.provideMerge(transcriptsLayer, database))),
 )
 
 it.live("counts a Lead's Update as unseen only once the Lead writes something", () =>

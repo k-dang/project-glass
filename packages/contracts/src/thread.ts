@@ -800,14 +800,6 @@ export const QueuedMessage = Schema.Struct({ id: Schema.String, ...AcceptedMessa
 
 export type QueuedMessage = typeof QueuedMessage.Type
 
-export const isHandoffMessage = (
-  { context }: Pick<QueuedMessage, "context">,
-  threadId: string | undefined,
-) =>
-  threadId !== undefined &&
-  Predicate.isTagged(context, "AgentMessage") &&
-  context.threadId === threadId
-
 export const SetupRun = Schema.Struct({
   turnId: Schema.String,
   command: Schema.String,

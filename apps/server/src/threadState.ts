@@ -1,10 +1,4 @@
-import {
-  type FeedbackNote,
-  isHandoffMessage,
-  type QueuedMessage,
-  type TurnEnding,
-  type TurnMessage,
-} from "@glass/contracts"
+import type { FeedbackNote, QueuedMessage, TurnEnding, TurnMessage } from "@glass/contracts"
 import { Match, Predicate } from "effect"
 
 export interface ThreadState {
@@ -15,17 +9,11 @@ export interface ThreadState {
 export type ThreadEvent =
   | { readonly type: "send"; readonly message: QueuedMessage }
   | {
-      readonly type: "handOff"
-      readonly message: QueuedMessage
-      readonly threadId: string
-    }
-  | {
       readonly type: "startIfIdle"
       readonly message: StartingTurn
       readonly aheadOfQueued: boolean
     }
-  | { readonly type: "sendQueued"; readonly queuedId: string; readonly threadId: string }
-  | { readonly type: "cancelQueued"; readonly queuedId: string }
+  | { readonly type: "sendQueued" | "cancelQueued"; readonly queuedId: string }
   | { readonly type: "cancelQueuedFrom"; readonly threadId: string }
   | {
       readonly type: "turnEnded"
@@ -97,23 +85,14 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
         state.running === null
           ? { outcome: { type: "started" }, writes: [{ type: "startTurn", message }] }
           : { outcome: { type: "queued" }, writes: [{ type: "enqueue", message }] },
-      handOff: ({ message, threadId }) => ({
-        outcome: { type: "queued" },
-        writes: [
-          ...state.queued
-            .filter((queued) => isHandoffMessage(queued, threadId))
-            .map(({ id }) => ({ type: "dequeue" as const, queuedId: id })),
-          { type: "prepend", messages: [message] },
-        ],
-      }),
-      sendQueued: ({ queuedId, threadId }) => {
+      sendQueued: ({ queuedId }) => {
         const chosen = state.queued.find(({ id }) => id === queuedId)
 
         if (chosen === undefined) return unchanged
 
         if (state.running === null) return startQueued(chosen)
 
-        return chosen.feedback.length > 0 || isHandoffMessage(chosen, threadId)
+        return chosen.feedback.length > 0
           ? { outcome: { type: "busy" }, writes: [] }
           : {
               outcome: { type: "steering", message: chosen },

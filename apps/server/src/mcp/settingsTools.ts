@@ -17,8 +17,7 @@ import {
   withEngineSettings,
 } from "../SettingsStore"
 import { Threads } from "../Threads"
-import { acting, GlassToolFailure, readOnly } from "./glassTools"
-import { checkOffered } from "../offeredModels"
+import { acting, GlassToolFailure, checkOffered, readOnly } from "./glassTools"
 import { asGlobalChat } from "./globalChatCaller"
 import { forTheGlobalChat } from "./toolAudience"
 
