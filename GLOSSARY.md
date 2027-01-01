@@ -224,11 +224,12 @@ _Avoid_: Conversation, chat, bot, box
 
 **Context handoff**:
 What Glass tells a Thread's agent when the Thread moves to another Agent harness between Turns: the
-Turns that harness hasn't seen, newest kept first when they don't all fit. It comes with the next
-message, so choosing the harness starts nothing. The user can move a Thread, and a Lead can move those it
-started. The branch, folder and transcript stay; background tasks stop, and the Permission mode never
-asks less. A Thread in a Sandbox, a Side chat and an Agent review's Thread stay on the harness they
-started with.
+Turns that harness hasn't seen. The Thread's first message, the newest message and the newest reply
+get their room first, then the newest Turns. It comes with the next message, so choosing the harness
+starts nothing. An agent whose harness lost its session gets the same history, which is not a Context
+handoff and isn't shown as one. The user can move a Thread, and a Lead can move those it started. The
+branch, folder and transcript stay; background tasks stop, and the Permission mode never asks less. A
+Thread in a Sandbox, a Side chat and an Agent review's Thread stay on the harness they started with.
 _Avoid_: Handoff (alone), transfer, provider switch
 
 **Side chat**:

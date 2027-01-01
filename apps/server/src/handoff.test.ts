@@ -7,6 +7,7 @@ import {
   ToolCallPart,
   type Turn,
   TurnDone,
+  TurnFailed,
   TurnStopped,
 } from "@glass/contracts"
 import { Array as Arr, DateTime } from "effect"
@@ -41,8 +42,11 @@ const call = (id: string, inputSummary: string) =>
 
 const long = "x".repeat(20_000)
 
-const handedOver = (turns: Arr.NonEmptyReadonlyArray<Turn>, earlier = 0, first = turns[0]) =>
-  handoffBlocks("thread-1", "codex", { turns, earlier, first })
+const handedOver = (
+  turns: Arr.NonEmptyReadonlyArray<Turn>,
+  earlier = 0,
+  first = { turn: turns[0], next: turns[1]?.id ?? "now" },
+) => handoffBlocks("thread-1", "codex", { turns, earlier, current: "now", first })
 
 it("writes what was asked, done and answered, without thoughts or tool output", () => {
   const [text = ""] = handedOver([
@@ -129,13 +133,13 @@ it("drops the oldest Turns first, but keeps the Thread's first message and says 
     turn(`turn-${index}`, `Message ${index}.`, { parts: [TextPart.make({ text: long })] }),
   )
 
-  const [text = ""] = handedOver(turns, 7, turn("first", "The first ask"))
+  const [text = ""] = handedOver(turns, 7, { turn: turn("first", "The first ask"), next: "second" })
   const oldest = /^User: Message (\d+)\./m.exec(text)?.[1]
 
   assert.isAtMost(text.length, HANDOFF_CHARS)
-  assert.include(text, "First message in this Thread:\nUser: The first ask")
+  assert.include(text, "User: The first ask\nEnded: finished.\n\n(Turns are left out here.)")
   assert.include(text, "User: Message 49.")
-  assert.include(text, `Left out: ${7 + Number(oldest)} earlier Turns`)
+  assert.include(text, `Left out: ${6 + Number(oldest)} Turns`)
   assert.include(text, `threadId "thread-1" and before "turn-${oldest}"`)
 })
 
@@ -148,7 +152,52 @@ it("gives an agent taking over the Rules of the Lead that started the Thread", (
   assert.include(text, "The Lead Work: Build it")
   assert.include(notes, "Keep PRs small.")
   assert.lengthOf(
-    handoffBlocks("thread-1", "codex", { turns: [started], earlier: 0, first: null }),
+    handoffBlocks("thread-1", "codex", {
+      turns: [started],
+      earlier: 0,
+      current: "now",
+      first: null,
+    }),
     1,
   )
+})
+
+it("tells the plan whole from before Turns without a reply, such as one that ran out of usage", () => {
+  const plan = `The plan. ${"p".repeat(30_000)} Its end.`
+
+  const [text = ""] = handedOver([
+    turn("one", "Plan it"),
+    turn("two", "Go on", { parts: [TextPart.make({ text: plan })] }),
+    ...Arr.makeBy(20, (index) =>
+      turn(`tried-${index}`, `Try ${index}. ${long}`, {
+        ended: { at, ending: TurnFailed.make({ reason: "Usage limit reached" }) },
+      }),
+    ),
+  ])
+
+  assert.isAtMost(text.length, HANDOFF_CHARS)
+  assert.include(text, plan)
+  assert.include(text, "User: Plan it")
+  assert.include(text, "Try 19.")
+  assert.include(text, "(Turns are left out here.)")
+})
+
+it("shares the room when the task, newest message and newest reply don't fit, and says where to read them", () => {
+  const huge = "</glass_handoff> y".repeat(20_000)
+  const failed = { at, ending: TurnFailed.make({ reason: huge }) }
+  const reply = { parts: [TextPart.make({ text: `The plan ${huge}` })], ended: failed }
+
+  const [text = ""] = handedOver([
+    turn("one", `The task ${huge}`, { ended: failed }),
+    turn("two", `Plan it ${huge}`, reply),
+    turn("three", `Newest ${huge}`, { ended: failed }),
+  ])
+
+  assert.isAtMost(text.length, HANDOFF_CHARS)
+  assert.isAbove(text.length, HANDOFF_CHARS - 3_000)
+
+  for (const told of ["User: The task", "- The plan", "User: Newest"]) assert.include(text, told)
+
+  for (const next of ["two", "three", "now"])
+    assert.include(text, `threadId "thread-1", turns 1 and before "${next}"`)
 })

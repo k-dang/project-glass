@@ -1602,7 +1602,7 @@ export class Transcripts extends Context.Service<
           WHERE t.thread_id = ${threadId} AND ${earlier} AND t.rowid > ${since}
         `.pipe(Effect.flatMap(decodeUnseen))
 
-        if (found === undefined || found.byOthers === 0) return null
+        if (found === undefined || (found.byOthers === 0 && !fresh)) return null
 
         const { turns } = yield* pageOf(
           threadId,
@@ -1611,14 +1611,20 @@ export class Transcripts extends Context.Service<
 
         if (!Arr.isReadonlyArrayNonEmpty(turns)) return null
 
-        const [first] =
-          found.since > 0
-            ? []
-            : yield* sql`
-                ${pagedTurns} WHERE thread_id = ${threadId} ORDER BY rowid LIMIT 1
-              `.pipe(Effect.flatMap(decodePagedTurns))
+        const missed = { turns, earlier: found.unseen - turns.length, current: turnId }
 
-        return { turns, earlier: found.unseen - turns.length, first: first ?? null }
+        if (found.since > 0) return { ...missed, first: null }
+
+        const [opening, next] = yield* sql`
+          ${pagedTurns} WHERE thread_id = ${threadId} ORDER BY rowid LIMIT 2
+        `.pipe(Effect.flatMap(decodePagedTurns))
+
+        const [first] = (yield* pageOf(threadId, opening === undefined ? [] : [opening])).turns
+
+        return {
+          ...missed,
+          first: first === undefined ? null : { turn: first, next: next?.id ?? turnId },
+        }
       })
 
       const turnWithId = (threadId: string, turnId: string) =>
