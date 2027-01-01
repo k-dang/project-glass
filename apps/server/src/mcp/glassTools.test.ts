@@ -209,6 +209,8 @@ describe("Glass tools over MCP", () => {
         assert.includeMembers(toOutsideAgent, [...notForThreads, ...input])
         assert.notInclude(toOutsideAgent, "list_started_work")
         assert.notInclude(toOutsideAgent, "show_visualization")
+        assert.notInclude([...toOutsideAgent, ...toGlobalChat], "hand_off_thread")
+        assert.include(toThreads, "hand_off_thread")
         assert.include(toGlobalChat, "show_visualization")
         assert.include(toThreads, "show_visualization")
         assert.include(toGlobalChat, "list_started_work")

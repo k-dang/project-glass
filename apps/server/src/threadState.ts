@@ -7,7 +7,7 @@ export interface ThreadState {
 }
 
 export type ThreadEvent =
-  | { readonly type: "send"; readonly message: QueuedMessage }
+  | { readonly type: "send" | "sendNext"; readonly message: QueuedMessage }
   | {
       readonly type: "startIfIdle"
       readonly message: StartingTurn
@@ -85,6 +85,10 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
         state.running === null
           ? { outcome: { type: "started" }, writes: [{ type: "startTurn", message }] }
           : { outcome: { type: "queued" }, writes: [{ type: "enqueue", message }] },
+      sendNext: ({ message }) =>
+        state.running === null
+          ? { outcome: { type: "started" }, writes: [{ type: "startTurn", message }] }
+          : { outcome: { type: "queued" }, writes: [{ type: "prepend", messages: [message] }] },
       sendQueued: ({ queuedId }) => {
         const chosen = state.queued.find(({ id }) => id === queuedId)
 

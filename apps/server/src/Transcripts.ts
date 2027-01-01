@@ -483,6 +483,10 @@ export class Transcripts extends Context.Service<
       feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
       messageId?: string,
     ) => Effect.Effect<MessageDelivery, ThreadError>
+    readonly startOrQueueNext: (
+      threadId: string,
+      input: MessageWithContext,
+    ) => Effect.Effect<MessageDelivery, ThreadError>
     readonly answerAsync: (
       threadId: string,
       requestId: string,
@@ -2022,6 +2026,18 @@ export class Transcripts extends Context.Service<
 
                 return [outcome.type === "started" ? "started" : "queued", updates] as const
               }),
+            ),
+          ),
+        startOrQueueNext: (threadId, sent) =>
+          stored("send a message")(
+            changeWith(
+              threadId,
+              step(threadId, { type: "sendNext", message: queuedAgain(sent) }).pipe(
+                Effect.map(
+                  ({ outcome, updates }) =>
+                    [outcome.type === "started" ? "started" : "queued", updates] as const,
+                ),
+              ),
             ),
           ),
         answerAsync: (threadId, requestId, given) =>

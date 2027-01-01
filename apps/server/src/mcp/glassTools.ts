@@ -12,7 +12,6 @@ import {
   AgentReviewState,
   Branches,
   type ThreadNotFound,
-  type ThreadModelChoice,
   type ConnectionError,
   FollowedRepository,
   type InvalidLocalCheckout,
@@ -20,7 +19,6 @@ import {
   type NoteChanged,
   type NoteRefused,
   LocalCheckout,
-  type ModelChoice,
   isLocalFolder,
   repositoryKey,
   ThreadRepository,
@@ -45,6 +43,7 @@ import {
   ThreadPlace,
   localPlace,
   isListed,
+  MessageDelivery,
   CREATE_THREAD_TOOL,
   SEND_THREAD_MESSAGE_TOOL,
 } from "@glass/contracts"
@@ -56,6 +55,7 @@ import { PullRequestMaterial, pullRequestMaterial } from "../agentReviewPrompt"
 import type { FileMaterial } from "../tourPrompt"
 import { ToldThread } from "../toldThread"
 import { type AgentSender, Threads } from "../Threads"
+import { checkOffered } from "../offeredModels"
 import { ThreadStandings } from "../ThreadStandings"
 import type { DocError } from "../GlassDocs"
 import { GitHubClient } from "../github/GitHubClient"
@@ -63,7 +63,12 @@ import { BackgroundGitHubRequest } from "../github/GitHubRequestPolicy"
 import { FollowedRepositories } from "../FollowedRepositories"
 import { LocalCheckouts } from "../LocalCheckouts"
 
-import { forEveryoneButThreads, forLeads, forThreadsAndTheGlobalChat } from "./toolAudience"
+import {
+  forEveryoneButThreads,
+  forLeads,
+  forThreads,
+  forThreadsAndTheGlobalChat,
+} from "./toolAudience"
 import { callingThreadId, McpCaller, type McpCallerIdentity } from "./McpCredentials"
 
 import { Sandboxes } from "../Sandboxes"
@@ -331,13 +336,42 @@ const CreateThread = Tool.make(CREATE_THREAD_TOOL, {
   failure: GlassToolFailure,
 }).annotateMerge(acting)
 
+const HandOffThread = Tool.make("hand_off_thread", {
+  description:
+    'Hands this Thread, the one you work in, over to another Agent harness, as when the user says "hand this over to Codex". Use it only when the user asks. Once your Turn ends, the next one runs there with the Thread\'s history and your message, before any Queued messages. So end your Turn right after this call.',
+  parameters: Schema.Struct({
+    harness: AgentHarness.annotate({ description: "The Agent harness that takes over." }),
+    model: Schema.optionalKey(
+      Schema.String.annotate({
+        description:
+          "A model id from list_thread_options. Leave it out for the harness's default, unless the user names one.",
+      }),
+    ),
+    effort: Schema.optionalKey(
+      Schema.String.annotate({
+        description:
+          "One of that model's Efforts. Leave it out for the default, unless the user names one.",
+      }),
+    ),
+    message: MessageText.annotate({
+      description:
+        "What the new agent should do next, in a sentence or two. It sees the Thread's history, so don't retell it.",
+    }),
+  }),
+  success: Schema.Struct({
+    delivery: MessageDelivery.annotate({
+      description: '"queued" until your Turn ends.',
+    }),
+  }),
+  failure: GlassToolFailure,
+}).annotateMerge(acting.pipe(Context.merge(forThreads)))
+
 const SendThreadMessage = Tool.make(SEND_THREAD_MESSAGE_TOOL, {
   description:
-    "Sends a Thread a message, labelled as from you, not the user. An idle Thread starts a Turn with it; a busy one queues it until its running Turn ends. Returns once the message is accepted, without waiting for an answer; read_thread_transcript shows its progress. A call that was cut off may still have sent it. Only when the user asks for another Agent harness, model or Effort to carry on with the Thread's work, pass harness, model or effort too: they apply from its next Turn, and a new harness's agent is given the Thread's history, so say only what to do next.",
+    "Sends a Thread a message, labelled as from you, not the user. An idle Thread starts a Turn with it; a busy one queues it until its running Turn ends. Returns once the message is accepted, without waiting for an answer; read_thread_transcript shows its progress. A call that was cut off may still have sent it.",
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({
-      description:
-        'The id from list_threads. To hand over your own Thread, pass "this" with harness, model or effort, then end your Turn: the message waits until it ends, then starts the next one.',
+      description: "The Thread's id, from list_threads.",
     }),
     message: MessageText.annotate({
       description: "To-do and quote links in it arrive as plain text.",
@@ -347,24 +381,6 @@ const SendThreadMessage = Tool.make(SEND_THREAD_MESSAGE_TOOL, {
       Schema.Boolean.annotate({
         description:
           "For a Lead, on a Thread it started: true puts the message into the running Turn, for the agent to take in before it finishes, instead of behind it. Leave it out otherwise.",
-      }),
-    ),
-    harness: Schema.optionalKey(
-      AgentHarness.annotate({
-        description:
-          "The Agent harness that takes the Thread over, one that list_thread_places lists for its place. Leave it out to keep the harness, as a Thread in a Sandbox must.",
-      }),
-    ),
-    model: Schema.optionalKey(
-      Schema.String.annotate({
-        description:
-          "A model id from list_thread_options. Left out, the model stays, or is the default on another harness.",
-      }),
-    ),
-    effort: Schema.optionalKey(
-      Schema.String.annotate({
-        description:
-          "One of the model's Efforts. Left out, the Effort stays, or is the default on another harness or model.",
       }),
     ),
   }),
@@ -434,6 +450,7 @@ export const GlassTools = Toolkit.make(
   ListThreadPlaces,
   ListThreadOptions,
   CreateThread,
+  HandOffThread,
   SendThreadMessage,
   StopThread,
 )
@@ -518,14 +535,13 @@ export const explained = (error: ServiceFailure) =>
     ),
   })
 
+const notAThread = new GlassToolFailure({
+  message: "Only a Thread's agent hands its Thread over.",
+})
+
 const cannotSteer = new GlassToolFailure({
   message:
     "Only a Lead steers the Threads it started, and you aren't one. Send the message without steer.",
-})
-
-const switchesNoSteer = new GlassToolFailure({
-  message:
-    "A steered message goes to the agent that runs now, so it can't change the harness, model or Effort. Leave out steer to change them from the next Turn.",
 })
 
 const cannotStop = new GlassToolFailure({
@@ -583,31 +599,6 @@ const recordedFor = <A, E, R, E2>(
     return done
   }).pipe(Effect.uninterruptible)
 
-const offered = (ids: ReadonlyArray<string>) =>
-  ids.length === 0 ? "It offers none to choose." : `Choose from: ${ids.join(", ")}.`
-
-export const checkOffered = Effect.fnUntraced(function* (
-  { defaultModel, models }: AgentModels,
-  { model, effort }: ModelChoice,
-) {
-  const chosen =
-    model === null || model === defaultModel?.id
-      ? defaultModel
-      : models.find(({ id }) => id === model)
-
-  if (model !== null && !chosen)
-    yield* new ThreadError({
-      message: `That place has no model "${model}". ${offered(models.map(({ id }) => id))}`,
-    })
-
-  const efforts = chosen?.efforts ?? []
-
-  if (effort !== null && !efforts.includes(effort))
-    yield* new ThreadError({
-      message: `That model has no Effort "${effort}". ${offered(efforts)}`,
-    })
-})
-
 export const GlassToolHandlers = GlassTools.toLayer(
   Effect.gen(function* () {
     const lists = yield* PullRequestLists
@@ -644,33 +635,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
     }: Pick<Tool.Parameters<typeof CreateThread>, "harness" | "place" | "model" | "effort">) {
       if (model === null && effort === null) return null
 
-      const models = yield* threads.models(harness, place)
-      yield* checkOffered(models, { model, effort })
-
-      return model === models.defaultModel?.id ? null : model
-    })
-
-    const choiceFor = Effect.fnUntraced(function* (
-      thread: Thread,
-      change: Partial<ThreadModelChoice>,
-    ) {
-      const harness = change.harness ?? thread.harness
-      const kept = harness === thread.harness ? thread : { model: null, effort: null }
-      const models = yield* threads.models(harness, thread.place)
-
-      const model =
-        change.model === undefined
-          ? kept.model
-          : change.model === models.defaultModel?.id
-            ? null
-            : change.model
-
-      const effort =
-        change.effort === undefined ? (model === kept.model ? kept.effort : null) : change.effort
-
-      yield* checkOffered(models, { model, effort })
-
-      return { harness, model, effort }
+      return yield* checkOffered(yield* threads.models(harness, place), { model, effort })
     })
 
     return GlassTools.of({
@@ -820,14 +785,19 @@ export const GlassToolHandlers = GlassTools.toLayer(
 
           return { thread }
         }).pipe(Effect.mapError(explained)),
-      [SEND_THREAD_MESSAGE_TOOL]: ({ threadId: asked, message, images, steer, ...change }) =>
+      hand_off_thread: ({ harness, model = null, effort = null, message }) =>
         Effect.gen(function* () {
-          const sender = senderOf(yield* McpCaller.current)
-          const threadId = asked === "this" && "threadId" in sender ? sender.threadId : asked
-          const switches = Object.keys(change).length > 0
+          const threadId = yield* callingThread(notAThread)
+          const choice = { harness, model, effort }
 
-          if (switches && steer === true) return yield* switchesNoSteer
+          const delivery = yield* threads
+            .handOff(threadId, choice, { message, images: [] })
+            .pipe(Effect.mapError(explained))
 
+          return { delivery }
+        }),
+      [SEND_THREAD_MESSAGE_TOOL]: ({ threadId, message, images, steer }) =>
+        Effect.gen(function* () {
           const input = {
             message,
             images: yield* attached(images).pipe(Effect.mapError(explained)),
@@ -836,12 +806,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
           const sending =
             steer === true
               ? threads.steerFrom(yield* callingLead(threads, cannotSteer), threadId, input)
-              : threads.sendFrom(
-                  sender,
-                  threadId,
-                  input,
-                  switches ? (thread) => choiceFor(thread, change) : undefined,
-                )
+              : threads.sendFrom(senderOf(yield* McpCaller.current), threadId, input)
 
           const delivery = yield* recordedFor(sending, (starter, since) =>
             startedWork.linkThread(starter, threadId, since),

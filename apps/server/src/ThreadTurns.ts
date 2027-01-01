@@ -161,10 +161,10 @@ export class ThreadTurns extends Context.Service<
       threadId: string,
       effect: Effect.Effect<A, E>,
     ) => Effect.Effect<A, E | ThreadBusy | ThreadError>
-    readonly sendAfter: <A, E>(
+    readonly handOff: <A, E>(
       threadId: string,
       sent: MessageWithContext,
-      prepare: Effect.Effect<A, E>,
+      switchHarness: Effect.Effect<A, E>,
     ) => Effect.Effect<MessageDelivery, E | RequestWaiting | ThreadError>
     readonly send: (
       threadId: string,
@@ -640,10 +640,10 @@ export class ThreadTurns extends Context.Service<
               return yield* effect
             }),
           ),
-        sendAfter: (threadId, sent, prepare) =>
+        handOff: (threadId, sent, switchHarness) =>
           refuseWhileWaiting(threadId).pipe(
-            Effect.andThen(prepare),
-            Effect.andThen(startOrQueue(threadId, sent)),
+            Effect.andThen(switchHarness),
+            Effect.andThen(withThread(threadId, transcripts.startOrQueueNext(threadId, sent))),
           ),
         send: Effect.fn("ThreadTurns.send")(function* (threadId, sent, feedback, messageId) {
           yield* refuseWhileWaiting(threadId)
