@@ -23,7 +23,11 @@ const focusIn = (registry: AtomRegistry.AtomRegistry, place: Place) => {
     const within = shownElement(`[data-answers="${answers}"]`)
     focusAnswer(within)
 
-    return within?.contains(document.activeElement) ?? false
+    if (!within?.contains(document.activeElement)) return false
+
+    document.activeElement?.scrollIntoView({ block: "nearest" })
+
+    return true
   }
 
   const composer =

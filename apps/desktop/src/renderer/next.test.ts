@@ -41,3 +41,10 @@ it("follows you to the item you open yourself", () => {
     "question",
   )
 })
+
+it("starts from the item you're already on when it loads after the page", () => {
+  const loading = { path: "/inbox", items: [], viewed: null }
+  const loaded = { path: "/inbox", items: both, viewed: "check-in" }
+
+  expect(followView(loading, loaded, null).cursor).toEqual(cursor)
+})

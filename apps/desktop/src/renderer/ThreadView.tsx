@@ -39,6 +39,7 @@ import {
   paneId,
   requestedPaneAtom,
   selectPane,
+  showChat,
   shownPane,
   type SidePanelState,
   togglePanel,
@@ -202,7 +203,9 @@ const OpenThread = memo(function OpenThread(props: {
       if (requested === null) return
 
       requestPane(null)
-      setPanel((current) => openPane(current, requested))
+      setPanel((current) =>
+        requested === "chat" ? showChat(current) : openPane(current, requested),
+      )
     },
     { immediate: true },
   )

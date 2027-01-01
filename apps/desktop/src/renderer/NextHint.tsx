@@ -25,6 +25,7 @@ import {
   viewedKeyAtom,
 } from "./next"
 import { shortcutLabel } from "./shortcutLabel"
+import { requestedPaneAtom } from "./sidePanelState"
 
 interface Hint {
   readonly text: string
@@ -71,6 +72,7 @@ function useGoNext() {
         return navigate({ to: "/inbox/check-ins/$checkInId", params: { checkInId: place.id } })
       case "thread":
         registry.set(hiddenQuestionAtom(place.threadId), null)
+        registry.set(requestedPaneAtom(place.threadId), "chat")
 
         return navigate({ to: "/threads/$threadId", params: { threadId: place.threadId } })
       case "queue":
@@ -82,6 +84,7 @@ function useGoNext() {
       case "lead":
         registry.set(selectedRequestAtom(place.leadId), place.card)
         registry.set(minimisedAtom(place.leadId), false)
+        registry.set(requestedPaneAtom(place.leadId), "chat")
         await navigate({ to: "/threads/$threadId", params: { threadId: place.leadId } })
 
         if (place.plan !== null) registry.set(artifactViewAtom, place.plan)

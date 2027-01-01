@@ -61,4 +61,11 @@ export const openPane = (panel: SidePanelState, pane: Pane): SidePanelState => {
 export const togglePanel = (panel: SidePanelState): SidePanelState =>
   panel.panes.length === 0 ? openPane(panel, { kind: "picker" }) : { ...panel, open: !panel.open }
 
-export const requestedPaneAtom = Atom.family((_threadId: string) => Atom.make<Pane | null>(null))
+export const showChat = (panel: SidePanelState): SidePanelState => ({
+  ...panel,
+  panes: panel.panes.map((pane) => (pane.kind === "changes" ? { ...pane, wide: false } : pane)),
+})
+
+export const requestedPaneAtom = Atom.family((_threadId: string) =>
+  Atom.make<Pane | "chat" | null>(null),
+)

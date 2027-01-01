@@ -260,7 +260,8 @@ export const followView = (was: InView, now: InView, cursor: Cursor | null) => {
   const moved = (viewed !== was.viewed && !backFromCheckIn) || !stayed
   const justArrived = stayed && !was.items.some(({ key }) => key === viewed)
   const unviewed = stayed ? (cursor?.key ?? null) : null
-  const key = moved && viewed !== null && !justArrived ? viewed : unviewed
+  const follows = cursor === null || (moved && !justArrived)
+  const key = follows && viewed !== null ? viewed : unviewed
 
   if (key === null) return { cursor: null, answered: false }
 
