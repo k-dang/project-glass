@@ -951,6 +951,7 @@ export class Threads extends Context.Service<
                 ? null
                 : yield* boundHostCall(transcripts.startedTurn(sideChat.of, leftOut))
             }),
+          harness,
           settings: { model, effort, permissionMode },
           mandate:
             lead === null

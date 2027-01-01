@@ -20,6 +20,7 @@ import {
   PartAppended,
   PartSet,
   QuestionAnswered,
+  RanOn,
   RequestNotWaiting,
   ThreadBusy,
   QueuedMessagesChanged,
@@ -47,6 +48,7 @@ import {
   type MessageWithContext,
   plainMessage,
   TurnPart,
+  TurnHandedOver,
   TurnStarted,
   type Update,
 } from "@glass/contracts"
@@ -133,6 +135,14 @@ const FeedbackJson = Schema.fromJsonString(Schema.Array(FeedbackNote))
 
 const encodeFeedback = Schema.encodeSync(FeedbackJson)
 
+const RanOnRow = Schema.Struct({
+  harness: Schema.NullOr(RanOn.fields.harness),
+  model: RanOn.fields.model,
+})
+
+const ranOnOf = ({ harness, model }: typeof RanOnRow.Type) =>
+  harness === null ? {} : { ranOn: { harness, model } }
+
 const TurnRow = Schema.Struct({
   id: Turn.fields.id,
   message: Turn.fields.message,
@@ -143,8 +153,10 @@ const TurnRow = Schema.Struct({
   ended: Schema.NullOr(Schema.fromJsonString(TurnEnd)),
 })
 
+const decodeRanOn = Schema.decodeUnknownEffect(Schema.Array(RanOnRow))
+
 const decodePagedTurns = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ ...TurnRow.fields, position: Schema.Int })),
+  Schema.Array(Schema.Struct({ ...TurnRow.fields, ...RanOnRow.fields, position: Schema.Int })),
 )
 
 const decodeParts = Schema.decodeUnknownEffect(
@@ -207,8 +219,7 @@ const decodeEndedTurn = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
       sentAt: Turn.fields.sentAt,
-      harness: Schema.NullOr(Thread.fields.harness),
-      model: Schema.NullOr(Thread.fields.model),
+      ...RanOnRow.fields,
       effort: Schema.NullOr(Thread.fields.effort),
       sandboxProvider: Schema.NullOr(Schema.String),
       toolCalls: Schema.Int,
@@ -361,6 +372,7 @@ type SavedTurnEnded = Extract<SavedEvent, { readonly _tag: "TurnEnded" }>
 interface Written<A> {
   readonly decided: A
   readonly written: ReadonlyArray<SavedEvent>
+  readonly handedOver?: ReadonlyArray<TranscriptUpdate>
   readonly handedBack?: ReadonlyArray<MessageWithContext>
   readonly endedWhileStopping?: ReadonlyArray<string>
 }
@@ -368,6 +380,7 @@ interface Written<A> {
 interface WrittenStep {
   readonly change: TurnChange
   readonly events: ReadonlyArray<SavedEvent>
+  readonly handedOver: ReadonlyArray<TranscriptUpdate>
   readonly handsBackSteers: boolean
 }
 
@@ -547,6 +560,17 @@ export class Transcripts extends Context.Service<
           WHERE p.turn_id = t.id AND json_extract(p.part, '$._tag') = 'Steer'
         )
       )`
+
+      const agentAnswered = sql`(
+        json_extract(t.ended, '$.ending._tag') IS 'Done'
+        OR EXISTS (SELECT 1 FROM thread_turn_part p WHERE p.turn_id = t.id)
+      )`
+
+      const lastTurnWhere = (threadId: string, condition: Statement.Fragment) => sql`
+        SELECT t.rowid FROM thread_turn t
+        WHERE t.thread_id = ${threadId} AND ${condition}
+        ORDER BY t.rowid DESC LIMIT 1
+      `
 
       const published = yield* PubSub.unbounded<Published>()
       const withThread = threadLock.exclusive
@@ -759,13 +783,15 @@ export class Transcripts extends Context.Service<
 
       const insertTurn = (
         threadId: string,
-        { turnId, message, images, context, feedback, sentAt }: typeof TurnStarted.Type,
+        { turnId, ranOn, message, images, context, feedback, sentAt }: typeof TurnStarted.Type,
         unprompted = false,
       ) =>
         writing(
           sql`INSERT INTO thread_turn ${sql.insert({
             id: turnId,
             thread_id: threadId,
+            harness: ranOn?.harness ?? null,
+            model: ranOn?.model ?? null,
             message,
             images: encodeImages(images),
             context: encodeContext(context),
@@ -774,6 +800,27 @@ export class Transcripts extends Context.Service<
             phase: unprompted ? "delivered" : "sent",
             unprompted: unprompted ? 1 : 0,
           })}`,
+        )
+
+      const threadRunsOn = (threadId: string) =>
+        sql`
+          SELECT harness, model FROM thread WHERE id = ${threadId}
+          UNION ALL
+          SELECT 'pi', g.model FROM global_chat g JOIN global_chat_session s
+          WHERE s.id = ${threadId}
+        `.pipe(
+          Effect.flatMap(decodeRanOn),
+          Effect.map(([found]) => (found === undefined ? {} : ranOnOf(found))),
+        )
+
+      const sessionRunsOn = (threadId: string) =>
+        sql`
+          SELECT harness, model FROM thread_turn WHERE rowid = (${lastTurnWhere(threadId, agentAnswered)})
+        `.pipe(
+          Effect.flatMap(decodeRanOn),
+          Effect.flatMap(([last]) =>
+            last === undefined ? threadRunsOn(threadId) : Effect.succeed(ranOnOf(last)),
+          ),
         )
 
       const states = (threadId: string, which: Statement.Fragment) =>
@@ -824,6 +871,15 @@ export class Transcripts extends Context.Service<
           `,
         )
 
+      const recordRanOn = (turnId: string, ranOn: RanOn) =>
+        writing(
+          sql`
+            UPDATE thread_turn SET ${sql.update(ranOn)}
+            WHERE id = ${turnId} AND (harness, model) IS NOT (${ranOn.harness}, ${ranOn.model})
+            RETURNING id
+          `,
+        ).pipe(Effect.map((changed) => changed.map(() => TurnHandedOver.make({ turnId, ranOn }))))
+
       const writeStep = Effect.fnUntraced(function* (
         threadId: string,
         turnId: string,
@@ -838,6 +894,7 @@ export class Transcripts extends Context.Service<
         const unchanged: WrittenStep = {
           change: { before, after },
           events: [],
+          handedOver: [],
           handsBackSteers: false,
         }
 
@@ -847,6 +904,7 @@ export class Transcripts extends Context.Service<
 
         const written = {
           ...unchanged,
+          handedOver: event.type === "handOver" ? yield* recordRanOn(turnId, event.ranOn) : [],
           handsBackSteers: effect === "handBackSteers",
         }
 
@@ -907,9 +965,11 @@ export class Transcripts extends Context.Service<
                     ? null
                     : yield* writeStep(threadId, running, { type: "displaced" })
 
-                yield* insertTurn(threadId, started, true)
+                const saved = TurnStarted.make({ ...started, ...(yield* sessionRunsOn(threadId)) })
 
-                return [...(displaced?.events ?? []), started]
+                yield* insertTurn(threadId, saved, true)
+
+                return [...(displaced?.events ?? []), saved]
               }),
             PartSet: (set) => {
               const answered = answerTakenIn(set)
@@ -1022,6 +1082,7 @@ export class Transcripts extends Context.Service<
             case "startTurn": {
               const event = TurnStarted.make({
                 turnId: write.message.id,
+                ...(yield* threadRunsOn(threadId)),
                 message: write.message.message,
                 images: write.message.images,
                 context: write.message.context,
@@ -1094,12 +1155,6 @@ export class Transcripts extends Context.Service<
       )`
 
       const owedWorkOf = Effect.fnUntraced(function* (threadId: string) {
-        const lastTurnWhere = (condition: Statement.Fragment) => sql`
-          SELECT t.rowid FROM thread_turn t
-          WHERE t.thread_id = ${threadId} AND ${condition}
-          ORDER BY t.rowid DESC LIMIT 1
-        `
-
         const isLead = sql`EXISTS (SELECT 1 FROM lead WHERE thread_id = ${threadId})`
 
         const sinceLastUpdate = yield* sql`
@@ -1119,8 +1174,8 @@ export class Transcripts extends Context.Service<
           FROM thread_turn t
           WHERE t.thread_id = ${threadId} AND ${stillGoing}
             AND t.rowid >= COALESCE(
-              (${lastTurnWhere(isUpdate)}),
-              (${lastTurnWhere(sql`t.unprompted = 0 AND ${saidDirectlySql(sql, sql`t.context`)} AND json_extract(t.ended, '$.ending.undelivered') IS NULL`)}),
+              (${lastTurnWhere(threadId, isUpdate)}),
+              (${lastTurnWhere(threadId, sql`t.unprompted = 0 AND ${saidDirectlySql(sql, sql`t.context`)} AND json_extract(t.ended, '$.ending.undelivered') IS NULL`)}),
               0
             )
           ORDER BY t.rowid
@@ -1240,7 +1295,7 @@ export class Transcripts extends Context.Service<
       ) {
         const [turn] = yield* sql`
           SELECT
-            t.sent_at AS sentAt, a.harness, a.model, a.effort, a.sandbox_provider AS sandboxProvider,
+            t.sent_at AS sentAt, t.harness, t.model, a.effort, a.sandbox_provider AS sandboxProvider,
             COUNT(p.turn_id) AS toolCalls,
             COUNT(CASE json_extract(p.part, '$.status') WHEN 'failed' THEN 1 END) AS failedToolCalls
           FROM thread_turn t
@@ -1297,7 +1352,13 @@ export class Transcripts extends Context.Service<
                 ),
               )
 
-            const { decided, written, handedBack = [], endedWhileStopping = [] } = yield* write
+            const {
+              decided,
+              written,
+              handedOver = [],
+              handedBack = [],
+              endedWhileStopping = [],
+            } = yield* write
 
             const ended = written.filter((event) => Predicate.isTagged(event, "TurnEnded"))
 
@@ -1333,6 +1394,7 @@ export class Transcripts extends Context.Service<
             )
 
             const nextUpdates = [
+              ...handedOver,
               ...tookAnswer,
               ...next.flatMap(({ updates }) => updates),
               ...requeued,
@@ -1398,7 +1460,11 @@ export class Transcripts extends Context.Service<
         settle(
           threadId,
           writeStep(threadId, turnId, event).pipe(
-            Effect.map((written) => ({ decided: written, written: written?.events ?? [] })),
+            Effect.map((written) => ({
+              decided: written,
+              written: written?.events ?? [],
+              handedOver: written?.handedOver ?? [],
+            })),
           ),
         ).pipe(Effect.map((written) => written?.change ?? null))
 
@@ -1430,7 +1496,7 @@ export class Transcripts extends Context.Service<
         )
 
       const pagedTurns = sql`
-        SELECT rowid AS position, id, message, images, context, feedback, sent_at AS sentAt, ended
+        SELECT rowid AS position, id, harness, model, message, images, context, feedback, sent_at AS sentAt, ended
         FROM thread_turn
       `
 
@@ -1499,15 +1565,10 @@ export class Transcripts extends Context.Service<
         const byTurn = Map.groupBy(parts, ({ turnId }) => turnId)
 
         return {
-          turns: turns.map(({ id, message, images, context, feedback, sentAt, ended }) => ({
-            id,
-            message,
-            images,
-            context,
-            feedback,
-            sentAt,
-            ended,
-            parts: (byTurn.get(id) ?? []).map(({ part }) => part),
+          turns: turns.map(({ position: _position, harness, model, ...turn }) => ({
+            ...turn,
+            ...ranOnOf({ harness, model }),
+            parts: (byTurn.get(turn.id) ?? []).map(({ part }) => part),
           })),
           earlierTurns: earlier?.count ?? 0,
         }

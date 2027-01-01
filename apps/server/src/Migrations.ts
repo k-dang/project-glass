@@ -15,6 +15,7 @@ import leadColors from "./migrations/0078_lead_colors"
 import leadThreads from "./migrations/0079_lead_threads"
 import noReports from "./migrations/0080_no_reports"
 import openQuestions from "./migrations/0081_open_questions"
+import turnHarnessAndModel from "./migrations/0082_turn_harness_and_model"
 
 const migrations = {
   "0066_baseline": baseline,
@@ -33,6 +34,7 @@ const migrations = {
   "0079_lead_threads": leadThreads,
   "0080_no_reports": noReports,
   "0081_open_questions": openQuestions,
+  "0082_turn_harness_and_model": turnHarnessAndModel,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

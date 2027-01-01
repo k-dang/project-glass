@@ -1,4 +1,5 @@
 import {
+  type AgentHarness,
   type Turn,
   ThreadBusy,
   ThreadError,
@@ -73,6 +74,7 @@ export interface ClaimedThread {
   readonly id: string
   readonly withDelivery: (deliver: Effect.Effect<Delivery>) => Effect.Effect<Delivery, ThreadError>
   readonly ensureStarted: (client: ThreadHost) => Effect.Effect<Turn | null, HostCallError>
+  readonly harness: AgentHarness
   readonly settings: TurnSettings
   readonly mandate: Effect.Effect<LeadMandate | null, ThreadError>
   readonly setUp: (turnId: string) => Effect.Effect<FailedSetup | null, ThreadError>
@@ -274,7 +276,10 @@ export class ThreadTurns extends Context.Service<
 
           const handed = yield* withThread(
             threadId,
-            transcripts.advance(threadId, turnId, { type: "handOver" }),
+            transcripts.advance(threadId, turnId, {
+              type: "handOver",
+              ranOn: { harness: thread.harness, model: thread.settings.model },
+            }),
           )
 
           if (handed?.before.phase !== "sent") return "superseded" as const satisfies Delivery

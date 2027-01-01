@@ -40,7 +40,13 @@ const keeps = (name: string, before: TurnState, event: TurnEvent) =>
   [name, before, event, before, "none"] as const
 
 const cases: ReadonlyArray<readonly [string, TurnState, TurnEvent, TurnState, TurnEffect]> = [
-  ["hands a sent Turn over", turn("sent"), { type: "handOver" }, turn("delivered"), "none"],
+  [
+    "hands a sent Turn over",
+    turn("sent"),
+    { type: "handOver", ranOn: { harness: "pi", model: null } },
+    turn("delivered"),
+    "none",
+  ],
   [
     "fails a Turn the host refused",
     turn("delivered"),
