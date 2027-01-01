@@ -1,4 +1,4 @@
-import type { DiffSide, LineReviewThread } from "@glass/contracts"
+import type { LineReviewThread } from "@glass/contracts"
 import type {
   CodeViewItem,
   CodeViewLineSelection,
@@ -385,28 +385,22 @@ export interface ChangedFilesViewProps extends Omit<
   onViewedChange: (paths: ReadonlyArray<string>, viewed: boolean) => void
   loadDiffFiles: FileDiffContentsLoader
   lowAttention: ReadonlySet<string>
-  since?: { readonly look: SinceLook; readonly narrowed: boolean } | null
+  since?: { readonly look: SinceLook; readonly narrowed: boolean }
 }
 
 export function ChangedFilesView(props: ChangedFilesViewProps) {
   const { reviewThreads, drafts, asks, replies, resolutions, reactions, ...rest } = props
-  const { onReload, viewedFiles, onViewedChange, lowAttention, since = null, ...diff } = rest
+  const { onReload, viewedFiles, onViewedChange, lowAttention, since, ...diff } = rest
   const draftPlaces = useLineDraftPlaces(drafts)
   const askPlaces = useLineAskPlaces(asks)
 
-  const isPullRequestLine = (path: string, side: DiffSide, line: number) =>
-    since === null || !since.narrowed || since.look.isPullRequestLine(path, side, line)
-
-  const onPullRequestLine = (place: {
-    readonly path: string
-    readonly side: DiffSide
-    readonly line: number
-  }) => isPullRequestLine(place.path, place.side, place.line)
+  const isPullRequestLine: SinceLook["isPullRequestLine"] = (place) =>
+    since?.narrowed !== true || since.look.isPullRequestLine(place)
 
   const annotationsFor = lineNoteAnnotations({
-    reviewThreads: reviewThreads.filter(onPullRequestLine),
-    drafts: draftPlaces.filter(onPullRequestLine),
-    asks: askPlaces.filter(onPullRequestLine),
+    reviewThreads: reviewThreads.filter(isPullRequestLine),
+    drafts: draftPlaces.filter(isPullRequestLine),
+    asks: askPlaces.filter(isPullRequestLine),
   } satisfies LineNotes)
 
   const renderGutterUtility = (
@@ -426,7 +420,7 @@ export function ChangedFilesView(props: ChangedFilesViewProps) {
 
         if (
           inHunk(item.fileDiff, side, hovered.lineNumber) &&
-          isPullRequestLine(item.id, side, hovered.lineNumber)
+          isPullRequestLine({ path: item.id, side, line: hovered.lineNumber })
         ) {
           drafts.start(item.id, side, hovered.lineNumber)
         }
@@ -451,7 +445,7 @@ export function ChangedFilesView(props: ChangedFilesViewProps) {
 
   const renderFileActions = (path: string) => (
     <>
-      {since !== null && <SinceLookedMark {...since} path={path} />}
+      {since !== undefined && <SinceLookedMark {...since} path={path} />}
       {lowAttention.has(path) && <LowAttentionMark />}
       {since?.look.noLongerChanged.has(path) !== true && (
         <ViewedCheckbox path={path} store={viewedFiles} onChange={viewFile} />

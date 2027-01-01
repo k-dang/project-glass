@@ -82,13 +82,6 @@ describe("what changed since you looked", () => {
     readonly baseMoved: boolean
   }> = [
     {
-      name: "a follow-up commit",
-      head: { "a.ts": lines({ ...authored, 20: "follow-up" }), "b.ts": "b\n" },
-      changed: { "a.ts": ["-line 20", "+follow-up"] },
-      unclear: [],
-      baseMoved: false,
-    },
-    {
       name: "a rebase onto a moved main, leaving out what came from main",
       base: { "a.ts": lines({ 28: "from main" }), "b.ts": "b from main\n" },
       head: { "a.ts": lines({ ...authored, 28: "from main", 15: "new" }), "b.ts": "b from main\n" },

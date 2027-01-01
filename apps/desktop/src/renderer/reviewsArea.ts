@@ -6,7 +6,6 @@ import {
   referenceKey,
   type Revision,
   sameReference,
-  type SinceLooked,
 } from "@glass/contracts"
 import { linkOptions } from "@tanstack/react-router"
 import { Effect, Equal, Fiber, Option, Predicate, Schema, Stream } from "effect"
@@ -18,7 +17,7 @@ import { reviewedOutAtom } from "./queue"
 import { WorkspaceFeedback, type ReloadFeedback } from "./workspaceFeedback"
 import { savedDestinationsAtom, savedIn } from "./savedPlace"
 import { restoreReviewPosition } from "./reviewPosition"
-import { readComparison, sinceLookedAtom } from "./sinceLooked"
+import { comparisonToOpenOn, sinceLookedAtom } from "./sinceLooked"
 
 interface OpenWorkspace {
   readonly workspace: PullRequestWorkspace
@@ -34,8 +33,7 @@ export interface WorkspaceView {
   readonly tab: WorkspaceTab
   readonly file: string | null
   readonly repositoryFile: string | null
-  readonly order: ChangesOrder
-  readonly sinceLooked: boolean
+  readonly changes: ChangesOrder | "since"
 }
 
 const withFallback = <A extends string>(schema: Schema.Codec<A>, value: NoInfer<A>) =>
@@ -101,8 +99,7 @@ const defaultWorkspaceView: WorkspaceView = {
   tab: "overview",
   file: null,
   repositoryFile: null,
-  order: "path",
-  sinceLooked: false,
+  changes: "path",
 }
 
 export const workspaceViewAtom = Atom.make(defaultWorkspaceView).pipe(Atom.keepAlive)
@@ -122,8 +119,7 @@ export const reviewsLinkAtom = Atom.make((get) => {
 interface OpenRequest {
   readonly ref: PullRequestRef
   readonly loaded?: OpenWorkspace
-  readonly previous?: ReloadFeedback
-  readonly shown?: Revision
+  readonly reload?: { readonly previous: ReloadFeedback; readonly shown: Revision }
 }
 
 const LOADED_TTL = 5 * 60_000
@@ -183,26 +179,8 @@ const recall = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
     : undefined
 }
 
-const showingWhatChanged = (
-  workspace: PullRequestWorkspace,
-  since: SinceLooked,
-  view: WorkspaceView,
-  mayChangeTab: boolean,
-): WorkspaceView => {
-  if (!Predicate.isTagged(since, "Compared")) return { ...view, sinceLooked: false }
-
-  const { files, rewritten } = readComparison(workspace, since)
-
-  const sinceLooked =
-    files.length > 0 &&
-    !rewritten &&
-    view.order === "path" &&
-    (view.file === null || files.some(({ path }) => path === view.file))
-
-  const opensChanges = mayChangeTab && sinceLooked && !since.lookedAtThisRevision
-
-  return { ...view, tab: opensChanges ? "changes" : view.tab, sinceLooked }
-}
+const sinceLookedIn = ({ pullRequest, revision }: PullRequestWorkspace) =>
+  sinceLookedAtom({ pullRequest: pullRequest.ref, revision })
 
 export const openWorkspaceAtom = backendRuntime
   .fn((request: OpenRequest, get) =>
@@ -220,9 +198,9 @@ export const openWorkspaceAtom = backendRuntime
                 Stream.filter(AsyncResult.isSuccess),
                 Stream.runHead,
                 Effect.andThen(
-                  request.previous === undefined
+                  request.reload === undefined
                     ? loadShared(request.ref, get.registry)
-                    : load(request, get.registry),
+                    : load(request.ref, get.registry, request.reload.previous),
                 ),
               )
           : Effect.succeed(request.loaded)
@@ -231,17 +209,13 @@ export const openWorkspaceAtom = backendRuntime
         concurrency: "unbounded",
       })
 
-      const since = yield* AtomRegistry.getResult(
-        get.registry,
-        sinceLookedAtom({
-          pullRequest: open.workspace.pullRequest.ref,
-          revision: open.workspace.revision,
-        }),
-      ).pipe(Effect.orElseSucceed(() => NeverLooked.make({})))
+      const since = yield* AtomRegistry.getResult(get.registry, sinceLookedIn(open.workspace)).pipe(
+        Effect.orElseSucceed(() => NeverLooked.make({})),
+      )
 
       void open.activity.opened()
 
-      if (request.previous === undefined) {
+      if (request.reload === undefined) {
         const restored =
           destination === undefined
             ? { view: null, notice: null }
@@ -249,24 +223,36 @@ export const openWorkspaceAtom = backendRuntime
 
         const view = restored.view ?? get.registry.get(workspaceViewAtom)
 
-        get.set(
-          workspaceViewAtom,
-          showingWhatChanged(open.workspace, since, view, restored.view === null),
-        )
+        const comparison =
+          view.changes === "path" ? comparisonToOpenOn(open.workspace, since, view.file) : null
+
+        if (comparison !== null) {
+          const opensChanges = restored.view === null && !comparison.lookedAtThisRevision
+
+          get.set(workspaceViewAtom, {
+            ...view,
+            tab: opensChanges ? "changes" : view.tab,
+            changes: "since",
+          })
+        } else get.set(workspaceViewAtom, view)
+
         get.set(
           resumeNoticeAtom,
           restored.view === null && !Predicate.isTagged(since, "NeverLooked")
             ? null
             : restored.notice,
         )
-      } else if (!Equal.equals(request.shown, open.workspace.revision)) {
+      } else if (!Equal.equals(request.reload.shown, open.workspace.revision)) {
         const view = get.registry.get(workspaceViewAtom)
-        const narrowed = showingWhatChanged(open.workspace, since, { ...view, file: null }, false)
 
-        get.set(
-          workspaceViewAtom,
-          narrowed.sinceLooked ? narrowed : { ...view, sinceLooked: false },
-        )
+        if (view.changes !== "tour") {
+          get.set(
+            workspaceViewAtom,
+            comparisonToOpenOn(open.workspace, since, null) === null
+              ? { ...view, changes: "path" }
+              : { ...view, changes: "since", file: null },
+          )
+        }
       }
 
       return open
@@ -274,12 +260,17 @@ export const openWorkspaceAtom = backendRuntime
   )
   .pipe(Atom.keepAlive)
 
-const load = (request: OpenRequest, registry: AtomRegistry.AtomRegistry) =>
-  Backend.use((backend) => backend.LoadPullRequest({ pullRequest: request.ref })).pipe(
+const load = (
+  ref: PullRequestRef,
+  registry: AtomRegistry.AtomRegistry,
+  previous?: ReloadFeedback,
+) =>
+  Backend.use((backend) => backend.LoadPullRequest({ pullRequest: ref })).pipe(
     Effect.map((workspace) => {
-      const open = build(workspace, request.previous, registry)
+      const open = build(workspace, previous, registry)
 
-      remember(registry, request.ref, open)
+      remember(registry, ref, open)
+      registry.get(sinceLookedIn(workspace))
 
       return open
     }),
@@ -289,7 +280,7 @@ const replace = (kept: OpenWorkspace, ref: PullRequestRef, registry: AtomRegistr
   kept.feedback
     .prepareReload(
       (lost) => confirmDiscarding(registry, lost),
-      (previous) => Effect.asVoid(load({ ref, previous }, registry)),
+      (previous) => Effect.asVoid(load(ref, registry, previous)),
     )
     .pipe(Effect.map(() => registry.get(loadedAtom).get(referenceKey(ref))?.open ?? kept))
 
@@ -313,7 +304,7 @@ const loadShared = (ref: PullRequestRef, registry: AtomRegistry.AtomRegistry) =>
 
     const kept = registry.get(loadedAtom).get(key)
 
-    return (kept === undefined ? load({ ref }, registry) : replace(kept.open, ref, registry)).pipe(
+    return (kept === undefined ? load(ref, registry) : replace(kept.open, ref, registry)).pipe(
       Effect.forkDetach,
       Effect.tap((started) =>
         Effect.sync(() => {
@@ -418,8 +409,7 @@ export const reloadPullRequest = async (registry: AtomRegistry.AtomRegistry) => 
           Effect.gen(function* () {
             registry.set(openWorkspaceAtom, {
               ref: target,
-              previous,
-              shown: current.workspace.revision,
+              reload: { previous, shown: current.workspace.revision },
             })
             yield* AtomRegistry.getResult(registry, openWorkspaceAtom, { suspendOnWaiting: true })
           }),
@@ -479,7 +469,7 @@ export const closePullRequest = (registry: AtomRegistry.AtomRegistry) => {
 
 const build = (
   workspace: PullRequestWorkspace,
-  previous: OpenRequest["previous"],
+  previous: ReloadFeedback | undefined,
   registry: AtomRegistry.AtomRegistry,
 ): OpenWorkspace => {
   const runtime = backendRuntimeOf(registry)

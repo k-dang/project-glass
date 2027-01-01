@@ -1,4 +1,4 @@
-import type { LineReviewThread } from "@glass/contracts"
+import type { LineReviewThread, OutdatedReviewThread } from "@glass/contracts"
 import { Predicate } from "effect"
 import { CircleCheck, MessageSquare, PenLine, Plus } from "lucide-react"
 import type { MouseEvent, ReactNode } from "react"
@@ -8,9 +8,9 @@ import { DraftLocation, draftBody, feedbackText, showDraft } from "./Drafts"
 import { type ListedNote, type ShowNote, toNoteSections } from "./changesView"
 import { type DraftStore, useDraftViews } from "./useDrafts"
 
-const previews = new WeakMap<LineReviewThread, string>()
+const previews = new WeakMap<LineReviewThread | OutdatedReviewThread, string>()
 
-const preview = (reviewThread: LineReviewThread) => {
+export const preview = (reviewThread: LineReviewThread | OutdatedReviewThread) => {
   let text = previews.get(reviewThread)
 
   if (text === undefined) {

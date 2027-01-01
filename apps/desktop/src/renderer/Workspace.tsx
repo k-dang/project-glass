@@ -36,7 +36,6 @@ import { BackToPullRequests } from "./BackToPullRequests"
 import {
   annotationSides,
   type CollapseChoices,
-  inHunk,
   layOut,
   pullRequestCacheScope,
   type ShowNote,
@@ -66,7 +65,12 @@ import { useLivePullRequest } from "./liveStatus"
 import { MergePullRequest } from "./MergePullRequest"
 import { OpenPullRequestButton } from "./CommandMenu"
 import { closedAs, PullRequestStateIcon, ReloadPullRequest, StatusChips } from "./PullRequestStatus"
-import { type ChangesOrder, type WorkspaceTab, workspaceViewAtom } from "./reviewsArea"
+import {
+  type ChangesOrder,
+  type WorkspaceTab,
+  type WorkspaceView,
+  workspaceViewAtom,
+} from "./reviewsArea"
 import { ShortSha } from "./shortSha"
 import { ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import type { HotspotFocus } from "./Hotspots"
@@ -85,7 +89,7 @@ import { useAgentReview } from "./useAgentReview"
 import { positionOf } from "./reviewPosition"
 import { rememberPlace } from "./savedPlace"
 import { type OwnComment, SinceLookedStrip, UnchangedFiles } from "./SinceLookedStrip"
-import { useSinceLooked } from "./sinceLooked"
+import { holdsPlace, useSinceLooked } from "./sinceLooked"
 import { TourSidebar, useTourReadyToast } from "./TourSidebar"
 
 const wideWorkspaceQuery = "(min-width: 1024px)"
@@ -118,7 +122,7 @@ export function Workspace(props: {
 
   const registry = useContext(RegistryContext)
   const [workspaceView, setView] = useAtom(workspaceViewAtom)
-  const { tab, file: currentPath, order: chosenOrder, repositoryFile } = workspaceView
+  const { tab, file: currentPath, changes: chosenChanges, repositoryFile } = workspaceView
 
   useEffect(() => {
     rememberPlace(registry, {
@@ -161,7 +165,7 @@ export function Workspace(props: {
   const cacheScope = pullRequestCacheScope(pullRequest.ref, revision)
   const layout = useMemo(() => layOut(files, cacheScope), [files, cacheScope])
   const since = useSinceLooked(props.workspace, layout)
-  const narrowed = workspaceView.sinceLooked ? since.look : null
+  const narrowed = chosenChanges === "since" ? since.look : null
   const scoped = narrowed ?? { files, layout }
   useRetainDiffCache(layout.files)
   useRetainDiffCache(scoped.layout.files)
@@ -172,7 +176,7 @@ export function Workspace(props: {
     [layout, saved, revision, currentReview],
   )
 
-  const tourShown = chosenOrder === "tour" && narrowed === null ? reading : null
+  const tourShown = chosenChanges === "tour" ? reading : null
   const shown = tourShown?.files ?? scoped.layout.files
 
   const inChanges = tab === "changes"
@@ -224,7 +228,7 @@ export function Workspace(props: {
   }
 
   const showOrder = (next: ChangesOrder) => {
-    flushSync(() => setView((previous) => ({ ...previous, order: next })))
+    flushSync(() => setView((previous) => ({ ...previous, changes: next })))
     returnToCurrent(next === "tour" && reading !== null)
   }
 
@@ -238,8 +242,7 @@ export function Workspace(props: {
         setView((previous) => ({
           ...previous,
           tab: "changes",
-          order: "tour",
-          sinceLooked: false,
+          changes: "tour",
           file: chapter.paths[0] ?? previous.file,
         })),
       )
@@ -279,41 +282,39 @@ export function Workspace(props: {
 
   useTourReadyToast(tour.latest, reading, startReading)
 
-  const showSinceLooked = (sinceLooked: boolean) =>
+  const narrow = (toWhatChanged: boolean) =>
     flushSync(() =>
-      setView((previous) => ({ ...previous, tab: "changes", order: "path", sinceLooked })),
+      setView((previous) => ({
+        ...previous,
+        tab: "changes",
+        changes: toWhatChanged ? "since" : "path",
+      })),
     )
 
-  const openInChanges = (
-    path: string,
-    order: ChangesOrder = chosenOrder,
-    sinceLooked = narrowed !== null && narrowed.layout.tree.paths.includes(path),
-  ) =>
+  const openInChanges = (path: string, chosen: WorkspaceView["changes"]) =>
     flushSync(() => {
-      setView((previous) => ({ ...previous, tab: "changes", order, file: path, sinceLooked }))
+      setView((previous) => ({ ...previous, tab: "changes", changes: chosen, file: path }))
       setOpened((paths) => (paths.get(path) === true ? paths : new Map(paths).set(path, true)))
     })
 
   const showFile = (path: string, behavior: "instant" | "smooth" = "smooth") => {
-    openInChanges(path)
+    const leavesNarrowed = narrowed !== null && narrowed.layout.diffOf(path) === null
+
+    openInChanges(path, leavesNarrowed ? "path" : chosenChanges)
 
     if (tourShown !== null) tourView.current?.showFile(path, behavior)
     else view.current?.scrollTo({ type: "item", id: path, align: "start", behavior })
   }
 
-  const showPlace = (place: TourCodeTarget, order: ChangesOrder = chosenOrder) => {
-    const diff = narrowed?.layout.diffOf(place.path) ?? null
+  const showPlace = (
+    place: TourCodeTarget,
+    chosen: WorkspaceView["changes"] = narrowed === null || holdsPlace(narrowed, place)
+      ? chosenChanges
+      : "path",
+  ) => {
+    openInChanges(place.path, chosen)
 
-    openInChanges(
-      place.path,
-      order,
-      order === "path" &&
-        diff !== null &&
-        narrowed?.isPullRequestLine(place.path, place.side, place.startLine) === true &&
-        inHunk(diff, place.side, place.startLine),
-    )
-
-    if (order === "tour" && reading !== null) {
+    if (chosen === "tour" && reading !== null) {
       tourView.current?.showRange(place)
 
       return
@@ -471,7 +472,7 @@ export function Workspace(props: {
           inChanges={inChanges}
           workspace={props.workspace}
           resolutions={resolutions}
-          onNarrow={showSinceLooked}
+          onNarrow={narrow}
           onShowComment={showOwnComment}
           onRetry={since.retry}
         />
@@ -515,7 +516,7 @@ export function Workspace(props: {
                   <UnchangedFiles
                     look={narrowed}
                     viewed={viewed.viewed}
-                    onShowFull={() => showSinceLooked(false)}
+                    onShowFull={() => narrow(false)}
                   />
                 )}
               </TabsContent>
@@ -615,7 +616,7 @@ export function Workspace(props: {
                   tourOrder={
                     reading === null || narrowed !== null
                       ? null
-                      : { current: chosenOrder, onChange: showOrder }
+                      : { current: tourShown === null ? "path" : "tour", onChange: showOrder }
                   }
                   expand={{ label: "Full screen", on: fullScreen, onChange: setFullScreen }}
                   agentWork={fullScreen && agentWork}
@@ -666,7 +667,9 @@ export function Workspace(props: {
                           ? fullFiles.loadDiffFiles(fileDiff)
                           : fullFiles.loadSinceLooked(fileDiff)
                       }
-                      since={since.look && { look: since.look, narrowed: narrowed !== null }}
+                      {...(since.look !== null && {
+                        since: { look: since.look, narrowed: narrowed !== null },
+                      })}
                       opened={opened}
                       all={all}
                       onOpenChange={setFileOpen}

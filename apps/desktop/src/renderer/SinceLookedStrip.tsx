@@ -22,6 +22,8 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { useMinuteClock } from "./age"
 import { LineCounts, lineCountsOf } from "./LineCounts"
+import { FileMark } from "./FileMark"
+import { preview } from "./Notes"
 import { plural } from "./plural"
 import { lookedWhen, type SinceLook } from "./sinceLooked"
 import type { Resolutions } from "./workspaceFeedback"
@@ -95,9 +97,9 @@ function Strip(props: {
   )
 }
 
-const noteOn = ({ compared, unclear, rewritten }: SinceLook, baseBranch: string) => {
+const noteOn = ({ baseMoved, unclear, rewritten }: SinceLook, baseBranch: string) => {
   const sentences = [
-    compared.baseMoved && `What came from ${baseBranch} is left out.`,
+    baseMoved && `What came from ${baseBranch} is left out.`,
     unclear.size > 0 &&
       `${plural(unclear.size, "file")} had conflicts with ${baseBranch}, so Glass can't tell this PR's edits from ${baseBranch}'s there. ${unclear.size === 1 ? "It shows its" : "They show their"} full diff.`,
     rewritten &&
@@ -191,24 +193,18 @@ const standings = {
   resolved: { icon: CircleCheck, tone: "text-viewed", label: "Resolved" },
 }
 
-const byUrgency: ReadonlyArray<keyof typeof standings> = [
-  "unanswered",
-  "replied",
-  "codeChanged",
-  "resolved",
-]
+const byUrgency = Object.keys(standings)
 
 const useOwnComments = (workspace: PullRequestWorkspace, resolutions: Resolutions) => {
   const atom = useMemo(
     () =>
       Atom.make((get) => {
         const { viewer, lineReviewThreads, outdatedReviewThreads } = workspace
-        const outdated = new Set<OwnComment>(outdatedReviewThreads)
 
         const standingOf = (comment: OwnComment): keyof typeof standings => {
           if (get(resolutions.viewAtom(comment.id)).confirmed ?? comment.resolved) return "resolved"
 
-          if (outdated.has(comment)) return "codeChanged"
+          if (!("line" in comment)) return "codeChanged"
 
           return comment.comments.at(-1)?.author === viewer.login ? "unanswered" : "replied"
         }
@@ -280,7 +276,7 @@ function OwnComments(props: {
                 >
                   <Icon aria-hidden className={cn("mt-0.5", tone)} />
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
-                    <span className="line-clamp-2">{comment.comments[0].body}</span>
+                    <span className="line-clamp-2">{preview(comment)}</span>
                     <span className="flex min-w-0 gap-1.5 text-xs text-muted-foreground">
                       <span className={cn("shrink-0", tone)}>{label}</span>
                       <span className="truncate font-mono">{comment.path}</span>
@@ -301,35 +297,24 @@ export function SinceLookedMark(props: { look: SinceLook; narrowed: boolean; pat
 
   if (look.unclear.has(path))
     return (
-      <Mark icon={CircleAlert} tone="text-modified">
+      <FileMark icon={CircleAlert} className="text-modified">
         {narrowed ? "Full diff, can't compare" : "May have changed since you looked"}
-      </Mark>
+      </FileMark>
     )
 
   if (look.noLongerChanged.has(path))
     return (
-      <Mark icon={History} tone="text-muted-foreground">
+      <FileMark icon={History} className="text-muted-foreground">
         No longer in this PR
-      </Mark>
+      </FileMark>
     )
 
   if (narrowed || look.layout.diffOf(path) === null) return null
 
   return (
-    <Mark icon={History} tone="text-info">
+    <FileMark icon={History} className="text-info">
       Changed since you looked
-    </Mark>
-  )
-}
-
-function Mark(props: { icon: typeof History; tone: string; children: string }) {
-  const Icon = props.icon
-
-  return (
-    <span className={cn("flex items-center gap-1 status-label", props.tone)} title={props.children}>
-      <Icon aria-hidden className="size-3" />
-      <span className="@max-lg/diff:sr-only">{props.children}</span>
-    </span>
+    </FileMark>
   )
 }
 

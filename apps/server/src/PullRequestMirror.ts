@@ -119,6 +119,9 @@ const decodeMirror = Schema.decodeUnknownEffect(mirrorFile)
 
 const encodeMirror = Schema.encodeEffect(mirrorFile)
 
+export const pullRequestsOf = (mirror: Mirror) =>
+  mirror.repositories.flatMap(({ pullRequests }) => pullRequests)
+
 export const mirrorOf = (mirror: Mirror, repository: FollowedRepository) =>
   mirror.repositories.find(
     (candidate) => repositoryKey(candidate.repository) === repositoryKey(repository),

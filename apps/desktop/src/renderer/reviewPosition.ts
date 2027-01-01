@@ -6,7 +6,8 @@ import type { WorkspaceView } from "./reviewsArea"
 export const positionOf = (view: WorkspaceView): ReviewPosition => {
   if (view.tab === "overview") return { tab: "overview" }
 
-  if (view.tab === "changes") return { tab: "changes", file: view.file, order: view.order }
+  if (view.tab === "changes")
+    return { tab: "changes", file: view.file, order: view.changes === "tour" ? "tour" : "path" }
 
   return { tab: "files", file: view.repositoryFile }
 }
@@ -35,8 +36,7 @@ export const restoreReviewPosition = (
     tab: position.tab,
     file: null,
     repositoryFile: null,
-    order: "path",
-    sinceLooked: false,
+    changes: "path",
   }
 
   if (position.tab === "overview") return { view, notice: null }
@@ -46,7 +46,7 @@ export const restoreReviewPosition = (
       position.file === null || workspace.files.some(({ path }) => path === position.file)
 
     return {
-      view: { ...view, file: exists ? position.file : null, order: position.order },
+      view: { ...view, file: exists ? position.file : null, changes: position.order },
       notice: exists ? null : "The saved file isn't in this diff. Opened Changes from the start.",
     }
   }

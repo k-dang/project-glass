@@ -6,14 +6,17 @@ import type {
   PullRequestRef,
   PullRequestWorkspace,
   Revision,
+  SinceLooked,
+  TourCodeTarget,
 } from "@glass/contracts"
-import type { FileDiffMetadata } from "@pierre/diffs"
+import { type FileDiffMetadata, SPLIT_WITH_NEWLINES } from "@pierre/diffs"
 import { Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { useMemo } from "react"
 import { watchBackend } from "./backend"
 import { type ChangesLayout, inHunk, layOut, pullRequestCacheScope } from "./changesView"
 import { lineCountsOf } from "./LineCounts"
+import { daysBetween } from "./recency"
 
 interface ShownRevision {
   readonly pullRequest: PullRequestRef
@@ -32,7 +35,7 @@ const linesIn = (files: ReadonlyArray<ChangedFile>) => {
   return additions + deletions
 }
 
-export const readComparison = (
+const readComparison = (
   { files: whole }: Pick<PullRequestWorkspace, "files">,
   { files: compared, unclearPaths }: Compared,
 ) => {
@@ -47,12 +50,31 @@ export const readComparison = (
   }
 }
 
+export const comparisonToOpenOn = (
+  workspace: PullRequestWorkspace,
+  since: SinceLooked,
+  file: string | null,
+) => {
+  if (!Predicate.isTagged(since, "Compared")) return null
+
+  const { files, rewritten } = readComparison(workspace, since)
+  const holdsFile = file === null || files.some(({ path }) => path === file)
+
+  return files.length > 0 && !rewritten && holdsFile ? since : null
+}
+
+interface LinePlace {
+  readonly path: string
+  readonly side: DiffSide
+  readonly line: number
+}
+
 export interface SinceLook extends ReturnType<typeof readComparison> {
-  readonly compared: Compared
+  readonly baseMoved: boolean
   readonly layout: ChangesLayout
   readonly noLongerChanged: ReadonlySet<string>
   readonly unchanged: ReadonlyArray<string>
-  readonly isPullRequestLine: (path: string, side: DiffSide, line: number) => boolean
+  readonly isPullRequestLine: (place: LinePlace) => boolean
 }
 
 const sinceLook = (
@@ -67,14 +89,14 @@ const sinceLook = (
 
   return {
     ...comparison,
-    compared,
+    baseMoved: compared.baseMoved,
     layout: layOut(
       files,
       `since:${pullRequestCacheScope(workspace.pullRequest.ref, workspace.revision)}`,
     ),
     noLongerChanged: new Set([...paths].filter((path) => !pullRequestPaths.has(path))),
     unchanged: [...pullRequestPaths].filter((path) => !paths.has(path)),
-    isPullRequestLine: (path, side, line) => {
+    isPullRequestLine: ({ path, side, line }) => {
       if (unclear.has(path)) return true
 
       const diff = whole.diffOf(path)
@@ -82,6 +104,15 @@ const sinceLook = (
       return side === "new" && diff !== null && inHunk(diff, side, line)
     },
   }
+}
+
+export const holdsPlace = (
+  { layout, isPullRequestLine }: SinceLook,
+  { path, side, startLine: line }: TourCodeTarget,
+) => {
+  const diff = layout.diffOf(path)
+
+  return diff !== null && inHunk(diff, side, line) && isPullRequestLine({ path, side, line })
 }
 
 export const useSinceLooked = (workspace: PullRequestWorkspace, whole: ChangesLayout) => {
@@ -106,7 +137,7 @@ export const withoutChanges = (
   text: string,
   { hunks, deletionLines }: Pick<FileDiffMetadata, "hunks" | "deletionLines">,
 ) => {
-  const lines = text.match(/[^\n]*\n|[^\n]+$/g) ?? []
+  const lines = text.split(SPLIT_WITH_NEWLINES)
   const before: Array<string> = []
   let next = 0
 
@@ -130,11 +161,8 @@ const weekday = new Intl.DateTimeFormat(undefined, { weekday: "long" })
 
 const date = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" })
 
-const DAY_MS = 86_400_000
-
 export const lookedWhen = (lookedAt: Date, now: Date) => {
-  const midnight = new Date(now).setHours(0, 0, 0, 0)
-  const days = Math.ceil((midnight - lookedAt.getTime()) / DAY_MS)
+  const days = daysBetween(lookedAt, now)
 
   if (days >= 7) return `on ${date.format(lookedAt)}`
 
