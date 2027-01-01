@@ -1,11 +1,15 @@
 import { useAtomValue } from "@effect/atom-react"
-import type {
-  AgentCommand,
-  ThreadMessageInput,
-  MessageInput,
-  RequestAnswer,
+import {
+  type AgentCommand,
+  type BackgroundTask,
+  emptyTranscript,
+  type ThreadMessageInput,
+  type MessageInput,
+  type RequestAnswer,
+  type Transcript,
 } from "@glass/contracts"
-import type { Atom } from "effect/reactivity"
+import { Option } from "effect"
+import { AsyncResult, Atom } from "effect/reactivity"
 import { createContext, useContext, useEffect, useState } from "react"
 import { InBackground } from "./inBackground"
 import {
@@ -97,3 +101,22 @@ export const useActiveTranscriptAtom = (atoms: ThreadAtoms) => {
 
   return background ? atoms.cachedTranscript : atoms.transcript
 }
+
+interface AgentStatusesState {
+  readonly agentStatuses: Transcript["agentStatuses"]
+  readonly backgroundTasks: ReadonlyArray<BackgroundTask>
+}
+
+const sameAgentStatusesState = (a: AgentStatusesState, b: AgentStatusesState) =>
+  a.agentStatuses === b.agentStatuses && a.backgroundTasks === b.backgroundTasks
+
+export const agentStatusesStateAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
+  Atom.map(transcript, (result): AgentStatusesState => {
+    const { agentStatuses, backgroundTasks } = Option.getOrElse(
+      AsyncResult.value(result),
+      () => emptyTranscript,
+    )
+
+    return { agentStatuses, backgroundTasks }
+  }).pipe(Atom.withEquality(sameAgentStatusesState)),
+)

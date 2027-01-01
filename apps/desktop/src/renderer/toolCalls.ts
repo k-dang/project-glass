@@ -1,5 +1,5 @@
 import { useAtomValue } from "@effect/atom-react"
-import { emptyTranscript, type ToolCallPart, type TurnPart } from "@glass/contracts"
+import { emptyTranscript, SUBAGENT_TOOL, type ToolCallPart, type TurnPart } from "@glass/contracts"
 import { Equal, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { createContext, type ReactNode, use } from "react"
@@ -23,6 +23,10 @@ export const callStatus = (call: typeof ToolCallPart.Type, inBackground: Readonl
 
 export const toolCallsOf = (parts: ReadonlyArray<TurnPart>) =>
   parts.filter((part) => Predicate.isTagged(part, "ToolCall"))
+
+export const failedSubagents = (parts: ReadonlyArray<TurnPart>) =>
+  toolCallsOf(parts).filter(({ name, status }) => name === SUBAGENT_TOOL && status === "failed")
+    .length
 
 export const madeByToolsAtom = <Made>(read: (call: typeof ToolCallPart.Type) => Made | null) =>
   Atom.family((transcript: Atom.Atom<TranscriptResult>) =>

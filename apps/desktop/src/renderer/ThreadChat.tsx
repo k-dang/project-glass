@@ -1,7 +1,6 @@
 import { RegistryContext, useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   AgentHarness,
-  type BackgroundTask,
   type Quote,
   type Thread,
   type Transcript as TranscriptModel,
@@ -54,7 +53,12 @@ import {
 import { backendReachableAtom } from "./backend"
 import { outbox, pendingReply, replyProblem, refusedReplies } from "./outbox"
 import { usePersistedComposer } from "./composer"
-import { useActiveTranscriptAtom, useThreadCommands, useThreadAtoms } from "./thread"
+import {
+  agentStatusesStateAtom,
+  useActiveTranscriptAtom,
+  useThreadCommands,
+  useThreadAtoms,
+} from "./thread"
 import { readableText } from "./Mentions"
 import { type ComposerSuggestion, MessageBox } from "./MessageBox"
 import { SideChatIntro } from "./SideChatIntro"
@@ -117,7 +121,6 @@ interface TranscriptViewState {
   readonly turns: ReadonlyArray<Turn>
   readonly earlierTurns: number
   readonly status: string | null
-  readonly backgroundTaskCount: number
   readonly setup: TranscriptModel["setup"]
   readonly atStart: boolean
 }
@@ -126,7 +129,6 @@ const sameTranscriptView = (a: TranscriptViewState, b: TranscriptViewState) =>
   a.turns === b.turns &&
   a.earlierTurns === b.earlierTurns &&
   a.status === b.status &&
-  a.backgroundTaskCount === b.backgroundTaskCount &&
   a.setup === b.setup &&
   a.atStart === b.atStart
 
@@ -134,39 +136,16 @@ const transcriptViewAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>)
   Atom.map(transcript, (result): TranscriptViewState => {
     const loaded = AsyncResult.value(result)
 
-    const { turns, earlierTurns, status, backgroundTasks, setup } = Option.getOrElse(
-      loaded,
-      () => emptyTranscript,
-    )
+    const { turns, earlierTurns, status, setup } = Option.getOrElse(loaded, () => emptyTranscript)
 
     return {
       turns,
       earlierTurns,
       status,
-      backgroundTaskCount: backgroundTasks.length,
       setup,
       atStart: Option.exists(loaded, (current) => current.earlierTurns === 0),
     }
   }).pipe(Atom.withEquality(sameTranscriptView)),
-)
-
-interface AgentStatusesState {
-  readonly agentStatuses: TranscriptModel["agentStatuses"]
-  readonly backgroundTasks: ReadonlyArray<BackgroundTask>
-}
-
-const sameAgentStatusesState = (a: AgentStatusesState, b: AgentStatusesState) =>
-  a.agentStatuses === b.agentStatuses && a.backgroundTasks === b.backgroundTasks
-
-const agentStatusesStateAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
-  Atom.map(transcript, (result): AgentStatusesState => {
-    const { agentStatuses, backgroundTasks } = Option.getOrElse(
-      AsyncResult.value(result),
-      () => emptyTranscript,
-    )
-
-    return { agentStatuses, backgroundTasks }
-  }).pipe(Atom.withEquality(sameAgentStatusesState)),
 )
 
 interface ComposerState {
@@ -249,7 +228,7 @@ function ThreadTranscript(props: { thread: Thread; narrow: boolean }) {
   const activeTranscript = useActiveTranscriptAtom(atoms)
   const loadEarlier = useAtomSet(atoms.loadEarlier)
 
-  const { turns, earlierTurns, status, backgroundTaskCount, setup, atStart } = useAtomValue(
+  const { turns, earlierTurns, status, setup, atStart } = useAtomValue(
     transcriptViewAtom(activeTranscript),
   )
 
@@ -262,13 +241,13 @@ function ThreadTranscript(props: { thread: Thread; narrow: boolean }) {
       earlierTurns={earlierTurns}
       onShowEarlier={loadEarlier}
       status={status}
-      backgroundTaskCount={backgroundTaskCount}
       setup={setup}
       above={
         atStart &&
         ((lead !== null && <LeadIntro lead={lead} />) ||
           (thread.sideChat !== null && <SideChatIntro threadId={thread.sideChat.of} />))
       }
+      below={<ThreadAgentStatuses threadId={thread.id} />}
       lead={lead}
       narrow={props.narrow}
       justSent={justSent}
@@ -350,7 +329,6 @@ export function ThreadChat(props: {
           docked ? "clear-beside-dock" : "bg-background/95 shadow-sm backdrop-blur-md",
         )}
       >
-        <ThreadAgentStatuses threadId={thread.id} />
         {props.notices}
         {reach === "unreachable" && <UnreachableNotice threadId={thread.id} />}
         {readOnly !== null ? (

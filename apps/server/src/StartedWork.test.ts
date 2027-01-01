@@ -75,16 +75,66 @@ it.live(
     }),
 )
 
-it.live("follows a Lead a Thread messaged only until the Lead replies", () =>
+it.live("leaves a Thread without a Subscription to one it starts or messages unless it asks", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
-    const lead = yield* f.startLead("The greeting.")
+    yield* f.client.LinkLocalCheckout({ path: f.clone.checkout })
 
-    const thread = yield* f.start(
-      glassCall("send_thread_message", { threadId: lead.id, message: "Where do you stand?" }),
+    const starter = yield* f.start(glassCall("create_thread", thisDevice("hold:reply")))
+    const created = createdIn(callsIn(yield* f.transcript(starter.id, settled(1)))[0])
+
+    yield* f.send(
+      starter.id,
+      glassCall("send_thread_message", { threadId: created.id, message: "Again" }),
+    )
+    yield* f.transcript(starter.id, settled(2))
+
+    assert.deepStrictEqual(
+      yield* until(f.client.WatchSubscriptions({ subscriber: starter.id })),
+      [],
+    )
+  }),
+)
+
+it.live("follows a Lead another Lead messaged only until it replies", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const messaged = yield* f.startLead("The greeting.")
+    const lead = yield* f.startLead("The docs.")
+
+    yield* f.send(
+      lead.id,
+      glassCall("send_thread_message", { threadId: messaged.id, message: "Where do you stand?" }),
     )
 
-    yield* f.transcript(lead.id, settled(1))
+    const turns = yield* f.transcript(
+      lead.id,
+      (all) => startedWorkTold(all).length > 0 && settled(all.length)(all),
+    )
+
+    assert.deepStrictEqual(
+      startedWorkTold(turns).map(({ event }) => event._tag),
+      ["ThreadFinished"],
+    )
+    assert.deepStrictEqual(yield* until(f.client.WatchSubscriptions({ subscriber: lead.id })), [])
+  }),
+)
+
+it.live("follows a Thread another asked to hear from only until it finishes", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const messaged = yield* f.start("Say hi")
+    yield* f.transcript(messaged.id, settled(1))
+
+    const thread = yield* f.start(
+      glassCall("send_thread_message", {
+        threadId: messaged.id,
+        message: "Where do you stand?",
+        tellMeWhenDone: true,
+      }),
+    )
+
+    yield* f.transcript(messaged.id, settled(2))
     const [, update] = yield* f.transcript(thread.id, settled(2))
 
     yield* f.send(thread.id, glassCall("list_subscriptions", {}))

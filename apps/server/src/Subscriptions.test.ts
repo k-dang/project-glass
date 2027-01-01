@@ -347,7 +347,7 @@ it.live("refuses a Subscription asked for in a Turn Glass started", () =>
     const f = yield* followingGreeter
 
     const thread = yield* f.start(
-      `${glassCall("create_thread", newThread("Say hello"))}\non-update:subscribe ${subscribeArgs}`,
+      `${glassCall("create_thread", { ...newThread("Say hello"), tellMeWhenDone: true })}\non-update:subscribe ${subscribeArgs}`,
     )
 
     const [, update] = yield* f.transcript(thread.id, settled(2))
@@ -582,21 +582,21 @@ it.effect(
       const { subscriptions } = yield* storeInAUsersTurn
       const lead = ThreadSubject.make({ threadId: "lead" })
 
-      const followAt = (since: DateTime.Utc) =>
+      const followAt = (since: DateTime.Utc, note: string) =>
         subscriptions.follow("asker", {
           subject: lead,
           kinds: ["ThreadFinished"],
-          note: "",
+          note,
           since,
           untilReply: true,
         })
 
       const first = yield* DateTime.now
-      yield* followAt(first)
+      yield* followAt(first, "First")
       const [once] = yield* subscriptions.states("asker")
       yield* TestClock.adjust("1 minute")
       const second = yield* DateTime.now
-      yield* followAt(second)
+      yield* followAt(second, "Second")
       yield* subscriptions.follow("asker", {
         subject: ThreadSubject.make({ threadId: "worker" }),
         kinds: ["ThreadFinished"],
@@ -608,6 +608,7 @@ it.effect(
 
       assert.deepStrictEqual(once?.replyAfter, first)
       assert.deepStrictEqual(again?.replyAfter, second)
+      assert.strictEqual(again?.note, "Second")
       assert.strictEqual(again?.deliveredThrough, once?.deliveredThrough)
       assert.strictEqual(worker?.replyAfter, null)
     }),
