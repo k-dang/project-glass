@@ -133,7 +133,10 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
   const lose = Effect.fnUntraced(function* (threadId: string) {
     const turnId = yield* transcripts.runningTurn(threadId)
 
-    yield* transcripts.advance(threadId, turnId!, { type: "handOver" })
+    yield* transcripts.advance(threadId, turnId!, {
+      type: "handOver",
+      ranOn: { harness: "pi", model: null },
+    })
     yield* transcripts.advanceThreads([threadId], { type: "notOnHost" })
   })
 
@@ -177,7 +180,10 @@ const sendingOn = Effect.fnUntraced(function* (database: Database) {
     refuseAsBusy: Effect.fnUntraced(function* (threadId: string) {
       const turnId = yield* transcripts.runningTurn(threadId)
 
-      yield* transcripts.advance(threadId, turnId!, { type: "handOver" })
+      yield* transcripts.advance(threadId, turnId!, {
+        type: "handOver",
+        ranOn: { harness: "pi", model: null },
+      })
       yield* transcripts.advance(threadId, turnId!, { type: "busy" })
     }),
     quitBeforeHandOver: (threadId: string) =>

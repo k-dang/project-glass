@@ -338,8 +338,11 @@ it.effect("keeps what ran each Turn when its Thread's model changes", () =>
 
     yield* transcripts.startOrQueue("agent-1", { message: "Build", images: [], context: null })
     const sent = (yield* transcripts.runningTurn("agent-1")) ?? ""
-    yield* sql`UPDATE thread SET model = 'second' WHERE id = 'agent-1'`
-    yield* transcripts.handOver("agent-1", sent, { harness: "pi", model: "first" })
+    yield* transcripts.advance("agent-1", sent, {
+      type: "handOver",
+      ranOn: { harness: "pi", model: "second" },
+    })
+    yield* sql`UPDATE thread SET model = 'third' WHERE id = 'agent-1'`
 
     yield* transcripts.save("agent-1", [
       end(sent),
@@ -358,9 +361,9 @@ it.effect("keeps what ran each Turn when its Thread's model changes", () =>
     assert.deepStrictEqual(
       (yield* transcripts.read("agent-1")).turns.map(({ ranOn }) => ranOn),
       [
-        { harness: "pi", model: "first" },
-        { harness: "pi", model: "first" },
         { harness: "pi", model: "second" },
+        { harness: "pi", model: "second" },
+        { harness: "pi", model: "third" },
       ],
     )
   }).pipe(Effect.provide(Layer.provideMerge(transcriptsLayer, database))),

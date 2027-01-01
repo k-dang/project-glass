@@ -273,9 +273,9 @@ export class ThreadTurns extends Context.Service<
 
           const handed = yield* withThread(
             threadId,
-            transcripts.handOver(threadId, turnId, {
-              harness: thread.harness,
-              model: thread.settings.model,
+            transcripts.advance(threadId, turnId, {
+              type: "handOver",
+              ranOn: { harness: thread.harness, model: thread.settings.model },
             }),
           )
 

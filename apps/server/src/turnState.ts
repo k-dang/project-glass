@@ -1,4 +1,5 @@
 import {
+  type RanOn,
   TurnCutOff,
   TurnEnd,
   type TurnEnding,
@@ -45,15 +46,9 @@ export const stateOf = (row: typeof TurnStateRow.Type): TurnState =>
 
 export type TurnEvent =
   | {
-      readonly type:
-        | "handOver"
-        | "deliveryLost"
-        | "stop"
-        | "notOnHost"
-        | "glassRestarted"
-        | "displaced"
-        | "busy"
+      readonly type: "deliveryLost" | "stop" | "notOnHost" | "glassRestarted" | "displaced" | "busy"
     }
+  | { readonly type: "handOver"; readonly ranOn: RanOn }
   | { readonly type: "refused"; readonly reason: string }
   | { readonly type: "hostEnded"; readonly ended: TurnEnd }
 

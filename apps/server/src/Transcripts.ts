@@ -394,11 +394,6 @@ export class Transcripts extends Context.Service<
       turnId: string,
       event: TurnEvent,
     ) => Effect.Effect<TurnChange | null, ThreadError>
-    readonly handOver: (
-      threadId: string,
-      turnId: string,
-      ranOn: RanOn,
-    ) => Effect.Effect<TurnChange | null, ThreadError>
     readonly advanceThreads: (
       threadIds: ReadonlyArray<string>,
       event: TurnEvent,
@@ -528,6 +523,12 @@ export class Transcripts extends Context.Service<
         json_extract(t.ended, '$.ending._tag') IS 'Done'
         OR EXISTS (SELECT 1 FROM thread_turn_part p WHERE p.turn_id = t.id)
       )`
+
+      const lastTurnWhere = (threadId: string, condition: Statement.Fragment) => sql`
+        SELECT t.rowid FROM thread_turn t
+        WHERE t.thread_id = ${threadId} AND ${condition}
+        ORDER BY t.rowid DESC LIMIT 1
+      `
 
       const published = yield* PubSub.unbounded<Published>()
       const withThread = threadLock.exclusive
@@ -767,9 +768,7 @@ export class Transcripts extends Context.Service<
 
       const sessionRunsOn = (threadId: string) =>
         sql`
-          SELECT harness, model FROM thread_turn t
-          WHERE t.thread_id = ${threadId} AND ${answered}
-          ORDER BY t.rowid DESC LIMIT 1
+          SELECT harness, model FROM thread_turn WHERE rowid = (${lastTurnWhere(threadId, answered)})
         `.pipe(
           Effect.flatMap(decodeRanOn),
           Effect.flatMap(([last]) =>
@@ -845,6 +844,11 @@ export class Transcripts extends Context.Service<
         if (after === before) return unchanged
 
         yield* persistState(turnId, after)
+
+        if (event.type === "handOver")
+          yield* writing(
+            sql`UPDATE thread_turn SET ${sql.update(event.ranOn)} WHERE id = ${turnId}`,
+          )
 
         const written = {
           ...unchanged,
@@ -1080,12 +1084,6 @@ export class Transcripts extends Context.Service<
       )`
 
       const owedWorkOf = Effect.fnUntraced(function* (threadId: string) {
-        const lastTurnWhere = (condition: Statement.Fragment) => sql`
-          SELECT t.rowid FROM thread_turn t
-          WHERE t.thread_id = ${threadId} AND ${condition}
-          ORDER BY t.rowid DESC LIMIT 1
-        `
-
         const isLead = sql`EXISTS (SELECT 1 FROM lead WHERE thread_id = ${threadId})`
 
         const sinceLastUpdate = yield* sql`
@@ -1105,8 +1103,8 @@ export class Transcripts extends Context.Service<
           FROM thread_turn t
           WHERE t.thread_id = ${threadId} AND ${stillGoing}
             AND t.rowid >= COALESCE(
-              (${lastTurnWhere(isUpdate)}),
-              (${lastTurnWhere(sql`t.unprompted = 0 AND ${saidDirectlySql(sql, sql`t.context`)} AND json_extract(t.ended, '$.ending.undelivered') IS NULL`)}),
+              (${lastTurnWhere(threadId, isUpdate)}),
+              (${lastTurnWhere(threadId, sql`t.unprompted = 0 AND ${saidDirectlySql(sql, sql`t.context`)} AND json_extract(t.ended, '$.ending.undelivered') IS NULL`)}),
               0
             )
           ORDER BY t.rowid
@@ -1378,21 +1376,6 @@ export class Transcripts extends Context.Service<
           ),
         ).pipe(Effect.map((written) => written?.change ?? null))
 
-      const handOver = (threadId: string, turnId: string, { harness, model }: RanOn) =>
-        settle(
-          threadId,
-          Effect.gen(function* () {
-            const written = yield* writeStep(threadId, turnId, { type: "handOver" })
-
-            if (written?.change.before.phase === "sent")
-              yield* writing(
-                sql`UPDATE thread_turn SET harness = ${harness}, model = ${model} WHERE id = ${turnId}`,
-              )
-
-            return { decided: written?.change ?? null, written: [] }
-          }),
-        )
-
       const pagedTurns = sql`
         SELECT rowid AS position, id, harness, model, message, images, context, feedback, sent_at AS sentAt, ended
         FROM thread_turn
@@ -1593,7 +1576,6 @@ export class Transcripts extends Context.Service<
       return Transcripts.of({
         save,
         advance: Effect.fn("Transcripts.advance")(advance),
-        handOver,
         advanceThreads,
         watch,
         turnOver: (threadId, turnId) =>

@@ -7,6 +7,9 @@ export default Effect.gen(function* () {
   yield* sql`ALTER TABLE thread_turn ADD COLUMN harness TEXT`
   yield* sql`ALTER TABLE thread_turn ADD COLUMN model TEXT`
   yield* sql`
-    UPDATE thread_turn SET harness = (SELECT harness FROM thread WHERE id = thread_turn.thread_id)
+    UPDATE thread_turn SET harness = COALESCE(
+      (SELECT harness FROM thread WHERE id = thread_turn.thread_id),
+      'pi'
+    )
   `
 })
