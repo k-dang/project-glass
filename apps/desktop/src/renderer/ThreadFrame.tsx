@@ -8,16 +8,7 @@ import {
   workplaceOf,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Array as Arr, Result } from "effect"
-import {
-  ChevronDown,
-  ChevronUp,
-  FolderGit2,
-  GitBranch,
-  PanelRightClose,
-  PanelRightOpen,
-  PanelTop,
-} from "lucide-react"
+import { FolderGit2, GitBranch, PanelRightClose, PanelRightOpen, PanelTop } from "lucide-react"
 import {
   createContext,
   type ReactNode,
@@ -30,20 +21,19 @@ import {
 } from "react"
 import { createPortal, flushSync } from "react-dom"
 import { Button } from "@/components/ui/button"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Toggle } from "@/components/ui/toggle"
 import { TooltipHint } from "@/components/ui/tooltip"
 import { ChatArea } from "./ChatArea"
 import { InBackground } from "./inBackground"
 import {
-  currentPullRequest,
+  FoldedPullRequests,
   isOpen,
   pullRequestLabel,
   PullRequestLink,
   PullRequestStatusIcon,
-  ThreadPullRequestLink,
 } from "./ThreadPullRequest"
+import { ThreadPullRequests } from "./ThreadPullRequests"
 import { PullRequestSubscriptionToggle } from "./ThreadSubscriptions"
 import { ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import { shortcutLabel } from "./shortcutLabel"
@@ -191,7 +181,7 @@ export function ThreadFrame(props: {
   const header = (
     <header className="flex min-w-0 flex-auto items-center gap-2 pr-3 pl-2 text-sm">
       <div className="flex min-w-0 flex-1 items-center gap-2">{props.heading}</div>
-      {details !== null && <ThreadPullRequestLink pullRequests={details.pullRequests} />}
+      {details !== null && <ThreadPullRequests pullRequests={details.pullRequests} />}
       {details !== null && (
         <DetailsButton
           ref={button}
@@ -393,7 +383,11 @@ function ThreadDetails(props: Details) {
                 </span>
               </div>
             )}
-            <DetailsPullRequests pullRequests={props.pullRequests} />
+            <FoldedPullRequests
+              pullRequests={props.pullRequests}
+              row={detailsRow}
+              toggleClassName={cn(fact, actionRow)}
+            />
           </>
         )}
         {!props.isLead && props.changesAction}
@@ -410,32 +404,6 @@ const detailsRow = (pullRequest: ThreadPullRequest) => (
     {isOpen(pullRequest) && <PullRequestSubscriptionToggle pullRequest={pullRequest} />}
   </div>
 )
-
-function DetailsPullRequests(props: { pullRequests: ReadonlyArray<ThreadPullRequest> }) {
-  const [showsAll, setShowsAll] = useState(false)
-  const current = currentPullRequest(props.pullRequests)
-
-  const [shown, folded] = Arr.partition(props.pullRequests, (pullRequest) =>
-    isOpen(pullRequest) || pullRequest === current
-      ? Result.succeed(pullRequest)
-      : Result.fail(pullRequest),
-  )
-
-  return (
-    <>
-      {shown.map(detailsRow)}
-      {folded.length > 0 && (
-        <Collapsible open={showsAll} onOpenChange={setShowsAll}>
-          <CollapsibleContent>{folded.map(detailsRow)}</CollapsibleContent>
-          <CollapsibleTrigger className={cn(fact, actionRow, "text-muted-foreground")}>
-            {showsAll ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
-            {showsAll ? "Show less" : `Show ${folded.length} more`}
-          </CollapsibleTrigger>
-        </Collapsible>
-      )}
-    </>
-  )
-}
 
 function DetailsPullRequestLink(props: { pullRequest: ThreadPullRequest }) {
   const close = use(ClosePopover)

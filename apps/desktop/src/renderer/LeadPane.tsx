@@ -19,15 +19,12 @@ import {
   minimisedAtom,
   selectedRequestAtom,
 } from "./leadRequests"
-import {
-  type LeadPullRequest,
-  openPullRequestCountAtom,
-  pullRequestsOfLeadAtom,
-} from "./leadPullRequests"
+import { openPullRequestCountAtom, pullRequestsOfLeadAtom } from "./leadPullRequests"
 import { LeadNotes, useLeadNotes } from "./LeadNotes"
 import { settle } from "./LeadSettling"
 import { type ThreadWithLead, leadRow } from "./Leads"
 import { useOpenDecision } from "./leadDecisions"
+import { PullRequestLine, TwoLines } from "./PullRequestLine"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import {
   busyThreadsAtom,
@@ -39,8 +36,6 @@ import {
   workingLook,
 } from "./standing"
 import { isAboutNoThread } from "./needsYou"
-import { StatusIcon } from "./status"
-import { PullRequestLink } from "./ThreadPullRequest"
 import { bringBackThread, type LeadPage, leadPageAtom } from "./threadsArea"
 
 interface LeadWork {
@@ -49,23 +44,6 @@ interface LeadWork {
 }
 
 const groupOrder: ReadonlyArray<LeadThreadGroup> = ["In progress", "Settled"]
-
-function PullRequestLine(props: { pullRequest: LeadPullRequest; name: string }) {
-  const { ref, title, status } = props.pullRequest
-
-  return (
-    <PullRequestLink
-      href={`https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`}
-      pullRequest={ref}
-      aria-label={`${props.name} ${title}, ${status.label}`}
-      className={cn(leadRow, "items-start")}
-    >
-      <StatusIcon status={status} className="mt-0.5 size-3.5 shrink-0" />
-      <TwoLines title={title}>{status.label}</TwoLines>
-      <span className="shrink-0 text-xs/5 text-muted-foreground tabular-nums">{props.name}</span>
-    </PullRequestLink>
-  )
-}
 
 const groupOpenAtom = Atom.family((_key: string) => Atom.make(true).pipe(Atom.keepAlive))
 
@@ -87,15 +65,6 @@ function Group(props: { leadId: string; label: string; count: number; children: 
         {props.children}
       </CollapsibleContent>
     </Collapsible>
-  )
-}
-
-function TwoLines(props: { title: string; children: ReactNode }) {
-  return (
-    <span className="flex min-w-0 flex-1 flex-col">
-      <span className="truncate font-medium">{props.title}</span>
-      <span className="truncate text-xs text-muted-foreground">{props.children}</span>
-    </span>
   )
 }
 
@@ -227,9 +196,15 @@ function PullRequestsPage({ lead }: LeadWork) {
 
   return (
     <ul aria-label="Pull requests" className="flex flex-col">
-      {all.map((pullRequest) => (
-        <li key={referenceKey(pullRequest.ref)}>
-          <PullRequestLine pullRequest={pullRequest} name={nameOf(pullRequest.ref)} />
+      {all.map(({ ref, title, status }) => (
+        <li key={referenceKey(ref)}>
+          <PullRequestLine
+            href={`https://github.com/${ref.owner}/${ref.repo}/pull/${ref.number}`}
+            pullRequest={ref}
+            title={title}
+            status={status}
+            name={nameOf(ref)}
+          />
         </li>
       ))}
     </ul>

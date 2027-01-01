@@ -3,10 +3,12 @@ import type { ThreadPullRequest, ThreadPullRequestState, PullRequestRef } from "
 import { useNavigate } from "@tanstack/react-router"
 import { mergeProps } from "@ui-sdk/react/primitive"
 import { cn } from "cn"
-import { Array as Arr, Equal, Match, Predicate } from "effect"
-import { type ComponentProps, createContext, use } from "react"
+import { Array as Arr, Equal, Match, Predicate, Result } from "effect"
+import { ChevronDown, ChevronUp } from "lucide-react"
+import { type ComponentProps, createContext, type ReactNode, use, useState } from "react"
 import { Atom } from "effect/reactivity"
 import { buttonVariants } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { usePreloadOnHover } from "./preloadPullRequest"
 import { checksLabels, closedLabel, mergedLabel, StatusIcon, type StatusLabel } from "./status"
 import { pullRequestsOfThreadAtom } from "./threadsArea"
@@ -93,36 +95,54 @@ export function PullRequestLink({
   )
 }
 
-function PullRequestNumber(props: { name: string; others: number }) {
-  return (
-    <span aria-hidden className={capCentered}>
-      {props.name}
-      {props.others > 0 && <span className="text-muted-foreground"> +{props.others}</span>}
-    </span>
-  )
-}
-
-export function ThreadPullRequestLink(props: { pullRequests: ReadonlyArray<ThreadPullRequest> }) {
-  const current = currentPullRequest(props.pullRequests)
-
-  if (current === undefined) return null
-
-  const others = props.pullRequests.length - 1
-  const status = pullRequestStatus(current.state)
+export function ThreadPullRequestLink(props: { pullRequest: ThreadPullRequest }) {
+  const { pullRequest } = props
 
   return (
     <PullRequestLink
-      href={current.url}
-      pullRequest={current.ref}
-      aria-label={`Open ${pullRequestLabel(current, others)}`}
+      href={pullRequest.url}
+      pullRequest={pullRequest.ref}
+      aria-label={`Open ${pullRequestLabel(pullRequest)}`}
       className={cn(
         buttonVariants({ variant: "ghost", size: "sm" }),
         "shrink-0 gap-1.5 tabular-nums",
       )}
     >
-      <StatusIcon status={status} className="size-3.5" />
-      <PullRequestNumber name={`#${current.ref.number}`} others={others} />
+      <PullRequestStatusIcon state={pullRequest.state} className="size-3.5" />
+      <span aria-hidden className={capCentered}>
+        #{pullRequest.ref.number}
+      </span>
     </PullRequestLink>
+  )
+}
+
+export function FoldedPullRequests(props: {
+  pullRequests: ReadonlyArray<ThreadPullRequest>
+  row: (pullRequest: ThreadPullRequest) => ReactNode
+  toggleClassName: string
+}) {
+  const [showsAll, setShowsAll] = useState(false)
+  const current = currentPullRequest(props.pullRequests)
+
+  const [shown, folded] = Arr.partition(props.pullRequests, (pullRequest) =>
+    isOpen(pullRequest) || pullRequest === current
+      ? Result.succeed(pullRequest)
+      : Result.fail(pullRequest),
+  )
+
+  return (
+    <>
+      {shown.map(props.row)}
+      {folded.length > 0 && (
+        <Collapsible open={showsAll} onOpenChange={setShowsAll}>
+          <CollapsibleContent>{folded.map(props.row)}</CollapsibleContent>
+          <CollapsibleTrigger className={cn(props.toggleClassName, "text-muted-foreground")}>
+            {showsAll ? <ChevronUp aria-hidden /> : <ChevronDown aria-hidden />}
+            {showsAll ? "Show less" : `Show ${folded.length} more`}
+          </CollapsibleTrigger>
+        </Collapsible>
+      )}
+    </>
   )
 }
 
@@ -144,7 +164,10 @@ export function ThreadPullRequestBadge(props: {
       className="ml-auto flex shrink-0 items-center gap-1 text-xs text-muted-foreground tabular-nums"
     >
       <PullRequestStatusIcon state={current.state} className="size-3" />
-      <PullRequestNumber name={name} others={others} />
+      <span aria-hidden className={capCentered}>
+        {name}
+        {others > 0 && ` +${others}`}
+      </span>
       <span className="sr-only">{pullRequestLabel(current, others, name)}</span>
     </span>
   )
