@@ -137,16 +137,16 @@ export function QuestionDock({ waiting }: { waiting: ReadonlyArray<RequestPart> 
           data-flat
           className="group/request flex max-h-[max(38vh,18rem)] flex-col gap-2 overflow-y-auto px-3 pb-3 text-sm"
         >
-          <QuestionFields
-            key={at}
-            asked={asked}
-            header={asked.header}
-            chosen={chosen}
-            onChoose={(labels) =>
-              setDraft({ ...draft, chosen: withEntry(draft.chosen, at, labels) })
-            }
-          />
-          <form onSubmit={submit}>
+          <form onSubmit={submit} className="contents">
+            <QuestionFields
+              key={at}
+              asked={asked}
+              header={asked.header}
+              chosen={chosen}
+              onChoose={(labels) =>
+                setDraft({ ...draft, chosen: withEntry(draft.chosen, at, labels) })
+              }
+            />
             <ConfirmationActions>
               {asked.freeText && (
                 <OwnAnswer

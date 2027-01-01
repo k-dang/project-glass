@@ -12,6 +12,7 @@ import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/component
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { noAnswer, type QuestionAnswer } from "./decisionAnswer"
+import { submitWithEnter } from "./AnswerField"
 import { OwnAnswer } from "./RequestCard"
 
 const pickable =
@@ -105,7 +106,7 @@ function OptionRow(props: {
     >
       <span className="flex min-w-0 items-start gap-2.5">
         <span className="flex h-[1lh] items-center">
-          <RadioGroupItem value={option.label} onClick={onPress} />
+          <RadioGroupItem value={option.label} onClick={onPress} onKeyDown={submitWithEnter} />
         </span>
         <span className="flex min-w-0 flex-col items-start gap-1">
           <span className="flex max-w-full flex-wrap items-center gap-x-2 gap-y-1">
@@ -189,7 +190,11 @@ function QuestionOptions(props: {
               pickable,
             )}
           >
-            <RadioGroupItem value={option.label} onClick={() => clearIfPicked(option.label)} />
+            <RadioGroupItem
+              value={option.label}
+              onClick={() => clearIfPicked(option.label)}
+              onKeyDown={submitWithEnter}
+            />
             <span className="min-w-0 break-words">{option.label}</span>
             <Marks option={option} skippable={skippable} />
           </Label>
@@ -224,8 +229,8 @@ export function OwnChoices({ choices }: { choices: ReadonlyArray<string> }) {
 
 export const focusAnswer = (within: Element | null | undefined) =>
   (
-    within?.querySelector<HTMLElement>("[role=radio][aria-checked=true]") ??
-    within?.querySelector<HTMLElement>("[role=radio], textarea")
+    within?.querySelector<HTMLElement>("[data-deny], [role=radio][aria-checked=true]") ??
+    within?.querySelector<HTMLElement>("[role=radio], [role=checkbox], textarea")
   )?.focus({ preventScroll: true })
 
 export function QuestionField(props: {

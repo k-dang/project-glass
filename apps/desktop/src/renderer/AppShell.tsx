@@ -41,7 +41,7 @@ import { HistoryNav } from "./HistoryNav"
 import { InboxBadge } from "./InboxCount"
 import { inboxCountAtom } from "./inboxArea"
 import { globalChatWaitingAtom, threadsNeedYouAtom } from "./needsYou"
-import { NextHint, useNextKey } from "./NextKey"
+import { NextHint, useNext } from "./NextHint"
 import {
   confirmLeave,
   discardPromptAtom,
@@ -177,7 +177,7 @@ export function AppShell() {
     },
   ])
 
-  useNextKey()
+  useNext()
 
   useBlocker({
     enableBeforeUnload: false,

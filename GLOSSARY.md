@@ -30,6 +30,13 @@ is answered where it lives, in the Thread, the Lead or the Global chat, and the 
 Threads and the Global chat while one waits.
 _Avoid_: Inbox
 
+**Next**:
+The shortcut, ⌘. or Ctrl+., that opens the next thing waiting on the user where it lives, ready to
+answer: what an agent has stopped for in the Inbox, then Needs you, then a Lead's unread reply, then
+the Queue. It starts after the one in view and comes back round to those skipped. After an answer, a
+hint at the top of the window names what it opens next.
+_Avoid_: Jump, triage
+
 ### Resuming work
 
 **Saved place**:

@@ -49,6 +49,7 @@ const groups: ReadonlyArray<ShortcutGroup> = [
       { label: "Settings", keys: ["Mod", "7"] },
       { label: "Back", keys: ["Mod", "←"] },
       { label: "Forward", keys: ["Mod", "→"] },
+      { label: "Go to the next thing waiting on you", keys: ["Mod", "."] },
       { label: "New Thread", keys: ["Mod", "N"] },
       { label: "Open or close the Global chat", keys: ["Mod", "J"] },
       { label: "Open the Command menu", keys: ["Mod", "K"] },
