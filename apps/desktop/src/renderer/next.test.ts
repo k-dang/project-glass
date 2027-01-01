@@ -25,7 +25,7 @@ const cursor = { key: "check-in", order: ["check-in", "question"] }
 
 it.each([
   ["before Glass returns to the Inbox", { ...onCheckIn, items: [question], viewed: null }],
-  ["after Glass returns to the Inbox", { ...inInbox, items: both, viewed: "check-in" }],
+  ["after Glass returns to the Inbox", { ...inInbox, items: both, viewed: null }],
 ])("keeps its place when an answered Check-in leaves %s", (_, between) => {
   const first = followView(onCheckIn, between, cursor)
   const second = followView(between, inInbox, first.cursor)
@@ -43,8 +43,7 @@ it("follows you to the item you open yourself", () => {
 })
 
 it("starts from the item you're already on when it loads after the page", () => {
-  const loading = { path: "/inbox", items: [], viewed: null }
-  const loaded = { path: "/inbox", items: both, viewed: "check-in" }
+  const loading = { ...onCheckIn, items: [], viewed: null }
 
-  expect(followView(loading, loaded, null).cursor).toEqual(cursor)
+  expect(followView(loading, onCheckIn, null).cursor).toEqual(cursor)
 })

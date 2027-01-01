@@ -221,10 +221,7 @@ export const viewedKeyAtom = Atom.family((path: string) =>
     const at = ({ key, place }: NextItem) => {
       if (place.in === "inbox") return path === "/inbox" && place.id === selected
 
-      if (place.in === "checkIn")
-        return (
-          path === `/inbox/check-ins/${place.id}` || (path === "/inbox" && place.id === selected)
-        )
+      if (place.in === "checkIn") return path === `/inbox/check-ins/${place.id}`
 
       if (place.in === "queue")
         return path === `/reviews/${place.ref.owner}/${place.ref.repo}/${place.ref.number}`
