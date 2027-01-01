@@ -1,14 +1,12 @@
 import {
   NeedsYouGlobalChat,
   NeedsYouLeadQuestion,
-  type NeedsYouItem,
   type NeedsYouItems,
   NeedsYouThread,
   type TurnSeen,
 } from "@glass/contracts"
-import { Match, Option, Schema } from "effect"
+import { Option, Schema } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
-import { answerDraftsAtom, draftKey } from "./answerDraft"
 import { Backend, backendRuntime, watchBackend } from "./backend"
 
 export const watchedNeedsYouAtom = watchBackend((backend) => backend.WatchNeedsYou()).pipe(
@@ -32,13 +30,3 @@ export const markTurnSeenAtom = backendRuntime.fn((seen: TurnSeen) =>
 )
 
 export const isAboutNoThread = ({ id, leadId }: NeedsYouLeadQuestion) => id === leadId
-
-const draftKeysOf = (item: NeedsYouItem) =>
-  Match.valueTags(item, {
-    Thread: ({ thread, requests }) =>
-      requests.map(({ requestId }) => draftKey(thread.id, requestId)),
-    LeadQuestion: () => [],
-    GlobalChat: () => [],
-  })
-
-export const needsYouDraftsAtom = answerDraftsAtom(watchedNeedsYouAtom, draftKeysOf)

@@ -188,13 +188,26 @@ export type RequestResult<M extends RequestMethod> = (typeof requestResults)[M][
 
 const ToolText = Schema.Struct({ type: Schema.String, text: Schema.optional(Schema.String) })
 
+const AsyncQuestion = Schema.Struct({
+  title: Schema.String,
+  options: Schema.optional(Schema.NullOr(Schema.Array(Schema.String))),
+})
+
+export type AsyncQuestion = typeof AsyncQuestion.Type
+
 const KnownItem = Schema.Union([
   Schema.Struct({
     type: Schema.Literal("userMessage"),
     id: Schema.String,
     clientId: Schema.optional(Schema.NullOr(Schema.String)),
   }),
-  Schema.Struct({ type: Schema.Literal("agentMessage"), id: Schema.String, text: Schema.String }),
+  Schema.Struct({
+    type: Schema.Literal("agentMessage"),
+    id: Schema.String,
+    text: Schema.String,
+    delivery: Schema.optional(Schema.NullOr(Schema.String)),
+    questions: Schema.optional(Schema.NullOr(Schema.Array(AsyncQuestion))),
+  }),
   Schema.Struct({
     type: Schema.Literal("reasoning"),
     id: Schema.String,

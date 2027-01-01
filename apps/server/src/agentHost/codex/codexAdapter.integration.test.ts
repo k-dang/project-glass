@@ -5,6 +5,8 @@ import {
   AnswerQuestion,
   type Image,
   isRequestPart,
+  QuestionAnswered,
+  QuestionPart,
   TextPart,
   type Turn,
   TurnDone,
@@ -37,6 +39,7 @@ import { recordingSessions } from "../../../test/sessionTape"
 import type { SkillSource } from "../protocol"
 import { writeSentSkills } from "../sentSkills"
 import { settled } from "../../../test/threadsFixture"
+import { asWritten } from "../../prompt"
 import { permissionOverrides } from "./codexSettings"
 
 const threadId = "5b2f9c1e-7d4a-4e8b-9a6c-3f1d0e2b4c6a"
@@ -270,6 +273,71 @@ it.live("asks the user without a Permission request, and carries on with the ans
       )
       assert.equal(lastTextOf(turn), reply.text ?? reply.chosen[0])
     }
+  }).pipe(Effect.scoped),
+)
+
+const askAsync =
+  "Ask me with request_user_input_async which greeting to use, with exactly the options Hi and Hello."
+
+it.live("keeps a Question Codex works on without open, and takes its answer in once", () =>
+  Effect.gen(function* () {
+    const f = yield* codexSession("codex-async-question")
+    const session = yield* f.open(threadId)
+    yield* session.configure({
+      model: "gpt-6.3-astra",
+      effort: "low",
+      permissionMode: "bypassPermissions",
+    })
+
+    yield* session.send(`${askAsync} Don't wait for my answer: reply at once with exactly: Asked.`)
+
+    const [asked] = yield* f.until(settled(1))
+    assert.deepStrictEqual(asked?.ended?.ending, TurnDone.make({}))
+    assert.equal(lastTextOf(asked), "Asked.")
+
+    const question = waiting([asked!])!
+    assert.deepStrictEqual(
+      question,
+      QuestionPart.make({
+        requestId: question.requestId,
+        async: true,
+        status: "waiting",
+        answers: null,
+        questions: [
+          {
+            header: null,
+            question: "Which greeting should I use?",
+            detail: null,
+            options: [
+              { label: "Hi", description: null },
+              { label: "Hello", description: null },
+            ],
+            multiSelect: false,
+            freeText: true,
+          },
+        ],
+      }),
+    )
+
+    yield* session.send(
+      `${askAsync} Meanwhile, run exactly \`node -e "setTimeout(() => {}, 8000)"\` once. My answer arrives as a message while it runs. Then reply with only the greeting I gave.`,
+    )
+    const again = waiting(yield* f.until((turns) => waiting(turns.slice(1)) !== undefined))!
+    assert.notEqual(again.requestId, question.requestId)
+
+    const answer = {
+      message: "Which greeting should I use?\nHello",
+      images: [],
+      context: QuestionAnswered.make({ requestId: again.requestId }),
+      prompt: asWritten("Which greeting should I use?\nHello"),
+    }
+
+    yield* session.session.steer(answer)
+    assert.equal((yield* Effect.flip(session.session.steer(answer)))._tag, "HostThreadError")
+
+    const turn = (yield* f.until(settled(2)))[1]
+    assert.equal(lastTextOf(turn), "Hello")
+    assert.lengthOf(turn?.parts.filter(Predicate.isTagged("Steer")) ?? [], 1)
   }).pipe(Effect.scoped),
 )
 

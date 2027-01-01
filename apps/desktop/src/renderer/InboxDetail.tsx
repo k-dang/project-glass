@@ -185,7 +185,7 @@ function AgentInputDetail({ item }: { item: AgentInput }) {
   const answering = answerAgentInputAtom(item.id)
   const sent = useAtomValue(answering)
   const answer = useAtomSet(answering)
-  const [draft, update] = useAnswerDraft(item.id)
+  const [draft, update] = useAnswerDraft(item.id, item.id)
   const chosen = draft.chosen[0] ?? []
   const choice = chosen[0] ?? null
   const text = draft.text[0] ?? ""

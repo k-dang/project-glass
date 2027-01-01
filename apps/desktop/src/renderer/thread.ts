@@ -17,6 +17,7 @@ import {
   answerRequestAtom,
   cachedTranscriptAtom,
   cancelQueuedAtom,
+  dismissQuestionAtom,
   saveUnsent,
   sendQueuedAtom,
   steerAtom,
@@ -58,6 +59,7 @@ export interface ThreadAtoms extends PersistedComposer {
   readonly cancelQueued: Atom.AtomResultFn<string, void, BackendError>
   readonly sendQueued: Atom.AtomResultFn<string, void, BackendError>
   readonly answer: (requestId: string) => Atom.AtomResultFn<RequestAnswer, void, BackendError>
+  readonly dismiss: (requestId: string) => Atom.AtomResultFn<void, void, BackendError>
   readonly commands: Atom.Atom<ReadonlyArray<AgentCommand>>
   readonly fileSource?: FileSource
 }
@@ -73,6 +75,7 @@ export const threadAtoms = (threadId: string): ThreadAtoms => ({
   cancelQueued: cancelQueuedAtom(threadId),
   sendQueued: sendQueuedAtom(threadId),
   answer: (requestId) => answerRequestAtom(new ThreadRequest({ threadId, requestId })),
+  dismiss: (requestId) => dismissQuestionAtom(new ThreadRequest({ threadId, requestId })),
   unsent: unsentMessageAtom(threadId),
   saveUnsent: (registry, composed) => saveUnsent(registry, threadId, composed),
   commands: threadCommandsAtom(threadId),

@@ -62,7 +62,7 @@ import {
 } from "./codexSettings"
 import { codexSteers, refusedSteer } from "./codexSteers"
 import { couldntOpen, openCodexThread } from "./codexThreads"
-import { Input, machine } from "./codexTurn"
+import { Input, machine, type TurnState } from "./codexTurn"
 import { dynamicTool, type Notification, type ThreadSettings, type UserInput } from "./protocol"
 import { codexReviewLimits } from "../../agentTools"
 import { warn } from "../../diagnosticLog"
@@ -106,7 +106,22 @@ const glassToolsConfig = (tools: GlassToolsAccess) => ({
 const askUserConfig = { "features.default_mode_request_user_input": true }
 
 const askUserInstructions =
-  "To ask the user something your work waits on, always call the message_user.request_user_input tool (in exec, tools.message_user__request_user_input): it shows them the question and returns their answer. Never ask it in a message or with request_user_input_async, since neither waits for an answer. Only if that tool is unavailable, ask in your reply."
+  "To ask the user something, call the message_user.request_user_input tool (in exec, tools.message_user__request_user_input) whenever your work depends on the answer, and always before anything hard to undo, such as a push, a merge, a deletion or a message to other people: it shows them the question and waits for their answer, and until you have it you do nothing the answer could change. Use request_user_input_async only when your work can sensibly go on without the answer: it returns at once, and the answer reaches you later as a message, maybe after your Turn, or never. Never ask in a plain message. Only if neither tool is available, ask in your reply."
+
+const holdsAnswer = (state: TurnState | null, context: DeliveredMessage["context"]) => {
+  if (state === null || !Predicate.isTagged(context, "QuestionAnswered")) return false
+
+  const steered = state.turn.parts.flatMap((part) =>
+    Predicate.isTagged(part, "Steer") ? part : [],
+  )
+
+  return [state.turn, ...state.steers, ...steered].some(
+    (held) =>
+      held.context !== null &&
+      Predicate.isTagged(held.context, "QuestionAnswered") &&
+      held.context.requestId === context.requestId,
+  )
+}
 
 interface SessionPolicy {
   readonly opening: (
@@ -415,7 +430,9 @@ export const codexAdapter = (command: string, startTimeout: Duration.Input = "30
             server,
             { threadId, expectedTurnId, input, clientUserMessageId: steer.id },
             Effect.suspend(() =>
-              activeTurn() === expectedTurnId ? turns.steer(steer) : Effect.succeed(false),
+              activeTurn() === expectedTurnId && !holdsAnswer(turns.current(), sent.context)
+                ? turns.steer(steer)
+                : Effect.succeed(false),
             ),
             turns.dropSteer(steer.id),
           )

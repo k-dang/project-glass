@@ -11,6 +11,8 @@ import { listenLocally } from "./ports"
 
 const QUESTION_TOOL = "request_user_input"
 
+const ASYNC_QUESTION_TOOL = "request_user_input_async"
+
 const Content = Schema.Array(Schema.Struct({ text: Schema.optional(Schema.String) }))
 
 const Item = Schema.Struct({
@@ -27,6 +29,7 @@ const Request = Schema.fromJsonString(
 export type CodexAnswer =
   | { readonly text: string; readonly delay?: number }
   | { readonly script: string }
+  | { readonly tool: string; readonly input: Schema.Json }
 
 const textOf = (content: typeof Item.Type.output) =>
   Predicate.isString(content) ? content : (content ?? []).map(({ text }) => text ?? "").join("\n")
@@ -48,8 +51,11 @@ export const wordsIn = ({ input }: CodexRequest, role: string) =>
 
 const replyTo = ({ input }: CodexRequest): CodexAnswer => {
   const last = input.findLast(
-    ({ type, role }) => role === "user" || type === "custom_tool_call_output",
+    ({ type, role }) =>
+      role === "user" || type === "custom_tool_call_output" || type === "function_call_output",
   )
+
+  if (last?.type === "function_call_output") return { text: slowReply, delay: 150 }
 
   if (last?.type === "custom_tool_call_output")
     return { text: `The fake model saw: ${textOf(last.output).slice(0, 200)}` }
@@ -67,6 +73,8 @@ const replyTo = ({ input }: CodexRequest): CodexAnswer => {
       script: `text((await tools.exec_command(${JSON.stringify({ cmd: call.command })})).output)`,
     }
 
+  if (call.glassTool === ASYNC_QUESTION_TOOL) return { tool: call.glassTool, input: call.input }
+
   const prefix = call.glassTool === QUESTION_TOOL ? "message_user__" : GLASS_TOOLS_MCP_PREFIX
 
   return codexTool(`${prefix}${call.glassTool}`, call.input)
@@ -78,6 +86,20 @@ const outputEvents = (id: string, answer: CodexAnswer) => {
       sseEvent("response.output_item.done", {
         output_index: 0,
         item: { type: "custom_tool_call", id, call_id: id, name: "exec", input: answer.script },
+      }),
+    ]
+
+  if ("tool" in answer)
+    return [
+      sseEvent("response.output_item.done", {
+        output_index: 0,
+        item: {
+          type: "function_call",
+          id,
+          call_id: id,
+          name: answer.tool,
+          arguments: JSON.stringify(answer.input),
+        },
       }),
     ]
 
@@ -112,6 +134,12 @@ const eventsFor = (answer: CodexAnswer) => {
   ]
 }
 
+const kindOf = (answer: CodexAnswer) => {
+  if ("text" in answer) return "text"
+
+  return "tool" in answer ? answer.tool : "exec"
+}
+
 export const startFakeCodexModel = (
   beforeReply: (response: ServerResponse) => Promise<void> | undefined,
   scripted: (request: CodexRequest) => CodexAnswer | undefined = () => undefined,
@@ -142,7 +170,7 @@ export const startFakeCodexModel = (
       : (scripted(decoded.success) ?? replyTo(decoded.success))
 
     console.log(
-      `${new Date().toISOString()} responses ${decoded.success.model} -> ${reviewing ? "approval" : "text" in reply ? "text" : "exec"}`,
+      `${new Date().toISOString()} responses ${decoded.success.model} -> ${reviewing ? "approval" : kindOf(reply)}`,
     )
     response.writeHead(200, { "content-type": "text/event-stream" })
     sendChunks(response, eventsFor(reply), "text" in reply ? (reply.delay ?? 0) : 0)

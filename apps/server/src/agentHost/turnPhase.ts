@@ -2,7 +2,7 @@ import {
   type AgentEvent,
   type BackgroundWork,
   BackgroundWorkEnded,
-  isWaiting,
+  holdsTurn as holdsRunningTurn,
   type Turn,
   TurnFailed,
   type TurnMessage,
@@ -112,7 +112,7 @@ export const heldSteersOf = <State extends Steering>(phase: Phase<State>) =>
   turnStateOf(phase)?.steers ?? []
 
 const waitingRequestsOf = ({ turn }: Steering) =>
-  turn.parts.filter(isWaiting).map(({ requestId }) => requestId)
+  turn.parts.filter(holdsRunningTurn).map(({ requestId }) => requestId)
 
 const endingOf = (stop: Stop): StopEnding => (stop.by === "you" ? TurnStopped.make({}) : overBudget)
 

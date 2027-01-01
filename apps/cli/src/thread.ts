@@ -9,7 +9,7 @@ import {
   repositoryKey,
   threadLists,
   workplaceOf,
-  isWaiting,
+  holdsTurn,
   type Transcript,
   type Turn,
   isListed,
@@ -130,18 +130,20 @@ const waitForThread = Effect.fnUntraced(function* (client: Client, id: string) {
         (update) =>
           Predicate.isTagged(update, "Snapshot") ||
           Predicate.isTagged(update, "TurnEnded") ||
-          (Predicate.isTagged(update, "PartSet") && isWaiting(update.part)),
+          (Predicate.isTagged(update, "PartSet") && holdsTurn(update.part)),
       ),
       Stream.mapEffect((update) =>
         Predicate.isTagged(update, "Snapshot") ? Effect.succeed(update) : transcript(client, id),
       ),
-      Stream.map(({ turns, queued }) => {
-        const turn = turns.at(-1) ?? null
-        const waiting = turn?.parts.some(isWaiting) ?? false
-
-        return { threadId: id, turn, waiting, queued: queued.length }
-      }),
-      Stream.filter(({ turn, waiting }) => waiting || turn === null || turn.ended !== null),
+      Stream.filter(
+        ({ turns, waiting }) => turns.at(-1)?.ended !== null || waiting.some(holdsTurn),
+      ),
+      Stream.map(({ turns, waiting, queued }) => ({
+        threadId: id,
+        turn: turns.at(-1) ?? null,
+        waiting: waiting.length > 0,
+        queued: queued.length,
+      })),
     ),
   )
 

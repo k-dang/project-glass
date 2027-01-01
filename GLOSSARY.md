@@ -253,7 +253,8 @@ _Avoid_: Status, state, activity
 A Thread whose PRs have all merged or closed, at least one merging after the user last wrote to it,
 with no Turn or background task running and nothing waiting on the user. The user can settle any
 Thread by hand, and a Lead one that it started, which stops its Turn and background tasks, ends its
-Subscriptions, dropping any Update still to tell, and withdraws a Decision or Plan about it. Approving a Plan settles the Thread that wrote it the same way. A Thread that settles on its
+Subscriptions, dropping any Update still to tell, dismisses its async Questions, and withdraws a
+Decision or Plan about it. Approving a Plan settles the Thread that wrote it the same way. A Thread that settles on its
 own hears only that a PR it follows merged or closed: each Subscription ends at its next Event,
 telling the Thread only that news. Glass lists it apart from the Threads still going, and it stops
 being Settled when the user writes to it again or brings it back.
@@ -332,8 +333,9 @@ _Avoid_: Proposal, design doc, Brief
 
 **Notes**:
 The text files Glass keeps for a Lead, which the Lead and the Threads it started read and write
-through Glass's tools and the user can read and edit. Only the user and the Lead write the Mandate
-and the Rules. Glass gives each Thread the Lead starts the Rules in its first message. The other
+through Glass's tools and the user can read, edit and delete. Only the user and the Lead write the
+Mandate and the Rules, and nobody deletes them. The Lead deletes any other Note once nothing in it
+is still needed. Glass gives each Thread the Lead starts the Rules in its first message. The other
 Notes hold what they need to keep knowing, such as plans and the learnings the Lead chose to keep.
 _Avoid_: Drive, memory, shared workspace, files (the File pane shows a Thread's folder)
 
@@ -432,7 +434,8 @@ _Avoid_: Preview, webview, browser tab
 
 **Queued message**:
 A message sent while a Turn runs, waiting to start the next Turn. The user can Steer it into the
-running Turn instead.
+running Turn instead. An async Question's answer is Steered at once, and stays Queued until the agent
+takes it in.
 
 **Mention**:
 A To-do, file or model the user points at from a message to a Thread by typing `@` and picking it. A
@@ -479,9 +482,12 @@ How much the agent in a local Thread may do without asking: default, accept edit
 bypass. pi has no auto.
 
 **Question**:
-An agent asking the user to choose between options or answer in their own words, waiting until
-they answer. When the Thread asking was started by a Lead, the Lead can answer it instead, and
-whoever answers first wins.
+An agent asking the user to choose between options or answer in their own words, docked on the message box
+of its Thread. When the Thread asking was started by a Lead, the Lead can answer it instead, and
+whoever answers first wins. The agent waits for the answer, and the Question expires with its Turn.
+An **async Question**, which only Codex asks, is one the agent works on without: it stays open after
+its Turn ends, its answer reaches the agent as a message, and the user can dismiss it without telling
+the agent.
 
 **Outside agent**:
 An agent Glass did not launch that the user has approved to use Glass's MCP tools on this

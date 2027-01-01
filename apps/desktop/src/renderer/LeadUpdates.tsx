@@ -2,7 +2,7 @@ import {
   CREATE_THREAD_TOOL,
   type DecisionAnswered,
   type Event,
-  isWaiting,
+  holdsTurn,
   type PullRequestRef,
   SEND_THREAD_MESSAGE_TOOL,
   type Turn,
@@ -233,7 +233,7 @@ export function transcriptRows(
       Predicate.isTagged(context, "DecisionAnswered") &&
       !steeredByUser(parts)
     ) {
-      if (ended === null && !parts.some(isWaiting))
+      if (ended === null && !parts.some(holdsTurn))
         rows.push({
           running: {
             ...turn,

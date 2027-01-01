@@ -63,8 +63,15 @@ const startQueued = (queued: QueuedMessage): ThreadStep => ({
   ],
 })
 
+export const staysQueuedUntilTaken = ({ context }: Pick<QueuedMessage, "context">) =>
+  Predicate.isTagged(context, "QuestionAnswered")
+
 const startsNext = (ending: TurnEnding | null, whileStopping: boolean) =>
   !whileStopping && (Predicate.isTagged(ending, "Done") || Predicate.isTagged(ending, "Failed"))
+
+export const toRequeue = <Message extends Pick<QueuedMessage, "context">>(
+  handedBack: ReadonlyArray<Message>,
+) => handedBack.filter((message) => !staysQueuedUntilTaken(message))
 
 export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =>
   Match.value(event).pipe(
@@ -89,7 +96,7 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
           ? { outcome: { type: "busy" }, writes: [] }
           : {
               outcome: { type: "steering", message: chosen },
-              writes: [{ type: "dequeue", queuedId }],
+              writes: staysQueuedUntilTaken(chosen) ? [] : [{ type: "dequeue", queuedId }],
             }
       },
       cancelQueued: ({ queuedId }) => {
@@ -118,8 +125,10 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
         }
       },
       turnEnded: ({ ending, requeued, whileStopping }) => {
-        if (requeued.length > 0)
-          return { outcome: { type: "queued" }, writes: [{ type: "prepend", messages: requeued }] }
+        const missing = toRequeue(requeued)
+
+        if (missing.length > 0)
+          return { outcome: { type: "queued" }, writes: [{ type: "prepend", messages: missing }] }
 
         const [head] = state.queued
 

@@ -3,7 +3,7 @@ import {
   AllowRequest,
   AnswerQuestion,
   type AskedQuestion,
-  type QuestionReply,
+  isAsync,
   DenyRequest,
   type RequestAnswer,
   type RequestPart,
@@ -24,8 +24,9 @@ import { Label } from "@/components/ui/label"
 import { waitingLook } from "./standing"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
 import { AnswerField } from "./AnswerField"
-import { useAnswerDraft, writtenAnswer } from "./answerDraft"
+import { isReply, repliesIn, useAnswerDraft, withEntry } from "./answerDraft"
 import { useThreadAtoms } from "./thread"
+import { Problem } from "./Problem"
 import { settledProblem } from "./problems"
 
 const useAnswer = (requestId: string) => {
@@ -90,7 +91,11 @@ export function RequestCard(props: { part: RequestPart; flat?: boolean; classNam
       )}
     >
       {Predicate.isTagged(part, "Question") ? (
-        <Questions question={part} flat={flat} />
+        flat ? (
+          <Questions question={part} />
+        ) : (
+          <QuestionRecord question={part} />
+        )
       ) : (
         <Permission request={part} flat={flat} />
       )}
@@ -104,7 +109,7 @@ function Permission(props: {
 }) {
   const { request } = props
   const { answer, sending, problem } = useAnswer(request.requestId)
-  const [draft, update] = useAnswerDraft(request.requestId)
+  const [draft, update] = useAnswerDraft(useThreadAtoms().composerKey, request.requestId)
   const reason = draft.text[0] ?? ""
   const titleId = useId()
   const reasonId = useId()
@@ -168,13 +173,6 @@ function Permission(props: {
   )
 }
 
-const change = <A,>(list: ReadonlyArray<A>, index: number, value: A) => {
-  const next = [...list]
-  next[index] = value
-
-  return next
-}
-
 const option = (label: string, description: string | null, control: ReactNode) => (
   <Label
     key={label}
@@ -188,25 +186,75 @@ const option = (label: string, description: string | null, control: ReactNode) =
   </Label>
 )
 
-function Questions(props: {
-  question: Extract<RequestPart, { readonly _tag: "Question" }>
-  flat: boolean
-}) {
-  const { question, flat } = props
+type Question = Extract<RequestPart, { readonly _tag: "Question" }>
+
+const titleOf = ({ questions }: Question) =>
+  questions.length === 1 ? "The agent asks" : "The agent asks you a few things"
+
+function QuestionText(props: { id?: string; asked: AskedQuestion; header: string | null }) {
+  return (
+    <>
+      {props.header !== null && (
+        <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
+          {props.header}
+        </span>
+      )}
+      <span id={props.id}>{props.asked.question}</span>
+    </>
+  )
+}
+
+function QuestionRecord({ question }: { question: Question }) {
+  const title = titleOf(question)
+  const answeredBy = question.answeredBy === undefined ? "" : ` by ${question.answeredBy}`
+
+  return (
+    <Confirmation aria-label={title} className={flatFrame}>
+      <RequestHeading waiting={question.status === "waiting"}>
+        <ConfirmationTitle>
+          <CircleHelp aria-hidden />
+          {title}
+        </ConfirmationTitle>
+      </RequestHeading>
+      {question.questions.map((asked, index) => {
+        const reply = question.answers?.[index]
+
+        return (
+          <div key={index} className="flex flex-col gap-2">
+            <p className="flex flex-wrap items-baseline gap-2">
+              <QuestionText asked={asked} header={asked.header} />
+            </p>
+            {asked.detail !== null && <p className="text-muted-foreground">{asked.detail}</p>}
+            {reply !== undefined && (
+              <Outcome icon={<CircleCheck aria-hidden />}>
+                Answered{answeredBy}: {reply.text ?? reply.chosen.join(", ")}
+              </Outcome>
+            )}
+          </div>
+        )
+      })}
+      {question.status === "expired" && (
+        <Outcome icon={<CircleSlash aria-hidden />}>{expired}</Outcome>
+      )}
+      {question.status === "dismissed" && (
+        <Outcome icon={<CircleSlash aria-hidden />}>Dismissed without telling the agent.</Outcome>
+      )}
+    </Confirmation>
+  )
+}
+
+function Questions({ question }: { question: Question }) {
   const { answer, sending, problem } = useAnswer(question.requestId)
+  const atoms = useThreadAtoms()
+  const dismissing = atoms.dismiss(question.requestId)
+  const dismissed = useAtomValue(dismissing)
+  const dismiss = useAtomSet(dismissing)
+  const dismissProblem = settledProblem(dismissed)
 
-  const [draft, update] = useAnswerDraft(question.requestId)
+  const [draft, update] = useAnswerDraft(atoms.composerKey, question.requestId)
   const { chosen, text: typed } = draft
-
-  const replies = question.questions.map((_, index): QuestionReply => {
-    const text = typed[index]?.trim() ?? ""
-
-    return text === ""
-      ? { chosen: chosen[index] ?? [], text: null }
-      : { chosen: [], text: writtenAnswer(chosen[index] ?? [], text) }
-  })
-
-  const besideAnswer = flat && question.questions.length === 1
+  const replies = repliesIn(question.questions, draft)
+  const besideAnswer = question.questions.length === 1
 
   const ownAnswer = (index: number) => {
     const asked = question.questions[index]
@@ -217,60 +265,47 @@ function Questions(props: {
           hasChoices={asked.options.length > 0}
           chosen={chosen[index] ?? []}
           typed={typed[index] ?? ""}
-          onType={(text) => update({ ...draft, text: change(typed, index, text) })}
+          onType={(text) => update({ ...draft, text: withEntry(typed, index, text) })}
         />
       )
     )
   }
 
-  const title =
-    question.questions.length === 1 ? "The agent asks" : "The agent asks you a few things"
-
   return (
-    <Confirmation aria-label={title} className={flatFrame}>
-      {!flat && (
-        <RequestHeading waiting={question.status === "waiting"}>
-          <ConfirmationTitle>
-            <CircleHelp aria-hidden />
-            {title}
-          </ConfirmationTitle>
-        </RequestHeading>
-      )}
+    <Confirmation aria-label={titleOf(question)} className={flatFrame}>
       <div className="-m-1 flex min-h-0 flex-col gap-3 overflow-y-auto p-1">
         {question.questions.map((asked, index) => (
-          <QuestionView
+          <QuestionFields
             key={index}
             asked={asked}
             header={besideAnswer ? null : asked.header}
-            ownAnswer={!besideAnswer && ownAnswer(index)}
-            waiting={question.status === "waiting"}
             chosen={chosen[index] ?? []}
-            onChoose={(labels) => update({ ...draft, chosen: change(chosen, index, labels) })}
-            reply={question.answers?.[index] ?? null}
-            answeredBy={question.answeredBy}
-          />
+            onChoose={(labels) => update({ ...draft, chosen: withEntry(chosen, index, labels) })}
+          >
+            {!besideAnswer && ownAnswer(index)}
+          </QuestionFields>
         ))}
       </div>
-      {question.status === "waiting" && (
-        <>
-          <ConfirmationActions>
-            {besideAnswer && ownAnswer(0)}
-            <ConfirmationAction
-              disabled={
-                sending ||
-                replies.some(({ chosen: picked, text }) => picked.length === 0 && text === null)
-              }
-              onClick={() => answer(AnswerQuestion.make({ answers: replies }))}
-            >
-              Answer
-            </ConfirmationAction>
-          </ConfirmationActions>
-          {problem}
-        </>
-      )}
-      {question.status === "expired" && (
-        <Outcome icon={<CircleSlash aria-hidden />}>{expired}</Outcome>
-      )}
+      <ConfirmationActions>
+        {besideAnswer && ownAnswer(0)}
+        {isAsync(question) && (
+          <ConfirmationAction
+            variant="ghost"
+            disabled={sending || dismissed.waiting}
+            onClick={() => dismiss()}
+          >
+            Dismiss
+          </ConfirmationAction>
+        )}
+        <ConfirmationAction
+          disabled={sending || dismissed.waiting || !replies.every(isReply)}
+          onClick={() => answer(AnswerQuestion.make({ answers: replies }))}
+        >
+          Answer
+        </ConfirmationAction>
+      </ConfirmationActions>
+      {problem}
+      <Problem problem={dismissProblem === null ? null : dismissProblem.detail} />
     </Confirmation>
   )
 }
@@ -301,17 +336,14 @@ export function OwnAnswer(props: {
   )
 }
 
-function QuestionView(props: {
+export function QuestionFields(props: {
   asked: AskedQuestion
   header: string | null
-  ownAnswer: ReactNode
-  waiting: boolean
   chosen: ReadonlyArray<string>
   onChoose: (labels: ReadonlyArray<string>) => void
-  reply: QuestionReply | null
-  answeredBy: string | undefined
+  children?: ReactNode
 }) {
-  const { asked, header, reply } = props
+  const { asked } = props
   const questionId = useId()
 
   return (
@@ -319,62 +351,43 @@ function QuestionView(props: {
       aria-labelledby={questionId}
       className="flex flex-col gap-3 group-data-flat/request:gap-1"
     >
-      <legend
-        id={questionId}
-        className="mb-3 flex flex-wrap items-baseline gap-2 group-data-flat/request:mb-1 group-data-flat/request:font-medium"
-      >
-        {header !== null && (
-          <span className="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">
-            {header}
-          </span>
-        )}
-        <span>{asked.question}</span>
+      <legend className="mb-3 flex flex-wrap items-baseline gap-2 group-data-flat/request:mb-1 group-data-flat/request:font-medium">
+        <QuestionText id={questionId} asked={asked} header={props.header} />
       </legend>
       {asked.detail !== null && <p className="text-muted-foreground">{asked.detail}</p>}
-      {!props.waiting ? (
-        reply !== null && (
-          <Outcome icon={<CircleCheck aria-hidden />}>
-            {props.answeredBy === undefined ? "Answered" : `Answered by ${props.answeredBy}`}:{" "}
-            {reply.text ?? reply.chosen.join(", ")}
-          </Outcome>
-        )
-      ) : (
-        <>
-          {asked.options.length > 0 &&
-            (asked.multiSelect ? (
-              <div className="flex flex-col gap-3 group-data-flat/request:gap-1">
-                {asked.options.map(({ label, description }) =>
-                  option(
-                    label,
-                    description,
-                    <Checkbox
-                      checked={props.chosen.includes(label)}
-                      onCheckedChange={(checked) =>
-                        props.onChoose(
-                          checked
-                            ? [...props.chosen, label]
-                            : props.chosen.filter((current) => current !== label),
-                        )
-                      }
-                    />,
-                  ),
-                )}
-              </div>
-            ) : (
-              <RadioGroup
-                aria-labelledby={questionId}
-                className="gap-3 group-data-flat/request:gap-1"
-                value={props.chosen[0] ?? null}
-                onValueChange={(label) => props.onChoose([label])}
-              >
-                {asked.options.map(({ label, description }) =>
-                  option(label, description, <RadioGroupItem value={label} />),
-                )}
-              </RadioGroup>
-            ))}
-          {props.ownAnswer}
-        </>
-      )}
+      {asked.options.length > 0 &&
+        (asked.multiSelect ? (
+          <div className="flex flex-col gap-3 group-data-flat/request:gap-1">
+            {asked.options.map(({ label, description }) =>
+              option(
+                label,
+                description,
+                <Checkbox
+                  checked={props.chosen.includes(label)}
+                  onCheckedChange={(checked) =>
+                    props.onChoose(
+                      checked
+                        ? [...props.chosen, label]
+                        : props.chosen.filter((current) => current !== label),
+                    )
+                  }
+                />,
+              ),
+            )}
+          </div>
+        ) : (
+          <RadioGroup
+            aria-labelledby={questionId}
+            className="gap-3 group-data-flat/request:gap-1"
+            value={props.chosen[0] ?? null}
+            onValueChange={(label) => props.onChoose([label])}
+          >
+            {asked.options.map(({ label, description }) =>
+              option(label, description, <RadioGroupItem value={label} />),
+            )}
+          </RadioGroup>
+        ))}
+      {props.children}
     </fieldset>
   )
 }
