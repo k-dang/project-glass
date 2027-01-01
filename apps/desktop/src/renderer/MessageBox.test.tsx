@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { fileMention } from "@glass/contracts"
-import { act, render, screen } from "@testing-library/react"
+import { render, screen, waitFor } from "@testing-library/react"
 import { afterEach, expect, it, vi } from "vite-plus/test"
 import { RegistryProvider } from "../../test/registry"
 import { thread } from "../../test/thread"
@@ -31,8 +31,9 @@ it("shows a mention put into an open composer without flushing inside an effect"
   const { rerender } = render(box(""))
 
   rerender(box(`See ${fileMention("src/a.ts")}`))
-  await act(async () => {})
 
-  expect(screen.getByRole("textbox", { name: "Message" }).textContent).toContain("a.ts")
+  await waitFor(() =>
+    expect(screen.getByRole("textbox", { name: "Message" }).textContent).toContain("a.ts"),
+  )
   expect(error).not.toHaveBeenCalledWith(expect.stringContaining("flushSync was called"))
 })
