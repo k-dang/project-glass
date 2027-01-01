@@ -1092,7 +1092,7 @@ it("keeps an unfinished answer while paging through a Lead’s requests and rout
 })
 
 const rowsOf = (group: HTMLElement) =>
-  within(group)
+  within(within(group).getByRole("list"))
     .getAllByRole("button")
     .map((row) => row.textContent)
 
@@ -1223,14 +1223,14 @@ it("lists a Thread still running in the background as Working even when its last
   expect(within(group).getByRole("link", { name: /schedule-list.*Working/ })).toBeTruthy()
 })
 
-it("groups a Lead's Threads", async () => {
+it("folds a Lead's In progress list independently and keeps its count visible", async () => {
   const idleThread = (id: string) =>
     new Thread({ ...threadFields, id, name: `agent/${id}`, startedBy: lead.id })
 
   const going = idleThread("going")
   const putAway = idleThread("put-away")
 
-  mount(
+  const { user } = mount(
     {
       seed: Effect.all([seedThreads([lead, going, putAway]), settleThreads([putAway.id])]),
       handlers: { WatchNeedsYou: () => Stream.make([]) },
@@ -1245,7 +1245,20 @@ it("groups a Lead's Threads", async () => {
     (await group(name)).getAllByRole("link").map((link) => link.textContent)
 
   expect(await linksIn("In progress")).toEqual([expect.stringContaining(`${going.name}Finished`)])
+  const progress = await group("In progress")
+
+  const header = (expanded: boolean) =>
+    progress.getByRole("button", { name: "In progress 1", expanded })
+
+  header(true).focus()
+  await user.keyboard("{Enter}")
+  expect(header(false)).toBe(document.activeElement)
+  expect(progress.queryByRole("list")).toBeNull()
   expect(await linksIn("Settled")).toEqual([expect.stringContaining(`${putAway.name}Finished`)])
+
+  await user.keyboard(" ")
+  expect(header(true)).toBe(document.activeElement)
+  expect(await linksIn("In progress")).toEqual([expect.stringContaining(`${going.name}Finished`)])
 })
 
 it("keeps focus on a tab pressed with the keyboard", async () => {
