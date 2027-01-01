@@ -1525,11 +1525,7 @@ export class Threads extends Context.Service<
           question === null
             ? null
             : DecisionAnswered.make({
-                asked: decisionSummary(
-                  answer === undefined
-                    ? question.decision
-                    : { questions: question.decision.questions },
-                ),
+                asked: decisionSummary({ questions: question.decision.questions }),
                 isPlan: question.planDoc !== undefined,
                 ...(answer !== undefined && { answer }),
               }),

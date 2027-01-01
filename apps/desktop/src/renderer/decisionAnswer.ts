@@ -41,6 +41,13 @@ export const decisionMessage = (
     ),
   ].join("\n")
 
+export const answersIn = (message: string): string =>
+  `\n${message}`
+    .split("\n- ")
+    .slice(1)
+    .map((answered) => answered.replaceAll(/\s+/g, " "))
+    .join(" · ")
+
 export const onlyAnswer = (
   { decision, planDoc }: LeadQuestion,
   answers: ReadonlyArray<QuestionAnswer>,
