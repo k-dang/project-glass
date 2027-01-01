@@ -20,9 +20,7 @@ import {
   GitCompareArrows,
   GitMerge,
   GitPullRequest,
-  GitPullRequestClosed,
   GitPullRequestDraft,
-  type LucideIcon,
   RotateCw,
   TriangleAlert,
   UserRoundCheck,
@@ -31,7 +29,13 @@ import {
 import type { ReactNode } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
-import { changesRequestedLabel, conflictsLabel, type StatusLabel } from "./status"
+import {
+  changesRequestedLabel,
+  closedLabel,
+  conflictsLabel,
+  mergedLabel,
+  type StatusLabel,
+} from "./status"
 
 const approved: StatusLabel = { label: "Approved", icon: UserRoundCheck, tone: "text-added" }
 
@@ -87,19 +91,24 @@ const isOpen = (pullRequest: PullRequest) =>
 export const closedAs = (pullRequest: PullRequest) =>
   pullRequest.state === "closed" || pullRequest.state === "merged" ? pullRequest.state : null
 
-const states: Record<
-  PullRequestState,
-  { readonly label: string; readonly icon: LucideIcon; readonly className: string }
-> = {
-  open: { label: "Open", icon: GitPullRequest, className: "bg-added text-background" },
+const states: Record<PullRequestState, StatusLabel & { readonly className: string }> = {
+  open: {
+    label: "Open",
+    icon: GitPullRequest,
+    tone: "text-added",
+    className: "bg-added text-background",
+  },
   draft: {
     label: "Draft",
     icon: GitPullRequestDraft,
+    tone: "text-muted-foreground",
     className: "bg-muted-foreground text-background",
   },
-  closed: { label: "Closed", icon: GitPullRequestClosed, className: "bg-deleted text-background" },
-  merged: { label: "Merged", icon: GitMerge, className: "bg-viewed text-background" },
+  closed: { ...closedLabel, className: "bg-deleted text-background" },
+  merged: { ...mergedLabel, className: "bg-viewed text-background" },
 }
+
+export const pullRequestStateTone = (pullRequest: PullRequest) => states[pullRequest.state].tone
 
 export function PullRequestStateIcon(props: { pullRequest: PullRequest; className?: string }) {
   const { label, icon: Icon, className } = states[props.pullRequest.state]
