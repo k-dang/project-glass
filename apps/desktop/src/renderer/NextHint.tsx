@@ -7,11 +7,11 @@ import { useContext, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { useActions } from "./actions"
-import { hiddenQuestionAtom } from "./answerDraft"
+import { shownQuestionAtom } from "./answerDraft"
 import { artifactViewAtom } from "./artifactView"
 import { commandMenuOpenAtom } from "./CommandMenu"
 import { focusWhenReady } from "./focusAnswer"
-import { globalChat, globalChatOpenAtom } from "./globalChat"
+import { globalChat, globalChatOpenAtom, globalChatShowingAtom, Showing } from "./globalChat"
 import { selectedInboxItemAtom } from "./inboxArea"
 import { minimisedAtom, selectedRequestAtom } from "./leadRequests"
 import {
@@ -56,9 +56,17 @@ function useGoNext() {
   const registry = useContext(RegistryContext)
   const navigate = useNavigate()
 
+  const showWaiting = (conversation: string) =>
+    registry.update(shownQuestionAtom(conversation), (shown) => ({
+      ...shown,
+      open: true,
+      held: false,
+    }))
+
   const open = async (place: Place) => {
     registry.set(commandMenuOpenAtom, false)
     registry.set(globalChatOpenAtom, place.in === "globalChat")
+    registry.set(globalChatShowingAtom, Showing.Current())
     registry.set(artifactViewAtom, null)
 
     switch (place.in) {
@@ -71,14 +79,14 @@ function useGoNext() {
 
         return navigate({ to: "/inbox/check-ins/$checkInId", params: { checkInId: place.id } })
       case "thread":
-        registry.set(hiddenQuestionAtom(place.threadId), null)
+        showWaiting(place.threadId)
         registry.set(requestedPaneAtom(place.threadId), "chat")
 
         return navigate({ to: "/threads/$threadId", params: { threadId: place.threadId } })
       case "queue":
         return navigate({ to: "/reviews/$owner/$repo/$number", params: place.ref })
       case "globalChat":
-        registry.set(hiddenQuestionAtom(globalChat.composerKey), null)
+        showWaiting(globalChat.composerKey)
 
         return undefined
       case "lead":

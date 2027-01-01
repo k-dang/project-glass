@@ -1,5 +1,11 @@
 // @vitest-environment happy-dom
-import { NeedsYouThread, QuestionPart, Thread, TranscriptSnapshot } from "@glass/contracts"
+import {
+  NeedsYouGlobalChat,
+  NeedsYouThread,
+  QuestionPart,
+  Thread,
+  TranscriptSnapshot,
+} from "@glass/contracts"
 import { screen, waitFor } from "@testing-library/react"
 import { Effect, Stream, SubscriptionRef } from "effect"
 import { writeFileSync } from "node:fs"
@@ -146,6 +152,9 @@ const questionPart = (question: string) => ({
   answers: null,
 })
 
+const transcript = (...asked: ReadonlyArray<typeof QuestionPart.Type>) =>
+  TranscriptSnapshot.make({ turns: [], earlierTurns: 1, waiting: asked, queued: [], status: null })
+
 it("focuses the Question a Thread's agent waits on, past one it asked in passing", async () => {
   const requests = [
     QuestionPart.make({ ...questionPart("Tidy up later?"), async: true }),
@@ -157,22 +166,70 @@ it("focuses the Question a Thread's agent waits on, past one it asked in passing
       handlers: {
         WatchNeedsYou: () =>
           Stream.make([NeedsYouThread.make({ thread, requests, since: threadFields.createdAt })]),
-        WatchTranscript: () =>
-          Stream.make(
-            TranscriptSnapshot.make({
-              turns: [],
-              earlierTurns: 1,
-              waiting: requests,
-              queued: [],
-              status: null,
-            }),
-          ),
+        WatchTranscript: () => Stream.make(transcript(...requests)),
       },
     },
     "/",
   )
 
   await screen.findByRole("link", { name: "Threads", description: "Needs you" })
+  await user.keyboard(NEXT)
+  await focusedOn("Push now?")
+  expect(document.activeElement?.role).toBe("radio")
+})
+
+it("focuses the Question an agent waits on, past a half-written answer to another", async () => {
+  const inPassing = QuestionPart.make({ ...questionPart("Tidy up later?"), async: true })
+  const blocking = QuestionPart.make(questionPart("Push now?"))
+  const shown = Effect.runSync(SubscriptionRef.make(transcript(inPassing)))
+
+  const { user } = mount(
+    {
+      handlers: {
+        WatchNeedsYou: () =>
+          Stream.make([
+            NeedsYouThread.make({
+              thread,
+              requests: [inPassing, blocking],
+              since: threadFields.createdAt,
+            }),
+          ]),
+        WatchTranscript: () => SubscriptionRef.changes(shown),
+      },
+    },
+    "/",
+  )
+
+  await screen.findByRole("link", { name: "Threads", description: "Needs you" })
+  await user.keyboard(NEXT)
+  await focusedOn("Tidy up later?")
+  await user.keyboard(" ")
+  await Effect.runPromise(SubscriptionRef.set(shown, transcript(inPassing, blocking)))
+  await screen.findByText("· The agent waits for your answer to another question")
+
+  await user.keyboard(NEXT)
+  await focusedOn("Push now?")
+  expect(document.activeElement?.role).toBe("radio")
+})
+
+it("leaves Global chat's Earlier Sessions for its waiting Question", async () => {
+  const { user } = mount(
+    {
+      handlers: {
+        WatchNeedsYou: () => Stream.make([NeedsYouGlobalChat.make({})]),
+        WatchGlobalTranscript: () =>
+          Stream.make(transcript(QuestionPart.make(questionPart("Push now?")))),
+      },
+    },
+    "/",
+  )
+
+  await user.click(
+    await screen.findByRole("button", { name: "Global chat", description: "Waiting on you" }),
+  )
+  await user.click(await screen.findByRole("button", { name: "Earlier Sessions" }))
+  await screen.findByRole("heading", { name: "Earlier Sessions" })
+
   await user.keyboard(NEXT)
   await focusedOn("Push now?")
   expect(document.activeElement?.role).toBe("radio")

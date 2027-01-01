@@ -7,7 +7,7 @@ import {
   type ModelChoice,
   StartFreshRefused,
 } from "@glass/contracts"
-import { Data, Option } from "effect"
+import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { ArrowLeft, History, SquarePen, X } from "lucide-react"
 import { type ReactNode, useEffect, useState } from "react"
@@ -27,11 +27,13 @@ import {
   endedSessionsAtom,
   globalChat,
   globalChatOpenAtom,
+  globalChatShowingAtom,
   globalModelAtom,
   globalUnseenAtom,
   loadEarlierInSessionAtom,
   markGlobalTurnSeenAtom,
   sessionTranscriptAtom,
+  Showing,
   startGlobalFreshAtom,
 } from "./globalChat"
 import { ModelPicker } from "./ModelPicker"
@@ -54,19 +56,11 @@ function GlobalModelPicker(props: { choice: ModelChoice }) {
   )
 }
 
-type Showing = Data.TaggedEnum<{
-  Current: {}
-  EndedSessions: {}
-  EndedSession: { readonly session: EndedGlobalChatSession }
-}>
-
-const Showing = Data.taggedEnum<Showing>()
-
 const showingCurrent = Showing.Current()
 
 export function GlobalChatDialog() {
   const [open, setOpen] = useAtom(globalChatOpenAtom)
-  const [showing, setShowing] = useState<Showing>(showingCurrent)
+  const [showing, setShowing] = useAtom(globalChatShowingAtom)
 
   return (
     <Dialog
