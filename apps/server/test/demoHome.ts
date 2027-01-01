@@ -31,6 +31,8 @@ const DEMO_FAILED = "demo-failed"
 
 export const DEMO_MINUTES = 5
 
+export const DEMO_WAIT_MINUTES = 3
+
 export const DEMO_SCENARIOS = ["everyday", "empty", "permission"]
 
 export type WorkspaceScenario = "everyday" | "empty" | "permission"

@@ -48,7 +48,7 @@ import {
 import { startDemoServices } from "./demoServices"
 import { fakeAgentRunners } from "./fakeAgentRunners"
 import { decodeEndpoint } from "./demoEndpoint"
-import { type followLauncher, markDemoFailed, markDemoSeeded } from "./demoHome"
+import { DEMO_WAIT_MINUTES, type followLauncher, markDemoFailed, markDemoSeeded } from "./demoHome"
 import { type FakeScale, fakeScale, seedScaledThreads } from "./demoScale"
 import {
   demoSnapshotKey,
@@ -62,6 +62,7 @@ import { installFakeSandboxProvider } from "./fakeSandboxProvider"
 import { freePort } from "./ports"
 import { seedReplayedThreads } from "./replayedThreads"
 import { galleryReplay } from "./galleryReplay"
+import { UntilLimitMs } from "./until"
 
 const seedDemoSettings = (dataDirectory: string) => {
   const settings = join(dataDirectory, "settings.json")
@@ -371,6 +372,7 @@ const everydayDemo = Effect.fnUntraced(function* ({
 
 export const runEveryday = (launcher: ReturnType<typeof followLauncher>) =>
   everydayDemo(launcher).pipe(
+    Effect.provideService(UntilLimitMs, DEMO_WAIT_MINUTES * 60_000),
     Effect.tapCause((cause) => Console.error(Cause.pretty(cause))),
     Effect.provide(NodeSocket.layerWebSocketConstructor),
     Effect.provide(EventLoopStalls),
