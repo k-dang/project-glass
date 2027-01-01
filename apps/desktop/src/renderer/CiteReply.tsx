@@ -1,4 +1,4 @@
-import { RegistryContext } from "@effect/atom-react"
+import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import { mentionLink, type Quote } from "@glass/contracts"
 import { MessagesSquare, Quote as QuoteIcon } from "lucide-react"
 import { type ReactNode, use, useEffect, useEffectEvent, useRef, useState } from "react"
@@ -47,6 +47,7 @@ export function CiteReply(props: {
   const { onAskInSideChat } = props
   const registry = use(RegistryContext)
   const atoms = threadAtoms(props.threadId)
+  const showsMessage = useAtomValue(mountedComposersAtom(props.threadId)).length > 0
   const background = use(InBackground)
   const root = useRef<HTMLDivElement>(null)
   const popup = useRef<HTMLDivElement>(null)
@@ -197,7 +198,7 @@ export function CiteReply(props: {
                 draft={citing.step.draft}
                 onDraftChange={comment}
                 onSave={cite}
-                onSend={(text) => cite(text)?.send()}
+                onSend={showsMessage ? (text) => cite(text)?.send() : null}
                 onCancel={close}
               />
             )}
