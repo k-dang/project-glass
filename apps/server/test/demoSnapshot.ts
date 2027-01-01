@@ -87,7 +87,8 @@ export const saveDemoSnapshot = Effect.fnUntraced(function* (key: string, dataDi
   try {
     renameSync(partial, join(SNAPSHOTS, key))
   } catch (error) {
-    if (!hasDemoSnapshot(key)) throw error
+    if (!hasDemoSnapshot(key))
+      yield* Effect.logWarning("Couldn't save the demo, so the next launch seeds it again", error)
   }
 
   removeUnusedSnapshots()
