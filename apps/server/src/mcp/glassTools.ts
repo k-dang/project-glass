@@ -332,7 +332,7 @@ const CreateThread = Tool.make(CREATE_THREAD_TOOL, {
 
 const SendThreadMessage = Tool.make(SEND_THREAD_MESSAGE_TOOL, {
   description:
-    "Sends a Thread a message, labelled as from you, not the user. An idle Thread starts a Turn with it; a busy one queues it until its running Turn ends. Returns once the message is accepted, without waiting for an answer; read_thread_transcript shows its progress. A call that was cut off may still have sent it.",
+    "Sends a Thread a message, labelled as from you, not the user. An idle Thread starts a Turn with it; a busy one queues it behind its running Turn. Returns once the message is accepted, without waiting for an answer; read_thread_transcript shows its progress. A call that was cut off may still have sent it.",
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({
       description: "The Thread's id, from list_threads.",
@@ -351,7 +351,7 @@ const SendThreadMessage = Tool.make(SEND_THREAD_MESSAGE_TOOL, {
   success: Schema.Struct({
     delivery: SteerDelivery.annotate({
       description:
-        "steered: it went into the running Turn. started: the Thread started a Turn with it. queued: it waits behind the running Turn.",
+        "steered: it went into the running Turn. started: the Thread started a Turn with it. queued: it waits behind the running Turn, and if that Turn fails, until a later one succeeds.",
     }),
   }),
   failure: GlassToolFailure,
@@ -359,7 +359,7 @@ const SendThreadMessage = Tool.make(SEND_THREAD_MESSAGE_TOOL, {
 
 const StopThread = Tool.make("stop_thread", {
   description:
-    "Stops the running Turn of a Thread you started, and returns once it ended. Its branch, its work so far and its background tasks stay, and Glass sends you no Update for a stopped Turn. This also cancels messages you sent that its agent hasn't taken in. Messages from the user or other agents stay queued and run after its next Turn.",
+    "Stops the running Turn of a Thread you started, and returns once it ended. Its branch, its work so far and its background tasks stay, and Glass sends you no Update for a stopped Turn. This also cancels messages you sent that its agent hasn't taken in. Messages from the user or other agents stay queued and run once its next Turn succeeds.",
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({ description: "The id of the Thread to stop." }),
   }),

@@ -101,11 +101,17 @@ StartTurn ==
     /\ delivering' = delivering \cup {t}
     /\ started' = t
 
-\* settle in Transcripts.ts: a Turn that ends Done or Failed starts the head Queued
-\* message, unless you were stopping it.
+\* startsNext in apps/server/src/threadState.ts. switched: the Thread moved to another Agent harness
+\* since the Turn started, which can happen to any Turn.
+StartsNext(ending, switched) ==
+    ending = "Done" \/ (ending \in {"Failed", "Undelivered"} /\ switched)
+
+\* settle in Transcripts.ts: a Turn that ends Done starts the head Queued message, and so does one
+\* that fails on a harness the Thread left, unless you were stopping it.
 Settle(after, pending) ==
+    \E switched \in BOOLEAN :
     IF /\ \E t \in Turns : phase[t] \notin Endings \cup {"stopping"}
-                         /\ after[t] \in {"Done", "Failed", "Undelivered"}
+                         /\ StartsNext(after[t], switched)
        /\ \A u \in Turns : after[u] \notin Running
        /\ queued > 0
        /\ CanStart
@@ -343,7 +349,7 @@ GlassRestarts ==
        /\ UNCHANGED <<hostTurn, journal, queued, started, partOnFailed, unmarked>>
 
 \* save in Transcripts.ts for one entry recover reads, with settle starting the head Queued message.
-RecoverEntry(s, event) ==
+RecoverEntry(s, event, switched) ==
     IF event.kind = "start"
     THEN [s EXCEPT !.phase = [t \in Turns |-> IF t = Own THEN "delivered"
                                               ELSE IF s.phase[t] \in Running
@@ -355,7 +361,7 @@ RecoverEntry(s, event) ==
              after == [s.phase EXCEPT ![t] = Step(s.phase[t], HostEnded(event.ending))]
              next == s.started + 1
          IN IF /\ s.phase[t] \notin Endings \cup {"stopping"}
-               /\ after[t] \in {"Done", "Failed"}
+               /\ StartsNext(after[t], switched)
                /\ \A u \in Turns : after[u] \notin Running
                /\ s.queued > 0
                /\ s.started < MaxTurns
@@ -364,16 +370,19 @@ RecoverEntry(s, event) ==
                   started |-> next, delivering |-> {next}]
             ELSE [s EXCEPT !.phase = after]
 
-RECURSIVE RecoverAll(_, _)
-RecoverAll(s, entries) ==
-    IF entries = <<>> THEN s ELSE RecoverAll(RecoverEntry(s, Head(entries)), Tail(entries))
+RECURSIVE RecoverAll(_, _, _)
+RecoverAll(s, entries, switched) ==
+    IF entries = <<>>
+    THEN s
+    ELSE RecoverAll(RecoverEntry(s, Head(entries), switched), Tail(entries), switched)
 
 \* resumeThreads in LocalAgentHost.ts finds the local host dead, and recover saves its journal and
 \* cuts off the Turn still running there. serve advances the Turns unfinished before with
 \* glassRestarted, then notOnHost.
 GlassRestartsWithoutHost ==
+    \E switched \in BOOLEAN :
     LET s == RecoverAll([phase |-> phase, queued |-> queued, started |-> started,
-                         delivering |-> {}], journal)
+                         delivering |-> {}], journal, switched)
         restarted == [t \in Turns |-> IF t \in Unfinished
                                       THEN Step(s.phase[t], Ev("glassRestarted"))
                                       ELSE s.phase[t]]

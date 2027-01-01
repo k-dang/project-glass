@@ -25,25 +25,33 @@ const startsQueued = (id: string): ThreadStep => ({
   ],
 })
 
-it("advances the queue head only after Done and Failed, never for a Turn being stopped", () => {
-  const endings: ReadonlyArray<readonly [TurnEnding, boolean]> = [
-    [TurnDone.make({}), true],
-    [TurnFailed.make({ reason: "boom" }), true],
-    [TurnStopped.make({}), false],
-    [TurnCutOff.make({}), false],
-    [TurnInterrupted.make({}), false],
+const failed = TurnFailed.make({ reason: "boom" })
+
+it("advances the queue head after Done, and after Failed only once the Thread switched harness", () => {
+  const endings: ReadonlyArray<
+    readonly [TurnEnding, { readonly sameHarness: boolean; readonly switched: boolean }]
+  > = [
+    [TurnDone.make({}), { sameHarness: true, switched: true }],
+    [failed, { sameHarness: false, switched: true }],
+    [TurnStopped.make({}), { sameHarness: false, switched: false }],
+    [TurnCutOff.make({}), { sameHarness: false, switched: false }],
+    [TurnInterrupted.make({}), { sameHarness: false, switched: false }],
   ]
 
-  for (const [ending, advances] of endings) {
-    const ended = { type: "turnEnded", ending, requeued: [] } as const
+  for (const [ending, { sameHarness, switched }] of endings)
+    for (const [switchedHarness, advances] of [
+      [false, sameHarness],
+      [true, switched],
+    ] as const) {
+      const ended = { type: "turnEnded", ending, requeued: [], switchedHarness } as const
 
-    assert.deepStrictEqual(
-      stepThread(idle, { ...ended, whileStopping: false }),
-      advances ? startsQueued("a") : unchanged,
-      ending._tag,
-    )
-    assert.deepStrictEqual(stepThread(idle, { ...ended, whileStopping: true }), unchanged)
-  }
+      assert.deepStrictEqual(
+        stepThread(idle, { ...ended, whileStopping: false }),
+        advances ? startsQueued("a") : unchanged,
+        `${ending._tag}, switched: ${switchedHarness}`,
+      )
+      assert.deepStrictEqual(stepThread(idle, { ...ended, whileStopping: true }), unchanged)
+    }
 })
 
 it("starts a Steer that came back only when nothing runs or waits and the agent can't have it", () => {
@@ -73,6 +81,7 @@ it("starts a Steer that came back only when nothing runs or waits and the agent 
     [empty, { mayHaveArrived: true }],
     [empty, { whileStopping: true }],
     [empty, { lastEnding: TurnCutOff.make({}) }],
+    [empty, { lastEnding: failed }],
   ] as const)
     assert.deepStrictEqual(stepThread(state, { ...returned, ...change }), queuedFirst)
 })
