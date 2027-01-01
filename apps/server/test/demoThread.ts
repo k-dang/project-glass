@@ -19,7 +19,7 @@ import {
   listValues,
 } from "@glass/contracts"
 import { Data, Effect, Predicate, Schema, type Scope, Stream, Struct } from "effect"
-import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { existsSync } from "node:fs"
 import { join } from "node:path"
 import { fileURLToPath } from "node:url"
 import { PI_QUESTION_TOOL } from "../src/agentHost/piQuestionTool"
@@ -27,7 +27,6 @@ import { SUBMIT_REVIEW_TOOL } from "../src/agentHost/reviewTools"
 import { piTools } from "../src/agentTools"
 import { connectRpcClient } from "../src/rpcSocket"
 import { askInstructions } from "../src/askPrompt"
-import type { ThreadNameAnswer } from "../src/ThreadNames"
 import { tourInstructions } from "../src/tourPrompt"
 import type { FakePullRequest } from "./fakePullRequest"
 import { artifactsThread } from "./demoArtifacts"
@@ -49,6 +48,7 @@ import {
   type ScriptedThread,
   type Tool,
   decodeToolArguments,
+  write,
 } from "./demoScript"
 import {
   DEMO_REPOSITORY,
@@ -57,7 +57,7 @@ import {
   SLOW_QUERY_TITLE,
   settledPullRequests,
 } from "./demoPullRequests"
-import { decodeMaterial, requestToName, syntheticTour } from "./fakeAgentRunners"
+import { decodeMaterial, requestToName, syntheticTour } from "./taskPrompts"
 import type { demoControls } from "./demoControls"
 import { instructedTask, lastUserWords, replyTo, startFakeAnthropic } from "./fakeAnthropic"
 import {
@@ -109,6 +109,12 @@ const keepWorkingPrompt = "Keep working until I stop you."
 const keepsWorking = (input: FakeModelRequest) => lastUserText(input).startsWith(keepWorkingPrompt)
 
 const busyPrompt = "Stay busy until I stop you."
+
+const busyName = (prompt: string) => {
+  const number = prompt.startsWith(busyPrompt) ? /\((\d+) of/.exec(prompt)?.[1] : undefined
+
+  return number && `scale/busy-${number}`
+}
 
 const staysBusy = (input: FakeModelRequest) => firstUserText(input).startsWith(busyPrompt)
 
@@ -370,14 +376,12 @@ const codexTaskReply = (request: CodexRequest): CodexAnswer | undefined => {
 
 export interface DemoShowcase {
   readonly pendingReplies: Map<string, () => Promise<void>>
-  readonly leads: Array<ScriptedThread>
   readonly seeded: ReadonlyArray<ScriptedThread>
   readonly ready: ReadonlyArray<ReadyPullRequest>
 }
 
 export const demoShowcase = (ready: ReadonlyArray<ReadyPullRequest>): DemoShowcase => ({
   pendingReplies: new Map(),
-  leads: [],
   seeded: [longThread, artifactsThread],
   ready,
 })
@@ -793,24 +797,15 @@ const draftSetupGuide = scriptedThread({
       [
         {
           tools: [
-            bash(
-              "mkdir -p docs && printf '# Running the greeter locally\\n\\n1. Copy .env.example to .env.\\n2. Run npm run dev.\\n' > docs/running-locally.md",
-              {
-                prints: "(no output)",
-                changes: (folder) => {
-                  mkdirSync(join(folder, "docs"))
-                  writeFileSync(
-                    join(folder, "docs", "running-locally.md"),
-                    lines(
-                      "# Running the greeter locally",
-                      "",
-                      "1. Copy .env.example to .env.",
-                      "2. Run npm run dev.",
-                      "",
-                    ),
-                  )
-                },
-              },
+            write(
+              "docs/running-locally.md",
+              lines(
+                "# Running the greeter locally",
+                "",
+                "1. Copy .env.example to .env.",
+                "2. Run npm run dev.",
+                "",
+              ),
             ),
           ],
         },
@@ -820,8 +815,8 @@ const draftSetupGuide = scriptedThread({
   ],
 })
 
-const scriptedReply = (showcase: DemoShowcase) => {
-  const reply = scriptedDeltas(showcase)
+const scriptedReply = (showcase: DemoShowcase, leads: ReadonlyArray<ScriptedThread>) => {
+  const reply = scriptedDeltas(showcase, leads)
 
   return (input: FakeModelRequest) => {
     const deltas = reply(input)
@@ -830,8 +825,10 @@ const scriptedReply = (showcase: DemoShowcase) => {
   }
 }
 
-const scriptedDeltas = (showcase: DemoShowcase) => {
+const scriptedDeltas = (showcase: DemoShowcase, leads: ReadonlyArray<ScriptedThread>) => {
   const scripts = [
+    ...leads,
+    docsChoices,
     mapGreeterCode,
     draftSetupGuide,
     docsPlanner,
@@ -853,7 +850,7 @@ const scriptedDeltas = (showcase: DemoShowcase) => {
 
     if (glassCall !== undefined) return glassCall
 
-    for (const script of [...showcase.leads, ...scripts]) {
+    for (const script of scripts) {
       const scripted = script.reply(input)
 
       if (scripted !== undefined) return scripted
@@ -895,8 +892,11 @@ const unscriptedReply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta>
   ]
 }
 
-export const demoModelReply = (showcase: DemoShowcase) => {
-  const scripted = scriptedReply(showcase)
+export const demoModelReply = (
+  showcase: DemoShowcase,
+  leads: ReadonlyArray<ScriptedThread> = [],
+) => {
+  const scripted = scriptedReply(showcase, leads)
 
   return (input: FakeModelRequest) => scripted(input) ?? unscriptedReply(input)
 }
@@ -930,7 +930,6 @@ const startDemoClaude = Effect.fnUntraced(function* (
   directory: string,
   showcase: DemoShowcase,
   waitForReplies: ReturnType<typeof demoControls>["waitForReplies"],
-  nameFor?: (prompt: string) => ThreadNameAnswer | undefined,
 ) {
   const { url, respond } = yield* startFakeAnthropic(waitForReplies)
   yield* respond(async (request) => {
@@ -980,7 +979,11 @@ const startDemoClaude = Effect.fnUntraced(function* (
 
     if (prompt !== undefined && request.tools?.some(isStructuredOutput)) {
       const title = prompt.split(/\s+/).slice(0, 4).join(" ")
-      const input = nameFor?.(prompt) ?? { title, branch: `feat/${title}` }
+      const busy = busyName(prompt)
+
+      const input = busy
+        ? { title: busy, branch: demoBranch(busy) }
+        : { title, branch: `feat/${title}` }
 
       return { type: "tool_use", name: "StructuredOutput", input }
     }
@@ -999,16 +1002,17 @@ const startDemoClaude = Effect.fnUntraced(function* (
   return fakeAnthropicEnvironment(directory, url)
 })
 
+export const demoPiAgentDirectory = (demo: string) => join(demo, "pi", ".pi", "agent")
+
 export const startDemoProviders = Effect.fnUntraced(function* (
   demo: string,
   showcase: DemoShowcase,
   waitForReplies: ReturnType<typeof demoControls>["waitForReplies"],
-  nameFor?: (prompt: string) => ThreadNameAnswer | undefined,
 ) {
-  const claude = yield* startDemoClaude(join(demo, "claude"), showcase, waitForReplies, nameFor)
+  const claude = yield* startDemoClaude(join(demo, "claude"), showcase, waitForReplies)
   const codexUrl = yield* startFakeCodexModel(waitForReplies, codexTaskReply)
   const directory = join(demo, "pi")
-  const scripted = scriptedReply(showcase)
+  const scripted = scriptedReply(showcase, [])
 
   const settings: FakeModelSettings = {
     beforeReply: waitForReplies,
@@ -1026,7 +1030,7 @@ export const startDemoProviders = Effect.fnUntraced(function* (
     environment: {
       ...claude,
       ...fakeCodexEnvironment(join(demo, "codex"), codexUrl),
-      PI_CODING_AGENT_DIR: join(directory, ".pi", "agent"),
+      PI_CODING_AGENT_DIR: demoPiAgentDirectory(demo),
     },
   }
 })
@@ -1039,95 +1043,27 @@ export const demoCheckout = (repositories: string) => {
   return checkout
 }
 
-export const demoThreadNames = () => {
-  const names = new Map<string, string>()
-
-  const pending = new Set<string>()
-
-  return {
-    nameFor: (request: string): ThreadNameAnswer | undefined => {
-      const title = names.get(request)
-
-      return title !== undefined && pending.delete(request)
-        ? { title, branch: demoBranch(title) }
-        : undefined
-    },
-    named: <A, E, R>(name: string, message: string, create: Effect.Effect<A, E, R>) =>
-      Effect.sync(() => {
-        if (names.has(message))
-          throw new Error(`${name} and ${names.get(message)} open with the same message`)
-
-        names.set(message, name)
-        pending.add(message)
-      }).pipe(Effect.andThen(create)),
-  }
-}
-
 export const demoRepository = new FollowedRepository(DEMO_REPOSITORY)
 
 const demoClient = (port: number, token: string) =>
   connectRpcClient(GlassRpcs, `ws://127.0.0.1:${port}${RPC_PATH}?${TOKEN_PARAM}=${token}`)
 
-const connectDemo = Effect.fnUntraced(function* (
-  port: number,
-  token: string,
-  named: ReturnType<typeof demoThreadNames>["named"],
-) {
-  const client = yield* demoClient(port, token)
-
-  const thread = (
-    name: string,
-    harness: NewThread["harness"],
-    message: string,
-    images: ReadonlyArray<Image> = [],
-  ) =>
-    named(
-      name,
-      message,
-      client.CreateThread({
-        checkout: { repository: demoRepository, baseBranch: "main" },
-        harness,
-        model: null,
-        effort: null,
-        permissionMode: harness === "pi" ? null : "default",
-        place: localPlace,
-        message,
-        images,
-        localSkills: false,
-      }),
-    )
-
-  return { client, thread }
-})
-
 const [merged, ...settledHistory] = settledPullRequests
 
-const untilTurnsEnd = Effect.fnUntraced(function* (
-  client: Effect.Success<ReturnType<typeof connectDemo>>["client"],
+const untilSecondTurnEnds = (
+  client: Effect.Success<ReturnType<typeof demoClient>>,
   { id, name }: { readonly id: string; readonly name: string },
-  atLeast = 1,
-) {
-  const transcript = client
-    .WatchTranscript({ threadId: id })
-    .pipe(Stream.scan(() => emptyTranscript, applyTranscriptUpdate))
-
-  for (let count = 1; count < atLeast; count++)
-    yield* until(
-      transcript,
-      ({ earlierTurns, turns }) =>
-        earlierTurns + turns.filter(({ ended }) => ended !== null).length >= count,
-      `${name} to end Turn ${count}`,
-    )
-
-  return yield* until(
-    transcript,
+) =>
+  until(
+    client
+      .WatchTranscript({ threadId: id })
+      .pipe(Stream.scan(() => emptyTranscript, applyTranscriptUpdate)),
     ({ earlierTurns, queued, turns }) =>
       queued.length === 0 &&
-      earlierTurns + turns.length >= atLeast &&
+      earlierTurns + turns.length >= 2 &&
       turns.every((turn) => turn.ended !== null),
-    `${name} to end Turn ${atLeast} and every queued one`,
+    `${name} to end its second Turn`,
   )
-})
 
 export interface Asked {
   readonly name: string
@@ -1326,55 +1262,50 @@ const pickDocsPlan = (label: string, message: string): ScriptedTurn => [
   ],
 ]
 
-export const scriptDocsChoices = (showcase: DemoShowcase) => {
-  showcase.leads.push(
-    scriptedThread({
-      name: "Docs",
-      turns: [
-        [docsBrief, []],
-        ...["docs/", "guides/"].flatMap((folder) =>
-          [folder, folder.slice(0, -1), `For "${setupGuide}":\n- ${whereGuidesGo} ${folder}`].map(
-            (answer): ScriptedTurn => {
-              return [
-                answer,
-                [
-                  { tools: [writeNote("guides.md", "Keep new guides in " + folder + ".")] },
-                  { tools: [settles(setupGuide)] },
-                  {
-                    tools: [
-                      createThread({
-                        name: oneFolder,
-                        message: `Move the old guides into ${folder} and fix the links to them.`,
-                      }),
-                    ],
-                  },
-                  {
-                    text: `Recorded ${folder} in Notes and closed the ${threadLink("setup guide", setupGuide)}. Next is ${threadLink("moving the old guides", oneFolder)}, which I started.`,
-                  },
+const docsChoices = scriptedThread({
+  name: "Docs",
+  turns: [
+    [docsBrief, []],
+    ...["docs/", "guides/"].flatMap((folder) =>
+      [folder, folder.slice(0, -1), `For "${setupGuide}":\n- ${whereGuidesGo} ${folder}`].map(
+        (answer): ScriptedTurn => {
+          return [
+            answer,
+            [
+              { tools: [writeNote("guides.md", "Keep new guides in " + folder + ".")] },
+              { tools: [settles(setupGuide)] },
+              {
+                tools: [
+                  createThread({
+                    name: oneFolder,
+                    message: `Move the old guides into ${folder} and fix the links to them.`,
+                  }),
                 ],
-              ]
-            },
-          ),
-        ),
-      ],
-      startingWith: [
-        pickDocsPlan(failThePr, "Add a CI check that fails when a command in docs/ breaks."),
-        pickDocsPlan(warnOnPr, "Add a CI check that comments when a command in docs/ breaks."),
-        pickDocsPlan(reviewDocsMonthly, "Write a monthly checklist for reviewing docs/."),
-      ],
-    }),
-  )
-}
+              },
+              {
+                text: `Recorded ${folder} in Notes and closed the ${threadLink("setup guide", setupGuide)}. Next is ${threadLink("moving the old guides", oneFolder)}, which I started.`,
+              },
+            ],
+          ]
+        },
+      ),
+    ),
+  ],
+  startingWith: [
+    pickDocsPlan(failThePr, "Add a CI check that fails when a command in docs/ breaks."),
+    pickDocsPlan(warnOnPr, "Add a CI check that comments when a command in docs/ breaks."),
+    pickDocsPlan(reviewDocsMonthly, "Write a monthly checklist for reviewing docs/."),
+  ],
+})
 
 export const seedDemoThreads = Effect.fnUntraced(function* (
   port: number,
   token: string,
-  named: ReturnType<typeof demoThreadNames>["named"],
   busy: number,
   showcase: DemoShowcase,
   holdGlobalChat: Effect.Effect<void, never, Scope.Scope>,
 ) {
-  const { client, thread } = yield* connectDemo(port, token, named)
+  const client = yield* demoClient(port, token)
 
   const listed = yield* until(
     client.WatchThreads().pipe(threadLists),
@@ -1468,7 +1399,18 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
 
         yield* Effect.forEach(
           Array.from({ length: busy }, (_, index) => index + 1),
-          (number) => thread(`scale/busy-${number}`, "pi", `${busyPrompt} (${number} of ${busy})`),
+          (number) =>
+            client.CreateThread({
+              checkout: { repository: demoRepository, baseBranch: "main" },
+              harness: "pi",
+              model: null,
+              effort: null,
+              permissionMode: null,
+              place: localPlace,
+              message: `${busyPrompt} (${number} of ${busy})`,
+              images: [],
+              localSkills: false,
+            }),
           { discard: true },
         )
 
@@ -1489,7 +1431,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
             `${request.name} to ask`,
           ).pipe(
             Effect.raceFirst(
-              untilTurnsEnd(client, request, 2).pipe(
+              untilSecondTurnEnds(client, request).pipe(
                 Effect.andThen(
                   Effect.fail(
                     new DemoTurnFailed({ message: request.name + " ended without asking" }),
@@ -1501,7 +1443,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         }
 
         failed.release()
-        const { turns } = yield* untilTurnsEnd(client, failed, 2)
+        const { turns } = yield* untilSecondTurnEnds(client, failed)
 
         if (!Predicate.isTagged(turns.at(-1)?.ended?.ending, "Failed"))
           return yield* new DemoTurnFailed({ message: "Expected the dependency check to fail" })

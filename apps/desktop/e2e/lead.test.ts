@@ -5,6 +5,7 @@ import {
   type FakeModelDelta,
   type FakeModelRequest,
   lastUserText,
+  runCommands,
 } from "../../server/test/fakeModelProvider"
 import { gitIn, seedClone } from "../../server/test/gitRepositories"
 import { choosePiIn, expect, test } from "./glass"
@@ -17,17 +18,22 @@ const task = "Write greeting.txt and commit it."
 
 const threadName = "Write the greeting"
 
-const finished = "Committed greeting.txt."
+const finished = "Done."
 
 const reply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => {
   const asked = lastUserText(input)
-  const calledTool = input.messages.at(-1)?.role === "tool"
 
   if (asked.includes("<glass_update>"))
-    return [{ text: asked.includes(finished) ? "The greeting is written." : "Unexpected Update." }]
+    return [
+      {
+        text: asked.includes(`<last_message>\n${finished}`)
+          ? "The greeting is written."
+          : "Unexpected Update.",
+      },
+    ]
 
   if (asked.includes(brief))
-    return calledTool
+    return input.messages.at(-1)?.role === "tool"
       ? [{ text: "I started a Thread for it." }]
       : [
           {
@@ -47,20 +53,10 @@ const reply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => {
           },
         ]
 
-  return calledTool
-    ? [{ text: finished }]
-    : [
-        {
-          toolCall: {
-            id: "write",
-            name: "bash",
-            arguments: {
-              command:
-                "echo hello > greeting.txt && git add greeting.txt && git -c user.name=Demo -c user.email=demo@example.com commit -qm 'Add a greeting'",
-            },
-          },
-        },
-      ]
+  return runCommands({
+    [task]:
+      "echo hello > greeting.txt && git add greeting.txt && git -c user.name=Demo -c user.email=demo@example.com commit -qm 'Add a greeting'",
+  })(input)
 }
 
 test.use({ piModel: { reply } })

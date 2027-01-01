@@ -54,7 +54,6 @@ import {
 import { noneSettled, SqlStepGate, threadServicesFixture } from "../test/threadServicesFixture"
 import { AgentRunners } from "./agentRunners"
 import { placeholderBranch, type ThreadNameAnswer } from "./ThreadNames"
-import { fakeAgentRunners } from "../test/fakeAgentRunners"
 import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
 import { gitIn } from "../test/gitRepositories"
 import { isolatedHome } from "../test/harness"
@@ -193,7 +192,7 @@ it.live("works directly in a folder without git, and leaves it alone once remove
   Effect.gen(function* () {
     const f = yield* threadsFixtureWith({
       git: true,
-      agentRunners: fakeAgentRunners(() => greetingName),
+      agentRunners: heldNamer(Effect.succeed(greetingName)),
     })
 
     const folder = join(yield* isolatedHome, "notes")
@@ -1249,7 +1248,7 @@ it.live("names a Local Thread past a branch pushed since its checkout last fetch
   Effect.gen(function* () {
     const f = yield* threadsFixtureWith({
       git: true,
-      agentRunners: fakeAgentRunners(() => greetingName),
+      agentRunners: heldNamer(Effect.succeed(greetingName)),
     })
 
     gitIn(f.clone.origin!, "branch", "fix/greeting", "main")
@@ -1697,7 +1696,7 @@ it.live("names a Lead's branch but keeps the Lead's own name", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixtureWith({
       git: true,
-      agentRunners: fakeAgentRunners(() => greetingName),
+      agentRunners: heldNamer(Effect.succeed(greetingName)),
     })
 
     const lead = yield* f.startLead("Fix the greeting.")

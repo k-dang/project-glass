@@ -1,17 +1,17 @@
 import {
   type AgentHarness,
+  AgentReview,
   AgentReviewTurn,
   Decision,
   FollowedRepository,
-  Hotspot,
   type Image,
   LeadQuestion,
-  LowAttentionFile,
   localPlace,
   MANDATE_NOTE,
   PartSet,
   type PermissionMode,
   PresentedPlan,
+  presentedPlanOf,
   PullRequestRef,
   PullRequestSummary,
   referenceKey,
@@ -38,7 +38,7 @@ import { TestClock } from "effect/testing"
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { dirname, join } from "node:path"
 import { ActivityLog } from "../src/ActivityLog"
-import { acceptedReviewOf, SUBMIT_REVIEW_TOOL } from "../src/agentHost/reviewTools"
+import { acceptedReviewOf, SUBMIT_REVIEW_TOOL, submitReview } from "../src/agentHost/reviewTools"
 import { GLASS_MCP_PREFIX, runningToolCall, toolOutput } from "../src/agentHost/toolCalls"
 import { agentReviewInstructions, agentReviewPrompt } from "../src/agentReviewPrompt"
 import { diffLinesOn, fitToDiff } from "../src/AgentReviews"
@@ -48,7 +48,7 @@ import { GlassDocs } from "../src/GlassDocs"
 import { LeadNotes } from "../src/LeadNotes"
 import { questionColumn } from "../src/leadQuestions"
 import { NewId } from "../src/NewId"
-import { type LeadMandate, prompt, promptText } from "../src/prompt"
+import { prompt, promptText } from "../src/prompt"
 import { reviewColumns } from "../src/reviewHosting"
 import { ServerConfig } from "../src/ServerConfig"
 import { SettingsStore } from "../src/SettingsStore"
@@ -60,6 +60,7 @@ import { Transcripts } from "../src/Transcripts"
 import { deliveredOf, isTelling } from "../src/updateDelivery"
 import { pendingOf, updated } from "../src/Updates"
 import { withBootstrap } from "../src/visualizationPage"
+import { seedAgentReview, seedPullRequestJob } from "./agentReviewStore"
 import { demoPiSession, piSessionsOf } from "./demoPiSession"
 import { demoBranch } from "./demoPullRequests"
 import {
@@ -90,8 +91,6 @@ const storedJson = <S extends Schema.Encoder<unknown>>(schema: S) =>
   Schema.encodeSync(Schema.fromJsonString(schema))
 
 const columnsOf = {
-  hotspots: storedJson(Schema.Array(Hotspot)),
-  lowAttention: storedJson(Schema.Array(LowAttentionFile)),
   summary: storedJson(PullRequestSummary),
   thread: storedJson(Schema.Struct({ thread: Thread })),
   presentedPlan: storedJson(PresentedPlan),
@@ -103,14 +102,8 @@ interface Member {
   readonly asks: FakeModelRequest["messages"][number][]
   readonly session: ReturnType<typeof demoPiSession>
   readonly tools: ReadonlyArray<string>
-  readonly lead: Led | null
-  readonly mandate: LeadMandate | null
-}
-
-interface Led {
-  readonly member: Member
-  readonly rules: string
-  readonly brief: string
+  readonly leads: DemoLead | null
+  readonly startedBy: Member | null
 }
 
 interface Said {
@@ -149,8 +142,12 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
   const { dataDirectory } = yield* ServerConfig
   const { reviewPrompt } = yield* (yield* SettingsStore).read()
   const history = demoHistory(showcase)
-  const leads = demoLeads(showcase)
-  const modelReply = demoModelReply({ ...showcase, leads: leads.map(({ script }) => script) })
+  const allLeads = demoLeads(showcase)
+
+  const modelReply = demoModelReply(
+    showcase,
+    allLeads.map(({ script }) => script),
+  )
 
   const replyOf = ({ thread, asks, tools }: Member): ReadonlyArray<FakeModelDelta> => {
     if (thread.harness !== "claude-code")
@@ -174,7 +171,7 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
     sql`UPDATE thread SET ${sql.update(questionColumn(asked))} WHERE id = ${threadId}`
 
   const runTool = (member: Member, { name, arguments: args, ran }: ToolCall) => {
-    const { thread, folder, lead } = member
+    const { thread, folder, startedBy } = member
     const file = (path: string) => join(folder, path)
     const { id } = thread
 
@@ -248,7 +245,7 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
         )
 
         return Effect.gen(function* () {
-          const saved = yield* notes.write(lead?.member.thread.id ?? id, {
+          const saved = yield* notes.write(startedBy?.thread.id ?? id, {
             name: note,
             text,
             version: null,
@@ -319,7 +316,7 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
           Effect.as(JSON.stringify({ settled: true })),
         )
       },
-      [SUBMIT_REVIEW_TOOL]: () => Effect.succeed("Glass has your Agent review. End your Turn now."),
+      [SUBMIT_REVIEW_TOOL]: () => Effect.succeed(submitReview.reply(args).text),
     } satisfies Record<string, () => Effect.Effect<string, unknown>>
 
     const found = Object.entries(tools).find(
@@ -336,7 +333,7 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
     { message, images = [], context = null }: Said,
     record: Effect.Effect<void, unknown> = Effect.void,
   ) {
-    const { thread, asks, session, mandate } = member
+    const { thread, asks, session, leads: mandate } = member
     let turnId = ""
 
     yield* transcripts.startIfIdle(
@@ -428,23 +425,21 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
       ...columns,
     })}`
 
-  const createThread = Effect.fnUntraced(function* (
-    {
-      name,
-      about,
-      harness = "pi",
-      permissionMode = null,
-      look = null,
-    }: {
-      readonly name: string
-      readonly about: string
-      readonly harness?: AgentHarness | undefined
-      readonly permissionMode?: PermissionMode | null
-      readonly look?: DemoLead["lead"] | null
-    },
-    lead: Led | null,
-    mandate: LeadMandate | null = null,
-  ) {
+  const createThread = Effect.fnUntraced(function* ({
+    name,
+    about,
+    harness = "pi",
+    permissionMode = null,
+    leads = null,
+    startedBy = null,
+  }: {
+    readonly name: string
+    readonly about: string
+    readonly harness?: AgentHarness | undefined
+    readonly permissionMode?: PermissionMode | null
+    readonly leads?: DemoLead | null
+    readonly startedBy?: Member | null
+  }) {
     const id = newId(about)
     const branch = demoBranch(name)
     const createdAt = yield* DateTime.now
@@ -473,8 +468,8 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
       localSkills: false,
       createdAt,
       sandbox: null,
-      lead: look,
-      startedBy: lead?.member.thread.id ?? null,
+      lead: leads?.lead ?? null,
+      startedBy: startedBy?.thread.id ?? null,
     })
 
     yield* saveThread(thread, folder, {})
@@ -491,7 +486,7 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
 
     const session = demoPiSession(id, folder, createdAt)
 
-    return { thread, folder, asks: [], session, tools: [], lead, mandate } satisfies Member
+    return { thread, folder, asks: [], session, tools: [], leads, startedBy } satisfies Member
   })
 
   const saveSession = ({ thread, folder, session }: Member) => {
@@ -527,21 +522,22 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
     return last
   })
 
-  const leadsById = new Map<string, Led>()
-
   const startWork = (
     { name, message, harness }: Asked,
     by: Member,
   ): Effect.Effect<Thread, unknown> =>
     Effect.gen(function* () {
-      const lead = leadsById.get(by.thread.id)
+      const { leads } = by
 
-      if (lead === undefined) throw new Error(`${by.thread.name} isn't a Lead`)
+      if (leads === null) throw new Error(`${by.thread.name} isn't a Lead`)
 
-      const member = yield* createThread(
-        { name, about: message, harness, permissionMode: by.thread.permissionMode },
-        lead,
-      )
+      const member = yield* createThread({
+        name,
+        about: message,
+        harness,
+        permissionMode: by.thread.permissionMode,
+        startedBy: by,
+      })
 
       const { thread } = member
       const { id: threadId, createdAt } = thread
@@ -550,23 +546,23 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
       yield* sql`INSERT INTO started_thread ${sql.insert({
         started_by: startedBy,
         thread_id: threadId,
-        asked_with: lead.brief,
+        asked_with: leads.script.opening,
         started_at: DateTime.formatIso(createdAt),
       })}`
       yield* subscriptions.follow(startedBy, {
         subject: ThreadSubject.make({ threadId }),
         kinds: leadThreadKinds,
-        note: lead.brief,
+        note: leads.script.opening,
         since: createdAt,
       })
 
       const { at, text, parts } = yield* converse(member, {
         message,
-        context: StartedByLead.make({ lead: by.thread.name, rules: lead.rules }),
+        context: StartedByLead.make({ lead: by.thread.name, rules: leads.rules }),
       })
 
       const plans = parts.some(
-        (part) => Predicate.isTagged(part, "ToolCall") && part.name === "present_plan",
+        (part) => Predicate.isTagged(part, "ToolCall") && presentedPlanOf(part) !== null,
       )
 
       const pullRequest = showcase.ready.find((ready) => ready.thread.name === name)?.pullRequest
@@ -597,16 +593,10 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
       return thread
     })
 
-  const seedLead = Effect.fnUntraced(function* ({
-    name,
-    lead: look,
-    mandate,
-    rules,
-    script,
-  }: DemoLead) {
-    const member = yield* createThread({ name, about: name, look }, null, { name, mandate })
+  const seedLead = Effect.fnUntraced(function* (leads: DemoLead) {
+    const { name, lead: look, mandate, rules, script } = leads
+    const member = yield* createThread({ name, about: name, leads })
     const { id, createdAt } = member.thread
-    leadsById.set(id, { member, rules, brief: script.opening })
 
     yield* sql`INSERT INTO lead ${sql.insert({ thread_id: id, ...look })}`
     yield* notes.start(id, createdAt)
@@ -639,15 +629,12 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
   })
 
   const seedAlone = ({ name, message, harness, images = [], followUps }: Asked) =>
-    createThread(
-      {
-        name,
-        about: message,
-        harness,
-        permissionMode: harness === "claude-code" ? "default" : null,
-      },
-      null,
-    ).pipe(Effect.flatMap((member) => converse(member, { message, images }, followUps)))
+    createThread({
+      name,
+      about: message,
+      harness,
+      permissionMode: harness === "claude-code" ? "default" : null,
+    }).pipe(Effect.flatMap((member) => converse(member, { message, images }, followUps)))
 
   const [queued] = yield* github.queuedPullRequests([reviewed])
 
@@ -706,8 +693,8 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
       asks: [],
       session: demoPiSession(id, folder, createdAt),
       tools: [SUBMIT_REVIEW_TOOL],
-      lead: null,
-      mandate: null,
+      leads: null,
+      startedBy: null,
     }
 
     const { at, parts } = yield* takeTurn(member, {
@@ -723,23 +710,17 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
 
     if (answer === undefined) throw new Error("The demo's Agent review was not handed in")
 
-    const { hotspots, lowAttention } = fitToDiff(answer, material.files)
-    const pullRequest = Struct.pick(reviewed, ["owner", "repo", "number"])
-
-    yield* sql`INSERT INTO agent_reviews ${sql.insert({
-      ...pullRequest,
-      ...Struct.pick(revision, ["base", "head"]),
-      written_at: DateTime.formatIso(at),
-      markdown: answer.markdown,
-      hotspots: columnsOf.hotspots(hotspots),
-      low_attention: columnsOf.lowAttention(lowAttention),
-      thread_id: id,
-    })}`
-    yield* sql`INSERT INTO pull_request_job ${sql.insert({
-      kind: "agent-review",
-      ...pullRequest,
-      status: "finished",
-    })}`
+    yield* seedAgentReview(
+      reviewed,
+      AgentReview.make({
+        revision,
+        writtenAt: at,
+        markdown: answer.markdown,
+        ...fitToDiff(answer, material.files),
+        threadId: id,
+      }),
+    )
+    yield* seedPullRequestJob("agent-review", reviewed, { status: "finished" })
   })
 
   const linkCheckout = sql`INSERT INTO local_checkout ${sql.insert({
@@ -766,7 +747,7 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
         yield* linkCheckout
         yield* seedDemoToDos
         yield* seedReview
-        yield* Effect.forEach(leads, seedLead, { concurrency: 1, discard: true })
+        yield* Effect.forEach(allLeads, seedLead, { concurrency: 1, discard: true })
         yield* Effect.forEach(standalone, seedAlone, { concurrency: 1, discard: true })
       }),
     )

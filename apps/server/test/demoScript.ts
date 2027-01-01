@@ -36,7 +36,7 @@ export const bash = (command: string, ran?: Ran): Tool => ({
 
 export const printed = (...output: ReadonlyArray<string>): Ran => ({ prints: lines(...output, "") })
 
-export const listing = (...files: ReadonlyArray<readonly [name: string, bytes: number]>) => [
+const listing = (...files: ReadonlyArray<readonly [name: string, bytes: number]>) => [
   "total 2",
   ...[".", ".."].map((name) => `drwxr-xr-x 1 demo demo   0 Jan  1 09:00 ${name}`),
   ...files.map(

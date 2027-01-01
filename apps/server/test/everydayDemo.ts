@@ -29,9 +29,8 @@ import { runMain } from "../src/wideEvents"
 import { writeAgentCommands } from "./agentCommands"
 import {
   demoCheckout,
-  demoThreadNames,
+  demoPiAgentDirectory,
   mergeDemoPullRequests,
-  scriptDocsChoices,
   seedDemoThreads,
   startDemoProviders,
 } from "./demoThread"
@@ -49,7 +48,7 @@ import { seedDemoHistory } from "./demoHistory"
 import { startDemoServices } from "./demoServices"
 import { decodeEndpoint } from "./demoEndpoint"
 import { DEMO_WAIT_MINUTES, type followLauncher, markDemoFailed, markDemoSeeded } from "./demoHome"
-import { type FakeScale, fakeScale, noScale, seedScaledThreads } from "./demoScale"
+import { type FakeScale, fakeScale, seedScaledThreads } from "./demoScale"
 import {
   demoSnapshotKey,
   hasDemoSnapshot,
@@ -105,7 +104,7 @@ const demoSnapshot = () => {
 }
 
 const startFakes = Effect.fnUntraced(function* (dataDirectory: string, scale: FakeScale) {
-  const { github, reviewed, showcase, environment, waitForReplies } = yield* startDemoServices(
+  const { github, showcase, environment, waitForReplies } = yield* startDemoServices(
     dirname(dataDirectory),
   )
 
@@ -113,8 +112,7 @@ const startFakes = Effect.fnUntraced(function* (dataDirectory: string, scale: Fa
   seedWidePullRequest(github, scale.files)
 
   const demo = join(dataDirectory, "demo")
-  const threadNames = demoThreadNames()
-  const providers = yield* startDemoProviders(demo, showcase, waitForReplies, threadNames.nameFor)
+  const providers = yield* startDemoProviders(demo, showcase, waitForReplies)
 
   github.seedBranches(DEMO_REPOSITORY, { defaultBranch: "main", branches: ["main", "develop"] })
 
@@ -139,10 +137,8 @@ const startFakes = Effect.fnUntraced(function* (dataDirectory: string, scale: Fa
   return {
     environment: { ...environment, ...providers.environment },
     github,
-    reviewed,
     showcase,
     holdGlobalChat: providers.holdGlobalChat,
-    threadNames,
   }
 })
 
@@ -165,10 +161,12 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   dataDirectory: string,
   base: Record<string, string | undefined>,
 ) {
-  const { reviewed, environment, showcase } = yield* startFakes(dataDirectory, noScale)
+  const demo = join(dataDirectory, "demo")
+  const { reviewed, environment, showcase } = yield* startDemoServices(dirname(dataDirectory))
+  seedDemoSettings(dataDirectory)
 
   const [gitTime, checkout] = yield* Effect.timed(
-    Effect.sync(() => demoCheckout(join(dataDirectory, "demo", "repositories"))),
+    Effect.sync(() => demoCheckout(join(demo, "repositories"))),
   )
 
   const services = seedServices(providerOf({ ...base, ...environment }))
@@ -181,7 +179,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
   const [historyTime] = yield* seedDemoHistory({
     checkout,
-    piSessions: join(environment.PI_CODING_AGENT_DIR, "sessions"),
+    piSessions: join(demoPiAgentDirectory(demo), "sessions"),
     reviewed,
     showcase,
   }).pipe(Effect.provide(services), Effect.provideService(NewId, idOf), Effect.timed)
@@ -266,10 +264,9 @@ const everydayDemo = Effect.fnUntraced(function* ({
   const scale = yield* fakeScale
   const { dataDirectory, summary } = yield* Effect.scoped(prepareDemo(scale))
 
-  const [servicesTime, { github, showcase, threadNames, holdGlobalChat, environment }] =
-    yield* Effect.timed(startFakes(dataDirectory, scale))
-
-  scriptDocsChoices(showcase)
+  const [servicesTime, { github, showcase, holdGlobalChat, environment }] = yield* Effect.timed(
+    startFakes(dataDirectory, scale),
+  )
 
   const prepared = Math.round(performance.now())
   announce(environment, { summary: `${summary}, services ${ms(servicesTime)}`, prepared })
@@ -281,14 +278,7 @@ const everydayDemo = Effect.fnUntraced(function* ({
     const port = Number(new URL(url).port)
     const questions = seedOutsideQuestions(url + "?" + TOKEN_PARAM + "=" + token)
 
-    const live = seedDemoThreads(
-      port,
-      token,
-      threadNames.named,
-      scale.busy,
-      showcase,
-      holdGlobalChat,
-    )
+    const live = seedDemoThreads(port, token, scale.busy, showcase, holdGlobalChat)
 
     const ready = settledPullRequests.map((pr) => ({
       title: pr.title,
