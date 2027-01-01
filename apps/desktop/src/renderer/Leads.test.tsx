@@ -1261,6 +1261,40 @@ it("folds a Lead's In progress list independently and keeps its count visible", 
   expect(await linksIn("In progress")).toEqual([expect.stringContaining(`${going.name}Finished`)])
 })
 
+it("remembers folded sections separately for each Lead", async () => {
+  const other = new Thread({ ...threadFields, id: "lead-2", name: "Server", lead: lead.lead })
+
+  const task = new Thread({
+    ...threadFields,
+    id: "server-task",
+    name: "Server task",
+    startedBy: other.id,
+  })
+
+  const { user } = mount(
+    {
+      seed: seedThreads([lead, asking, working, other, task]),
+      handlers: { WatchNeedsYou: () => Stream.make([]) },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const leads = within(await screen.findByRole("region", { name: "Leads" }))
+  const pane = await screen.findByRole("tabpanel", { name: "Lead" })
+
+  await user.click(await screen.findByRole("button", { name: "In progress 2", expanded: true }))
+  await openPage(user, pane, "Pull requests")
+  await user.click(leads.getByRole("link", { name: other.name }))
+  const otherHeader = await screen.findByRole("button", { name: "In progress 1" })
+  expect(otherHeader.getAttribute("aria-expanded")).toBe("true")
+
+  await user.click(leads.getByRole("link", { name: lead.name }))
+  await screen.findByRole("tab", { name: /^Pull requests/, selected: true })
+  await openPage(user, await screen.findByRole("tabpanel", { name: "Lead" }), "Threads")
+  const original = await screen.findByRole("button", { name: "In progress 2" })
+  expect(original.getAttribute("aria-expanded")).toBe("false")
+})
+
 it("keeps focus on a tab pressed with the keyboard", async () => {
   const { user } = mount({ seed: itsThreads, handlers: agentHost }, `/threads/${lead.id}`)
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
