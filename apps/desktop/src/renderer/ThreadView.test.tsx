@@ -133,7 +133,8 @@ import { BROWSER_PARTITION, PAGE_EVENT_CHANNEL } from "@glass/contracts/desktop"
 import { loadHighlighter } from "./lib/highlighter"
 import { backendConnectedAtom } from "./backend"
 import { steerAtom } from "./threadsArea"
-import { useThreadCommands } from "./thread"
+import { threadAtoms, useThreadCommands } from "./thread"
+import { addToUnsent } from "./composer"
 import { InBackground } from "./inBackground"
 import { threadFileAddress } from "./browserAddress"
 import { foundFilesAtom, NamedPathsKey } from "./ThreadFiles"
@@ -3320,6 +3321,92 @@ it("answers a Question an ended Turn left open, without touching the message bei
   )
   await user.click(within(dock).getByRole("button", { name: "Hide the question" }))
   await waitFor(() => expect(box.textContent).toBe("Look at the README too"))
+})
+
+it("keeps the user's words when an answer fails, and sends them on a retry", async () => {
+  const answers: Array<RequestAnswer> = []
+
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () => Stream.make(askedInEarlierTurn),
+      AnswerRequest: ({ answer }) =>
+        Effect.suspend(() =>
+          answers.push(answer) === 1
+            ? Effect.fail(new ThreadError({ message: "The host is away." }))
+            : Effect.void,
+        ),
+    },
+  })
+
+  await user.click(await screen.findByRole("radio", { name: "main" }))
+  const box = screen.getByRole("textbox", { name: "Message" })
+  await user.type(box, "but tag it first{Enter}")
+  expect(await screen.findByText("The host is away.")).toBeTruthy()
+  await waitFor(() => expect(box.textContent).toBe("but tag it first"))
+
+  await user.type(box, "{Enter}")
+
+  const answer = AnswerQuestion.make({
+    answers: [{ chosen: [], text: "main\nbut tag it first" }],
+  })
+
+  await waitFor(() => expect(answers).toEqual([answer, answer]))
+})
+
+it("keeps a half-written answer in the box when the agent asks something it waits on", async () => {
+  const asked = Promise.withResolvers<void>()
+  const { async: _, ...fields } = asyncQuestion
+
+  const waitedOn = QuestionPart.make({
+    ...fields,
+    requestId: "ask-waiting",
+    questions: fields.questions.map((one) => ({ ...one, question: "Push now?" })),
+  })
+
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(askedInEarlierTurn).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Effect.as(
+                Effect.promise(() => asked.promise),
+                TranscriptSnapshot.make({
+                  ...askedInEarlierTurn,
+                  waiting: [asyncQuestion, waitedOn],
+                }),
+              ),
+            ),
+          ),
+        ),
+    },
+  })
+
+  const dock = await screen.findByRole("region", { name: "Question" })
+  const box = screen.getByRole("textbox", { name: "Message" })
+  await user.type(box, "The release br")
+  asked.resolve()
+
+  await within(dock).findByText(/waits for your answer to another question/)
+  await user.type(box, "anch")
+  expect(box.textContent).toBe("The release branch")
+
+  await user.click(within(dock).getByRole("button", { name: "Hide the question" }))
+  expect(await within(dock).findByRole("group", { name: "Push now?" })).toBeTruthy()
+})
+
+it("shows the message again when something is added to it while a Question is open", async () => {
+  const { user, registry } = mount({
+    handlers: { WatchTranscript: () => Stream.make(askedInEarlierTurn) },
+  })
+
+  await user.click(await screen.findByRole("radio", { name: "main" }))
+  await addToUnsent(registry, threadAtoms(thread.id), "See the README")
+
+  const box = screen.getByRole("textbox", { name: "Message" })
+  await waitFor(() => expect(box.textContent).toBe("See the README "))
+  await waitFor(() => expect(document.activeElement).toBe(box))
+  expect(screen.getByRole("button", { name: "Show the question" })).toBeTruthy()
 })
 
 it("dismisses a Question the agent works on without", async () => {

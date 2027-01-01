@@ -506,13 +506,11 @@ export class ThreadTurns extends Context.Service<
         requestId: string,
         given: HostAnswer,
       ) {
-        const asked = ((yield* transcripts.waitingNow).get(thread.id) ?? []).find(
-          ({ part }) => part.requestId === requestId,
-        )
+        const asked = yield* transcripts.waitingRequest(thread.id, requestId)
 
         if (asked === undefined) return yield* new RequestNotWaiting()
 
-        if (isAsync(asked.part))
+        if (isAsync(asked))
           return yield* answerAsync(thread, requestId, given).pipe(
             Effect.forkIn(scope),
             Effect.flatMap(Fiber.join),

@@ -152,6 +152,21 @@ it.live("queues an answer once when the host hands it back", () =>
   }),
 )
 
+it.live("doesn't bring back a canceled answer when the host hands it back late", () =>
+  Effect.gen(function* () {
+    const { f, id, end } = yield* asked
+    yield* f.threads.answer(id, question.requestId, main)
+    const { queued } = yield* f.transcript(id, (now) => now.queued.length === 1)
+    yield* f.threads.cancelQueued(id, queued[0]?.id ?? "")
+
+    yield* end([answerMessage])
+
+    const after = yield* f.transcript(id, ended)
+    assert.deepStrictEqual(after.queued, [])
+    assert.deepStrictEqual(sentIn(after), ["Start"])
+  }),
+)
+
 it.live(
   "takes messages while the Question is open, and dismisses it without telling the agent",
   () =>

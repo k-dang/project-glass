@@ -1913,21 +1913,14 @@ export class Threads extends Context.Service<
         return yield* update(threadId, { permissionMode })
       })
 
-      const asksAsync = (threadId: string, requestId: string) =>
-        transcripts.waitingNow.pipe(
-          Effect.map((waiting) =>
-            (waiting.get(threadId) ?? []).some(
-              ({ part }) => part.requestId === requestId && isAsync(part),
-            ),
-          ),
-        )
-
       const answer = Effect.fn("Threads.answer")(function* (
         threadId: string,
         requestId: string,
         given: RequestAnswer,
       ) {
-        if (yield* asksAsync(threadId, requestId))
+        const asked = yield* transcripts.waitingRequest(threadId, requestId)
+
+        if (asked !== undefined && isAsync(asked))
           return yield* writeTo(threadId, findWritable(threadId), (row) =>
             turns.answer(threadOf(row), requestId, given),
           )
@@ -1957,9 +1950,7 @@ export class Threads extends Context.Service<
 
         yield* refuseMessage(lead, target.thread)
 
-        const part = ((yield* transcripts.waitingNow).get(threadId) ?? []).find(
-          (waiting) => waiting.part.requestId === requestId,
-        )?.part
+        const part = yield* transcripts.waitingRequest(threadId, requestId)
 
         if (part === undefined) return yield* new RequestNotWaiting()
 

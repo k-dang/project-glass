@@ -75,7 +75,7 @@ import {
   type ThreadState,
   type ThreadWrite,
   type StartingTurn,
-  notStillQueued,
+  toRequeue,
   stepThread,
 } from "./threadState"
 import type { HostEvent } from "./agentHost/protocol"
@@ -313,10 +313,12 @@ const joinConsecutiveAppends = (events: ReadonlyArray<SavedEvent>) => {
 const changesRequest = (update: TranscriptUpdate) =>
   Predicate.isTagged(update, "PartSet") && isRequestPart(update.part)
 
-const takesAnswer = (event: TranscriptUpdate) =>
+const answerTakenIn = (event: TranscriptUpdate) =>
   Predicate.isTagged(event, "PartSet") &&
   Predicate.isTagged(event.part, "Steer") &&
   Predicate.isTagged(event.part.context, "QuestionAnswered")
+    ? event.part.context.requestId
+    : null
 
 const sameEnd = Schema.toEquivalence(TurnEnd)
 
@@ -484,6 +486,10 @@ export class Transcripts extends Context.Service<
     readonly waiting: Stream.Stream<WaitingByThread>
     readonly waitingNow: Effect.Effect<WaitingByThread>
     readonly isWaiting: (threadId: string) => Effect.Effect<boolean>
+    readonly waitingRequest: (
+      threadId: string,
+      requestId: string,
+    ) => Effect.Effect<RequestPart | undefined>
     readonly unseen: Stream.Stream<UnseenByThread>
     readonly ended: Stream.Stream<ReadonlyMap<string, TurnEnd>>
     readonly running: Stream.Stream<ReadonlySet<string>>
@@ -897,20 +903,20 @@ export class Transcripts extends Context.Service<
 
                 return [...(displaced?.events ?? []), started]
               }),
-            PartSet: ({ turnId, index, part }) =>
-              whenTakesParts(
+            PartSet: (set) => {
+              const answered = answerTakenIn(set)
+
+              return whenTakesParts(
                 threadId,
-                turnId,
-                setPart(turnId, index, part).pipe(
+                set.turnId,
+                setPart(set.turnId, set.index, set.part).pipe(
                   Effect.andThen(
-                    Predicate.isTagged(part, "Steer") &&
-                      Predicate.isTagged(part.context, "QuestionAnswered")
-                      ? dequeueAnswer(threadId, part.context.requestId)
-                      : Effect.void,
+                    answered === null ? Effect.void : dequeueAnswer(threadId, answered),
                   ),
                   Effect.as([event]),
                 ),
-              ),
+              )
+            },
             PartAppended: ({ turnId, index, text }) =>
               writing(
                 sql`
@@ -1299,8 +1305,7 @@ export class Transcripts extends Context.Service<
               { concurrency: 1 },
             )
 
-            const missing =
-              handedBack.length === 0 ? [] : notStillQueued(yield* queued(threadId), handedBack)
+            const missing = toRequeue(handedBack)
 
             const requeued =
               missing.length === 0
@@ -1309,10 +1314,9 @@ export class Transcripts extends Context.Service<
                     { type: "prepend", messages: missing.map(queuedAgain) },
                   ])
 
-            const tookAnswer =
-              requeued.length === 0 && written.some(takesAnswer)
-                ? [yield* queuedChanged(threadId)]
-                : []
+            const tookAnswer = written.some((event) => answerTakenIn(event) !== null)
+              ? [yield* queuedChanged(threadId)]
+              : []
 
             const reported = written.map((event) =>
               Predicate.isTagged(event, "TurnEnded")
@@ -2056,6 +2060,13 @@ export class Transcripts extends Context.Service<
         waitingNow: SubscriptionRef.get(waiting),
         isWaiting: (threadId) =>
           SubscriptionRef.get(waiting).pipe(Effect.map((current) => current.has(threadId))),
+        waitingRequest: (threadId, requestId) =>
+          SubscriptionRef.get(waiting).pipe(
+            Effect.map(
+              (current) =>
+                current.get(threadId)?.find(({ part }) => part.requestId === requestId)?.part,
+            ),
+          ),
         unseen: SubscriptionRef.changes(unseen),
         ended: SubscriptionRef.changes(lastEnded),
         running: SubscriptionRef.changes(runningThreads),

@@ -8,9 +8,8 @@ import { ChevronLeft, ChevronRight, Inbox as InboxIcon } from "lucide-react"
 import { type ReactNode, useRef, useLayoutEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { InboxHeadingCount } from "./InboxCount"
-import { AnswerDraftsContext } from "./answerDraft"
 import { InboxDetail, InboxHeader } from "./InboxDetail"
-import { contextOf, inboxDraftsAtom, ItemIcon, previewOf, titleOf, Waited } from "./inboxItem"
+import { contextOf, ItemIcon, previewOf, titleOf, Waited } from "./inboxItem"
 import { type InboxResult, watchedInboxAtom } from "./inboxArea"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem } from "./problems"
@@ -113,7 +112,6 @@ export function Inbox() {
   const index = items.findIndex(({ id }) => id === selectedKey)
   const selected = items[index] ?? null
   const opened = useAtomValue(openedAtom)
-  const drafts = useAtomValue(inboxDraftsAtom)
 
   const step = (by: number) => {
     const next = items[index + by]
@@ -177,9 +175,7 @@ export function Inbox() {
                 <ChevronRight />
               </Button>
             </InboxHeader>
-            <AnswerDraftsContext value={{ conversation: selected.id, drafts }}>
-              <InboxDetail key={selected.id} item={selected} now={now} />
-            </AnswerDraftsContext>
+            <InboxDetail key={selected.id} item={selected} now={now} />
           </>
         )}
         {AsyncResult.isSuccess(status) && items.length === 0 && <EmptyInbox />}

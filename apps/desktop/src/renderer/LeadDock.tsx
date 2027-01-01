@@ -6,12 +6,11 @@ import { ChevronDown, ChevronLeft, ChevronRight } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
-import { AnswerDraftsContext } from "./answerDraft"
 import { DecisionQuestions } from "./DecisionQuestions"
 import { useOpenDecision } from "./leadDecisions"
 import { useDecisionAnswer } from "./leadQuestionReply"
 import { dockedRequestsAtom, minimisedAtom, selectedRequestAtom } from "./leadRequests"
-import { isAboutNoThread, needsYouDraftsAtom } from "./needsYou"
+import { isAboutNoThread } from "./needsYou"
 import { Problem } from "./Problem"
 import { RequestCard } from "./RequestCard"
 import { StandingIcon, waitingLook } from "./standing"
@@ -81,7 +80,6 @@ function LeadQuestionAsk({ item }: { item: NeedsYouLeadQuestion }) {
 }
 
 export function LeadDock({ leadId }: { leadId: string }) {
-  const drafts = useAtomValue(needsYouDraftsAtom)
   const { requests, asked, asks } = useAtomValue(dockedRequestsAtom(leadId))
   const [minimised, setMinimised] = useAtom(minimisedAtom(leadId))
   const [selectedKey, select] = useAtom(selectedRequestAtom(leadId))
@@ -163,9 +161,7 @@ export function LeadDock({ leadId }: { leadId: string }) {
                 </Link>
               </div>
               <ThreadAtomsContext value={threadAtoms(thread.id)}>
-                <AnswerDraftsContext value={{ conversation: thread.id, drafts }}>
-                  <RequestCard part={part} flat className="min-h-0" />
-                </AnswerDraftsContext>
+                <RequestCard part={part} flat className="min-h-0" />
               </ThreadAtomsContext>
             </div>
           ))}

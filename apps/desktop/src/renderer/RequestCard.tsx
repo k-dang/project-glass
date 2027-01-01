@@ -109,7 +109,7 @@ function Permission(props: {
 }) {
   const { request } = props
   const { answer, sending, problem } = useAnswer(request.requestId)
-  const [draft, update] = useAnswerDraft(request.requestId)
+  const [draft, update] = useAnswerDraft(useThreadAtoms().composerKey, request.requestId)
   const reason = draft.text[0] ?? ""
   const titleId = useId()
   const reasonId = useId()
@@ -245,12 +245,13 @@ function QuestionRecord({ question }: { question: Question }) {
 
 function Questions({ question }: { question: Question }) {
   const { answer, sending, problem } = useAnswer(question.requestId)
-  const dismissing = useThreadAtoms().dismiss(question.requestId)
+  const atoms = useThreadAtoms()
+  const dismissing = atoms.dismiss(question.requestId)
   const dismissed = useAtomValue(dismissing)
   const dismiss = useAtomSet(dismissing)
   const dismissProblem = settledProblem(dismissed)
 
-  const [draft, update] = useAnswerDraft(question.requestId)
+  const [draft, update] = useAnswerDraft(atoms.composerKey, question.requestId)
   const { chosen, text: typed } = draft
   const replies = repliesIn(question.questions, draft)
   const besideAnswer = question.questions.length === 1

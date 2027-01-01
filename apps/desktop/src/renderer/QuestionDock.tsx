@@ -1,74 +1,122 @@
-import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
+import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   AnswerQuestion,
   holdsTurn,
   isAsync,
-  type MessageInput,
+  isNothingUnsent,
   nothingUnsent,
   type RequestPart,
   type SentMessage,
 } from "@glass/contracts"
 import { cn } from "cn"
-import { Predicate } from "effect"
-import { Atom } from "effect/reactivity"
+import { Exit, Predicate } from "effect"
 import { ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
-import { type AnswerDraft, isReply, repliesIn, withEntry } from "./answerDraft"
+import { isReply, repliesIn, useAnswerDraft, withEntry } from "./answerDraft"
+import type { Writing } from "./MessageBox"
 import { settledProblem } from "./problems"
 import { QuestionFields } from "./RequestCard"
 import { StandingIcon, waitingLook } from "./standing"
 import { useThreadAtoms } from "./thread"
 import { threadColumn } from "./threadColumn"
 
-interface Draft extends AnswerDraft {
-  readonly at: number
-}
+export const questionsIn = (waiting: ReadonlyArray<RequestPart>) =>
+  waiting.flatMap((part) => (Predicate.isTagged(part, "Question") ? [part] : []))
 
-const draftAtom = Atom.family((_requestId: string) =>
-  Atom.make<Draft>({ chosen: [], text: [], at: 0 }).pipe(Atom.keepAlive),
-)
-
-export const questionToDock = (waiting: ReadonlyArray<RequestPart>) => {
-  const questions = waiting.flatMap((part) => (Predicate.isTagged(part, "Question") ? [part] : []))
-
-  return questions.find(holdsTurn) ?? questions[0]
-}
-
-export function useQuestionDock(waiting: ReadonlyArray<RequestPart>, writing: boolean) {
-  const question = questionToDock(waiting)
-  const requestId = question?.requestId ?? ""
+export function useQuestionDock(waiting: ReadonlyArray<RequestPart>, written: SentMessage | null) {
   const atoms = useThreadAtoms()
-  const [draft, setDraft] = useAtom(draftAtom(requestId))
+
+  const [shown, setShown] = useState({
+    requestId: "",
+    at: 0,
+    open: false,
+    focusMessage: false,
+    written,
+  })
+
+  const [shownDraft] = useAnswerDraft(atoms.composerKey, shown.requestId)
+  const open = questionsIn(waiting)
+  const waitedOn = open.find(holdsTurn)
+
+  const halfAnswered =
+    shown.open &&
+    (shownDraft.chosen.some(({ length }) => length > 0) || shownDraft.text.some(Boolean))
+      ? open.find(({ requestId }) => requestId === shown.requestId)
+      : undefined
+
+  const question = halfAnswered ?? waitedOn ?? open[0]
+  const requestId = question?.requestId ?? ""
+  const hasMessage = written !== null && !isNothingUnsent(written)
+
+  if (shown.requestId !== requestId)
+    setShown({ requestId, at: 0, open: !hasMessage, focusMessage: false, written })
+  else if (shown.open && hasMessage && written !== shown.written)
+    setShown({ ...shown, open: false, focusMessage: true })
+
+  const [draft, setDraft] = useAnswerDraft(atoms.composerKey, requestId)
   const answered = useAtomValue(atoms.answer(requestId))
-  const answer = useAtomSet(atoms.answer(requestId))
+  const answer = useAtomSet(atoms.answer(requestId), { mode: "promiseExit" })
   const dismissed = useAtomValue(atoms.dismiss(requestId))
   const dismiss = useAtomSet(atoms.dismiss(requestId))
-  const [shown, setShown] = useState({ requestId, open: !writing })
-
-  if (shown.requestId !== requestId) setShown({ requestId, open: !writing })
-
-  const asked = question?.questions[draft.at]
+  const { at } = shown
+  const asked = question?.questions[at]
 
   if (question === undefined || asked === undefined) return null
 
   const { questions } = question
-  const isLast = draft.at === questions.length - 1
+  const isLast = at === questions.length - 1
   const sending = answered.waiting || dismissed.waiting
-  const chosen = draft.chosen[draft.at] ?? []
-  const typed = draft.text[draft.at] ?? ""
+  const chosen = draft.chosen[at] ?? []
+  const typed = draft.text[at] ?? ""
   const placeholder = chosen.length > 0 ? "Add context…" : "Answer in your own words"
-  const written = repliesIn(questions, draft)[draft.at]
+  const reply = repliesIn(questions, draft)[at]
 
-  const submit = (message: string) => {
-    const next = { ...draft, text: withEntry(draft.text, draft.at, message) }
+  const stepTo = (next: number) => setShown((current) => ({ ...current, at: next }))
+
+  const submit = async (message: string) => {
+    const next = { ...draft, text: withEntry(draft.text, at, message) }
     const replies = repliesIn(questions, next)
-    const unanswered = replies.findIndex((reply) => !isReply(reply))
-    setDraft({ ...next, at: !isLast ? draft.at + 1 : unanswered === -1 ? draft.at : unanswered })
+    const unanswered = replies.findIndex((given) => !isReply(given))
 
-    if (isLast && unanswered === -1) answer(AnswerQuestion.make({ answers: replies }))
+    if (isLast && unanswered === -1)
+      return Exit.isSuccess(await answer(AnswerQuestion.make({ answers: replies })))
+
+    setDraft(next)
+    stepTo(isLast ? unanswered : at + 1)
+
+    return true
+  }
+
+  const note = !isAsync(question)
+    ? "· The agent waits for your answer"
+    : waitedOn && "· The agent waits for your answer to another question"
+
+  const box: Writing = {
+    composerKey: undefined,
+    composed: { message: typed, images: [] },
+    setComposed: (update) =>
+      setDraft((current) => ({
+        ...current,
+        text: withEntry(
+          current.text,
+          at,
+          update({ ...nothingUnsent, message: current.text[at] ?? "" }).message,
+        ),
+      })),
+    send: ({ message }) => submit(message),
+    steer: null,
+    sendNextQueued: undefined,
+    recall: null,
+    commands: [],
+    suggestions: [],
+    attachment: undefined,
+    textOnly: true,
+    allowEmpty: chosen.length > 0,
+    blocked: sending || !asked.freeText,
+    placeholder: asked.freeText ? placeholder : "Choose an option above",
   }
 
   return {
@@ -76,7 +124,9 @@ export function useQuestionDock(waiting: ReadonlyArray<RequestPart>, writing: bo
       <div data-slot="question-dock" className="-mb-px px-6 @max-md/chat:px-3">
         <Collapsible
           open={shown.open}
-          onOpenChange={(open) => setShown({ requestId, open })}
+          onOpenChange={(opens) =>
+            setShown({ ...shown, open: opens, focusMessage: false, written })
+          }
           className={cn(threadColumn, "rounded-t-xl border bg-card")}
           render={<section />}
           aria-label="Question"
@@ -85,9 +135,7 @@ export function useQuestionDock(waiting: ReadonlyArray<RequestPart>, writing: bo
             {!shown.open && <StandingIcon look={waitingLook} className="mr-1" />}
             <span className="shrink-0 font-medium">Question</span>
             <span className="min-w-0 flex-1 truncate">
-              {shown.open
-                ? !isAsync(question) && "· The agent waits for your answer"
-                : `· ${asked.question}`}
+              {shown.open ? note : `· ${asked.question}`}
             </span>
             {questions.length > 1 && (
               <>
@@ -96,13 +144,13 @@ export function useQuestionDock(waiting: ReadonlyArray<RequestPart>, writing: bo
                   variant="ghost"
                   className="z-10"
                   aria-label="Previous question"
-                  disabled={draft.at === 0}
-                  onClick={() => setDraft({ ...draft, at: draft.at - 1 })}
+                  disabled={at === 0}
+                  onClick={() => stepTo(at - 1)}
                 >
                   <ChevronLeft />
                 </Button>
                 <span aria-live="polite" className="tabular-nums">
-                  {draft.at + 1}/{questions.length}
+                  {at + 1}/{questions.length}
                 </span>
                 <Button
                   size="icon-xs"
@@ -110,7 +158,7 @@ export function useQuestionDock(waiting: ReadonlyArray<RequestPart>, writing: bo
                   className="z-10"
                   aria-label="Next question"
                   disabled={isLast}
-                  onClick={() => setDraft({ ...draft, at: draft.at + 1 })}
+                  onClick={() => stepTo(at + 1)}
                 >
                   <ChevronRight />
                 </Button>
@@ -140,18 +188,18 @@ export function useQuestionDock(waiting: ReadonlyArray<RequestPart>, writing: bo
             className="group/request flex max-h-[max(38vh,18rem)] flex-col gap-2 overflow-y-auto px-3 pb-3 text-sm"
           >
             <QuestionFields
-              key={draft.at}
+              key={at}
               asked={asked}
               header={asked.header}
               chosen={chosen}
               onChoose={(labels) =>
-                setDraft({ ...draft, chosen: withEntry(draft.chosen, draft.at, labels) })
+                setDraft({ ...draft, chosen: withEntry(draft.chosen, at, labels) })
               }
             />
             <ConfirmationActions>
               <ConfirmationAction
-                disabled={sending || written === undefined || !isReply(written)}
-                onClick={() => submit(typed)}
+                disabled={sending || reply === undefined || !isReply(reply)}
+                onClick={() => void submit(typed)}
               >
                 {isLast ? "Answer" : "Next"}
               </ConfirmationAction>
@@ -161,32 +209,7 @@ export function useQuestionDock(waiting: ReadonlyArray<RequestPart>, writing: bo
       </div>
     ),
     problem: settledProblem(answered) ?? settledProblem(dismissed),
-    box: shown.open
-      ? {
-          composed: { message: typed, images: [] },
-          setComposed: (update: (current: SentMessage) => SentMessage) =>
-            setDraft((current) => ({
-              ...current,
-              text: withEntry(
-                current.text,
-                draft.at,
-                update({ ...nothingUnsent, message: current.text[draft.at] ?? "" }).message,
-              ),
-            })),
-          send: ({ message }: MessageInput) => {
-            submit(message)
-
-            return Promise.resolve(true)
-          },
-          steer: null,
-          recall: null,
-          commands: [],
-          sendNextQueued: undefined,
-          textOnly: true,
-          allowEmpty: chosen.length > 0,
-          blocked: sending || !asked.freeText,
-          placeholder: asked.freeText ? placeholder : "Choose an option above",
-        }
-      : null,
+    box: shown.open ? box : null,
+    focusMessage: shown.focusMessage,
   }
 }
