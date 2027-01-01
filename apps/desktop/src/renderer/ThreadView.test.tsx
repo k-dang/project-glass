@@ -2,6 +2,8 @@
 import { RegistryContext } from "@effect/atom-react"
 import { createAgent } from "@ui-sdk/react/agent"
 import {
+  emptyTranscript,
+  isWaiting,
   type BackgroundTask,
   mentionsIn,
   Thread,
@@ -3117,6 +3119,7 @@ const waitingTurn = (parts: ReadonlyArray<TurnPart>) =>
           parts,
         },
       ],
+      waiting: parts.filter(isWaiting),
       queued: [],
       status: null,
     }),
@@ -3230,19 +3233,18 @@ it("answers a Question with an option for one and the user's own words for anoth
 
   const card = await screen.findByRole("region", { name: "The agent asks you a few things" })
   expect(within(card).getByText("Waiting on you")).toBeTruthy()
+  expect(within(card).queryByRole("button")).toBeNull()
   expect(
     within(screen.getByRole("region", { name: "Transcript" })).queryByText(/Working…/),
   ).toBeNull()
-  const answer = within(card).getByRole("button", { name: "Answer" })
-  expect(answer).toHaveProperty("disabled", true)
 
-  await user.click(within(card).getByRole("radio", { name: "Spaces" }))
-  const folders = within(card).getByRole("group", { name: "Which folders?" })
-  await user.type(
-    within(folders).getByRole("textbox", { name: "Or answer in your own words" }),
-    "Only the README",
-  )
-  await user.click(answer)
+  const dock = screen.getByRole("region", { name: "Question" })
+  expect(within(dock).queryByRole("button", { name: "Dismiss the question" })).toBeNull()
+  expect(within(dock).getByRole("button", { name: "Next" })).toHaveProperty("disabled", true)
+  await user.click(within(dock).getByRole("radio", { name: "Spaces" }))
+  await user.click(within(dock).getByRole("button", { name: "Next" }))
+  expect(within(dock).getByRole("group", { name: "Which folders?" })).toBeTruthy()
+  await user.type(screen.getByRole("textbox", { name: "Message" }), "Only the README{Enter}")
 
   await waitFor(() =>
     expect(answers).toEqual([
@@ -3254,6 +3256,84 @@ it("answers a Question with an option for one and the user's own words for anoth
       }),
     ]),
   )
+})
+
+const asyncQuestion = QuestionPart.make({
+  requestId: "ask-async",
+  questions: [
+    {
+      header: null,
+      question: "Which branch?",
+      detail: null,
+      options: options("main", "dev"),
+      multiSelect: false,
+      freeText: true,
+    },
+  ],
+  status: "waiting",
+  answers: null,
+  async: true,
+})
+
+const askedInEarlierTurn = TranscriptSnapshot.make({
+  turns: [],
+  earlierTurns: 1,
+  waiting: [asyncQuestion],
+  queued: [],
+  status: null,
+})
+
+it("answers a Question an ended Turn left open, without touching the message being written", async () => {
+  const answers: Array<RequestAnswer> = []
+  const asked = Promise.withResolvers<void>()
+
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(TranscriptSnapshot.make(emptyTranscript)).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Effect.as(
+                Effect.promise(() => asked.promise),
+                askedInEarlierTurn,
+              ),
+            ),
+          ),
+        ),
+      AnswerRequest: ({ answer }) => Effect.sync(() => void answers.push(answer)),
+    },
+  })
+
+  const box = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(box, "Look at the README too")
+  asked.resolve()
+
+  const dock = await screen.findByRole("region", { name: "Question" })
+  expect(box.textContent).toBe("Look at the README too")
+  await user.click(within(dock).getByRole("button", { name: "Show the question" }))
+  await waitFor(() => expect(box.textContent).toBe(""))
+  await user.click(within(dock).getByRole("radio", { name: "main" }))
+  await user.click(within(dock).getByRole("button", { name: "Answer" }))
+
+  await waitFor(() =>
+    expect(answers).toEqual([AnswerQuestion.make({ answers: [{ chosen: ["main"], text: null }] })]),
+  )
+  await user.click(within(dock).getByRole("button", { name: "Hide the question" }))
+  await waitFor(() => expect(box.textContent).toBe("Look at the README too"))
+})
+
+it("dismisses a Question the agent works on without", async () => {
+  const dismissed: Array<unknown> = []
+
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () => Stream.make(askedInEarlierTurn),
+      DismissQuestion: recording(dismissed),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Dismiss the question" }))
+  await waitFor(() => expect(dismissed).toEqual([{ threadId: thread.id, requestId: "ask-async" }]))
 })
 
 it("changes a Thread's Permission mode from the composer, offering pi only the modes it has", async () => {

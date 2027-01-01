@@ -386,11 +386,19 @@ export const DecisionAnswered = Schema.TaggedStruct("DecisionAnswered", {
   ),
 })
 
+export const QuestionAnswered = Schema.TaggedStruct("QuestionAnswered", {
+  requestId: Schema.String,
+  lead: Schema.optionalKey(
+    Schema.String.annotate({ description: "The Lead that answered; absent when the user did." }),
+  ),
+})
+
 export const QueuedContext = Schema.Union([
   PullRequestContext,
   ThreadContext,
   AgentMessage,
   DecisionAnswered,
+  QuestionAnswered,
 ])
 
 export const MessageWithContext = Schema.Struct({
@@ -438,6 +446,7 @@ export const MessageContext = Schema.Union([
   StartedByLead,
   AgentMessage,
   DecisionAnswered,
+  QuestionAnswered,
 ])
 
 export type MessageContext = typeof MessageContext.Type
@@ -451,6 +460,7 @@ export const TurnContext = Schema.Union([
   StartedByLead,
   AgentMessage,
   DecisionAnswered,
+  QuestionAnswered,
 ])
 
 export type TurnContext = typeof TurnContext.Type
@@ -476,10 +486,14 @@ const AcceptedMessage = Schema.Struct({
 type AcceptedMessage = typeof AcceptedMessage.Type
 
 export const isFromAgent = (context: TurnContext | null) =>
-  Predicate.isTagged(context, "AgentMessage") || Predicate.isTagged(context, "StartedByLead")
+  Predicate.isTagged(context, "AgentMessage") ||
+  Predicate.isTagged(context, "StartedByLead") ||
+  (Predicate.isTagged(context, "QuestionAnswered") && context.lead !== undefined)
 
 export const saidDirectly = (context: TurnContext | null) =>
-  context === null || Predicate.isTagged(context, "DecisionAnswered")
+  context === null ||
+  Predicate.isTagged(context, "DecisionAnswered") ||
+  (Predicate.isTagged(context, "QuestionAnswered") && context.lead === undefined)
 
 export const startedOnItsOwn = ({
   message,
@@ -534,8 +548,13 @@ export const PermissionRequestPart = Schema.TaggedStruct("PermissionRequest", {
 export const QuestionPart = Schema.TaggedStruct("Question", {
   requestId: Schema.String,
   questions: Schema.Array(AskedQuestion),
-  status: Schema.Literals(["waiting", "answered", "expired"]),
+  status: Schema.Literals(["waiting", "answered", "expired", "dismissed"]),
   answers: Schema.NullOr(Schema.Array(QuestionReply)),
+  async: Schema.optionalKey(
+    Schema.Literal(true).annotate({
+      description: "The agent works on without the answer, which reaches it as a message.",
+    }),
+  ),
   answeredBy: Schema.optionalKey(
     Schema.String.annotate({ description: "The Lead that answered; absent when the user did." }),
   ),
@@ -579,6 +598,11 @@ export const isRequestPart = (part: TurnPart): part is RequestPart =>
 export const isWaiting = (part: TurnPart): part is RequestPart =>
   isRequestPart(part) && part.status === "waiting"
 
+export const isAsync = (part: RequestPart) =>
+  Predicate.isTagged(part, "Question") && part.async === true
+
+export const holdsTurn = (part: TurnPart): part is RequestPart => isWaiting(part) && !isAsync(part)
+
 export const AllowRequest = Schema.TaggedStruct("Allow", {})
 
 export const DenyRequest = Schema.TaggedStruct("Deny", { reason: Schema.NullOr(Schema.String) })
@@ -606,6 +630,18 @@ const fits = (asked: AskedQuestion, reply: QuestionReply | undefined) =>
   (reply.text === null || (asked.freeText && reply.text.trim() !== "")) &&
   (asked.multiSelect || reply.chosen.length <= 1) &&
   reply.chosen.every((label) => asked.options.some((option) => option.label === label))
+
+export const answerMessage = (
+  questions: ReadonlyArray<AskedQuestion>,
+  answers: ReadonlyArray<QuestionReply>,
+) =>
+  questions
+    .map(({ question }, index) => {
+      const reply = answers[index]
+
+      return `${question}\n${reply?.text ?? reply?.chosen.join(", ") ?? ""}`
+    })
+    .join("\n\n")
 
 export const expireRequest = (part: RequestPart): RequestPart => ({ ...part, status: "expired" })
 
@@ -757,6 +793,9 @@ export type SetupRun = typeof SetupRun.Type
 export const Transcript = Schema.Struct({
   turns: Schema.Array(Turn),
   earlierTurns: Schema.Int.pipe(Schema.withConstructorDefault(Effect.succeed(0))),
+  waiting: Schema.Array(Schema.Union([PermissionRequestPart, QuestionPart])).pipe(
+    Schema.withConstructorDefault(Effect.succeed([])),
+  ),
   queued: Schema.Array(QueuedMessage),
   status: Schema.NullOr(Schema.String),
   setup: Schema.NullOr(SetupRun).pipe(Schema.withConstructorDefault(Effect.succeed(null))),
@@ -773,6 +812,7 @@ export type Transcript = typeof Transcript.Type
 export const emptyTranscript: Transcript = {
   turns: [],
   earlierTurns: 0,
+  waiting: [],
   queued: [],
   status: null,
   setup: null,
@@ -845,7 +885,7 @@ export const endTurnEvents = (
     if (Predicate.isTagged(part, "ToolCall") && part.status === "running")
       return [PartSet.make({ turnId, index, part: { ...part, status: "failed" } })]
 
-    const expired = isWaiting(part) ? expireRequest(part) : undefined
+    const expired = holdsTurn(part) ? expireRequest(part) : undefined
 
     return expired === undefined ? [] : [PartSet.make({ turnId, index, part: expired })]
   }),
@@ -928,6 +968,26 @@ const keptTurns = (
     : kept
 }
 
+const keptWaiting = (
+  before: ReadonlyArray<RequestPart>,
+  waiting: ReadonlyArray<RequestPart>,
+): ReadonlyArray<RequestPart> =>
+  waiting.map((part) => before.find((old) => samePart(old, part)) ?? part)
+
+const waitingAfter = (
+  waiting: ReadonlyArray<RequestPart>,
+  event: AgentEvent,
+): ReadonlyArray<RequestPart> => {
+  if (!Predicate.isTagged(event, "PartSet") || !isRequestPart(event.part)) return waiting
+
+  const { part } = event
+  const index = waiting.findIndex(({ requestId }) => requestId === part.requestId)
+
+  if (!isWaiting(part)) return index === -1 ? waiting : waiting.toSpliced(index, 1)
+
+  return index === -1 ? [...waiting, part] : waiting.with(index, part)
+}
+
 export const applyTranscriptUpdate = (
   transcript: Transcript,
   update: TranscriptUpdate,
@@ -935,9 +995,19 @@ export const applyTranscriptUpdate = (
   Match.value(update).pipe(
     Match.tag(
       "Snapshot",
-      ({ turns, earlierTurns, queued, status, setup, agentStatuses, backgroundTasks }) => ({
+      ({
+        turns,
+        earlierTurns,
+        waiting,
+        queued,
+        status,
+        setup,
+        agentStatuses,
+        backgroundTasks,
+      }) => ({
         turns: keptTurns(transcript.turns, turns),
         earlierTurns,
+        waiting: keptWaiting(transcript.waiting, waiting),
         queued,
         status,
         setup,
@@ -961,6 +1031,7 @@ export const applyTranscriptUpdate = (
     Match.orElse((event) => ({
       ...transcript,
       turns: applyThreadEvent(transcript.turns, event),
+      waiting: waitingAfter(transcript.waiting, event),
     })),
   )
 

@@ -608,6 +608,14 @@ export const answerRequestAtom = Atom.family((request: ThreadRequest) =>
   ),
 )
 
+export const dismissQuestionAtom = Atom.family((request: ThreadRequest) =>
+  backendRuntime.fn(() =>
+    Backend.use((backend) =>
+      backend.DismissQuestion({ threadId: request.threadId, requestId: request.requestId }),
+    ),
+  ),
+)
+
 export const listedOnceCreated = <E>(
   registry: AtomRegistry.AtomRegistry,
   create: Effect.Effect<Thread, E, Backend>,

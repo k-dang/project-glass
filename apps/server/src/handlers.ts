@@ -309,6 +309,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
         threads.changePermissionMode(threadId, permissionMode),
       AnswerRequest: ({ threadId, requestId, answer }) =>
         threads.answer(threadId, requestId, answer),
+      DismissQuestion: ({ threadId, requestId }) => threads.dismissQuestion(threadId, requestId),
       SendMessage: (input) => threads.reply(input),
       AnswerLeadQuestion: (input) => threads.answerLeadQuestion(input),
       Steer: ({ threadId, message, images }) => threads.steer(threadId, { message, images }),
@@ -345,6 +346,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       SendGlobalQueuedMessage: ({ queuedMessageId }) => globalChat.sendQueued(queuedMessageId),
       StopGlobalTurn: () => globalChat.stop,
       AnswerGlobalRequest: ({ requestId, answer }) => globalChat.answer(requestId, answer),
+      DismissGlobalQuestion: ({ requestId }) => globalChat.dismissQuestion(requestId),
       GetGlobalUnsentMessage: () => globalChat.unsent,
       SaveGlobalUnsentMessage: (unsent) => globalChat.saveUnsent(unsent),
       WatchGlobalUnseen: tracingValues(() => globalChat.unseen),

@@ -9,7 +9,7 @@ import {
   goneExplanation,
   isGone,
   isNothingUnsent,
-  isWaiting,
+  holdsTurn,
   type QueuedMessage,
   type RequestPart,
   type SentMessage,
@@ -50,7 +50,7 @@ import {
 } from "./threadsArea"
 import { backendReachableAtom } from "./backend"
 import { outbox, pendingReply, replyProblem, refusedReplies } from "./outbox"
-import { usePersistedComposer } from "./composer"
+import { usePersistedComposer, writtenAtom } from "./composer"
 import { useActiveTranscriptAtom, useThreadCommands, useThreadAtoms } from "./thread"
 import { readableText } from "./Mentions"
 import { type ComposerSuggestion, MessageBox } from "./MessageBox"
@@ -58,6 +58,7 @@ import { SideChatIntro } from "./SideChatIntro"
 import { ModelPicker } from "./ModelPicker"
 import { PermissionModePicker } from "./PermissionModePicker"
 import { ProblemAlert } from "./ProblemAlert"
+import { questionToDock, useQuestionDock } from "./QuestionDock"
 import { QueuedMessages } from "./QueuedMessages"
 import { type Problem, problemText, settledProblem, streamProblem } from "./problems"
 import { justSentAtom, placeJustSent } from "./sentMessages"
@@ -160,7 +161,7 @@ const agentStatusesStateAtom = Atom.family((transcript: Atom.Atom<TranscriptResu
 
 interface ComposerState {
   readonly running: boolean
-  readonly waiting: RequestPart | undefined
+  readonly waiting: TranscriptModel["waiting"]
   readonly queued: ReadonlyArray<QueuedMessage>
   readonly recall: SentMessage | null
   readonly empty: boolean
@@ -178,12 +179,16 @@ const sameComposerState = (a: ComposerState, b: ComposerState) =>
 
 const composerStateAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
   Atom.map(transcript, (result): ComposerState => {
-    const { turns, queued } = Option.getOrElse(AsyncResult.value(result), () => emptyTranscript)
+    const { turns, waiting, queued } = Option.getOrElse(
+      AsyncResult.value(result),
+      () => emptyTranscript,
+    )
+
     const last = turns.at(-1)
 
     return {
       running: last?.ended === null,
-      waiting: last?.parts.find(isWaiting),
+      waiting,
       queued,
       recall: lastSent(turns, queued),
       empty: turns.length === 0,
@@ -287,6 +292,15 @@ function measureComposer(element: HTMLDivElement | null) {
 
 const notDockedAtom = Atom.make(false)
 
+const asksAtom = Atom.family((transcript: Atom.Atom<TranscriptResult>) =>
+  Atom.map(transcript, (result) =>
+    Option.exists(
+      AsyncResult.value(result),
+      ({ waiting }) => questionToDock(waiting) !== undefined,
+    ),
+  ),
+)
+
 export function ThreadChat(props: {
   thread: Thread
   narrow?: boolean
@@ -300,8 +314,10 @@ export function ThreadChat(props: {
   const reach = thread.sandbox?.reach
   const readOnly = isGone(reach) ? goneExplanation(reach) : null
 
-  const docked = useAtomValue(isLead(thread) ? hasLeadRequestsAtom(thread.id) : notDockedAtom)
-  const dock = docked && <LeadDock key={thread.id} leadId={thread.id} />
+  const asksLead = useAtomValue(isLead(thread) ? hasLeadRequestsAtom(thread.id) : notDockedAtom)
+  const asks = useAtomValue(asksAtom(activeTranscript))
+  const docked = asksLead || (asks && readOnly === null)
+  const dock = asksLead && <LeadDock key={thread.id} leadId={thread.id} />
 
   return (
     <div data-thread-chat className="relative flex min-h-0 min-w-0 flex-1 flex-col">
@@ -492,6 +508,7 @@ function Composer(props: { thread: Thread; dock: ReactNode; beam: boolean }) {
 
 export function ThreadComposer(props: {
   turns: ReadonlyArray<Turn>
+  waiting: TranscriptModel["waiting"]
   queued: ReadonlyArray<QueuedMessage>
   label?: string
   idlePlaceholder?: string
@@ -510,7 +527,6 @@ export function ThreadComposer(props: {
     <ThreadComposerView
       {...rest}
       running={last?.ended === null}
-      waiting={last?.parts.find(isWaiting)}
       queued={queued}
       recall={lastSent(turns, queued)}
     />
@@ -539,7 +555,7 @@ function DeliveryNotice(props: { online: boolean }) {
 
 function ThreadComposerView(props: {
   running: boolean
-  waiting: RequestPart | undefined
+  waiting: TranscriptModel["waiting"]
   queued: ReadonlyArray<QueuedMessage>
   recall: SentMessage | null
   dock?: ReactNode
@@ -554,16 +570,25 @@ function ThreadComposerView(props: {
   feedback?: FeedbackNotesStore
   beam?: boolean
 }) {
-  const { running, waiting } = props
+  const { running } = props
+  const waiting = props.waiting.find(holdsTurn)
   const atoms = useThreadAtoms()
   const [composed, setComposed] = usePersistedComposer(atoms)
+  const written = useAtomValue(writtenAtom(atoms.composerKey))
+  const question = useQuestionDock(props.waiting, written !== null && !isNothingUnsent(written))
   const commands = useThreadCommands(atoms.commands, composed.message)
   const registry = useContext(RegistryContext)
   const online = useAtomValue(backendReachableAtom)
   const pending = useAtomValue(pendingReply(atoms.composerKey))
   const justSent = placeJustSent(useAtomValue(justSentAtom(atoms.composerKey)), running)
   const sending = justSent.queued
-  const queued = props.queued.filter(({ id }) => justSent.steers.every((steer) => steer.id !== id))
+
+  const queued = props.queued.filter(
+    ({ id, context }) =>
+      justSent.steers.every((steer) => steer.id !== id) &&
+      !(running && Predicate.isTagged(context, "QuestionAnswered")),
+  )
+
   const recoverable = useAtomValue(refusedReplies(atoms.composerKey))
   const refused = useAtomValue(replyProblem(atoms.composerKey))
   const sent = useAtomValue(atoms.send)
@@ -631,11 +656,17 @@ function ThreadComposerView(props: {
           settledProblem(stopped) ??
           settledProblem(canceled) ??
           settledProblem(sentNow) ??
+          question?.problem ??
           props.problem ??
           null
         }
         {...feedback}
-        dock={props.dock}
+        dock={
+          <>
+            {props.dock}
+            {question?.dock}
+          </>
+        }
         sendNextQueued={
           next === undefined || sentNow.waiting ? undefined : () => sendQueued(next.id)
         }
@@ -643,12 +674,15 @@ function ThreadComposerView(props: {
         recall={props.recall}
         onStop={running ? () => stop() : null}
         beam={props.beam ?? false}
-        notice={waiting !== undefined && <WaitingNotice waiting={waiting} />}
+        notice={
+          Predicate.isTagged(waiting, "PermissionRequest") && <WaitingNotice waiting={waiting} />
+        }
         commands={commands}
         fileSource={atoms.fileSource}
         place={props.place}
         pickers={props.pickers}
         suggestions={props.suggestions ?? []}
+        {...question?.box}
       />
     </>
   )

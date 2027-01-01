@@ -46,6 +46,7 @@ import {
   type Decision,
   DecisionAnswered,
   decisionSummary,
+  isAsync,
   isStartedByLead,
   type PresentedPlan,
   type SendThreadMessage,
@@ -554,6 +555,10 @@ export class Threads extends Context.Service<
       threadId: string,
       requestId: string,
       answer: RequestAnswer,
+    ) => Effect.Effect<void, ThreadNotFound | RequestNotWaiting | ThreadError>
+    readonly dismissQuestion: (
+      threadId: string,
+      requestId: string,
     ) => Effect.Effect<void, ThreadNotFound | RequestNotWaiting | ThreadError>
     readonly answerFrom: (
       lead: Thread,
@@ -1908,12 +1913,34 @@ export class Threads extends Context.Service<
         return yield* update(threadId, { permissionMode })
       })
 
+      const asksAsync = (threadId: string, requestId: string) =>
+        transcripts.waitingNow.pipe(
+          Effect.map((waiting) =>
+            (waiting.get(threadId) ?? []).some(
+              ({ part }) => part.requestId === requestId && isAsync(part),
+            ),
+          ),
+        )
+
       const answer = Effect.fn("Threads.answer")(function* (
         threadId: string,
         requestId: string,
         given: RequestAnswer,
       ) {
+        if (yield* asksAsync(threadId, requestId))
+          return yield* writeTo(threadId, findWritable(threadId), (row) =>
+            turns.answer(threadOf(row), requestId, given),
+          )
+
         return yield* turns.answer(threadOf(yield* find(threadId)), requestId, given)
+      })
+
+      const dismissQuestion = Effect.fn("Threads.dismissQuestion")(function* (
+        threadId: string,
+        requestId: string,
+      ) {
+        yield* find(threadId)
+        yield* transcripts.dismissQuestion(threadId, requestId)
       })
 
       const answerFrom = Effect.fn("Threads.answerFrom")(function* (
@@ -1950,7 +1977,14 @@ export class Threads extends Context.Service<
               "That answer doesn't fit the Question. Give one reply per question, in order, each either the labels you chose from its options (one, unless it allows several) or your own words where it allows them, not both.",
           })
 
-        return yield* turns.answer(threadOf(target), requestId, given)
+        return yield* isAsync(part)
+          ? settling.whileLeadGoes(
+              lead.id,
+              writeTo(threadId, findWritable(threadId), (row) =>
+                turns.answer(threadOf(row), requestId, given),
+              ),
+            )
+          : turns.answer(threadOf(target), requestId, given)
       })
 
       const keptBecause = Effect.fn("Threads.keptBecause")(function* (
@@ -2202,6 +2236,7 @@ export class Threads extends Context.Service<
         presentPlan: questions.presentPlan,
         sendFrom,
         answerFrom,
+        dismissQuestion,
         changes,
         feedbackNotes: (threadId) =>
           find(threadId).pipe(Effect.andThen(notes.list(threadNotes(threadId)))),
