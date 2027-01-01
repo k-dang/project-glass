@@ -125,7 +125,7 @@ const userWroteLines = (threadId: string, text: string): ReadonlyArray<string> =
   block("user_wrote", [withoutBlockTags(text)]),
   ...(hasCutMiddle(text)
     ? [
-        `That was cut short in the middle. To read all of it, call read_thread_transcript with threadId ${threadId}.`,
+        `That was cut short in the middle. To read all of it, call read_thread_transcript with threadId ${threadId} and turns 1, then again with that Turn's id as before for each earlier Turn.`,
       ]
     : []),
 ]

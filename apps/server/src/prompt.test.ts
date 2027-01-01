@@ -585,7 +585,7 @@ it("tells a Lead how to read what the user wrote when it was cut short", () => {
   const update = finishedUpdate(ThreadFinishedEvent.make({ ...finished, userWrote }))
 
   assert.include(update, "the last word\n</user_wrote>")
-  assert.include(update, "call read_thread_transcript with threadId t1.")
+  assert.include(update, "call read_thread_transcript with threadId t1 and turns 1, then again")
 })
 
 it.each([
