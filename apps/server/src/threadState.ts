@@ -28,7 +28,6 @@ export type ThreadEvent =
       readonly mayHaveArrived: boolean
       readonly lastEnding: TurnEnding | null
       readonly whileStopping: boolean
-      readonly switchedHarness: boolean
     }
 
 export type StartingTurn = Omit<QueuedMessage, "context"> & Pick<TurnMessage, "context">
@@ -145,11 +144,11 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
           ? startQueued(head)
           : unchanged
       },
-      steerReturned: ({ message, mayHaveArrived, lastEnding, ...lastTurn }) =>
+      steerReturned: ({ message, mayHaveArrived, lastEnding, whileStopping }) =>
         state.running === null &&
         state.queued.length === 0 &&
         !mayHaveArrived &&
-        startsNext(lastEnding, lastTurn)
+        startsNext(lastEnding, { whileStopping, switchedHarness: false })
           ? { outcome: { type: "started" }, writes: [{ type: "startTurn", message }] }
           : { outcome: { type: "queued" }, writes: [{ type: "prepend", messages: [message] }] },
     }),

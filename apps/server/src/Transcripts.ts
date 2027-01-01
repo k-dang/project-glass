@@ -2165,7 +2165,6 @@ export class Transcripts extends Context.Service<
                   mayHaveArrived,
                   lastEnding: last?.ended?.ending ?? null,
                   whileStopping: last?.id === stoppedTurn,
-                  switchedHarness: last !== undefined && (yield* switchedHarnessSince(last.id)),
                 })
 
                 return updates

@@ -63,7 +63,6 @@ it("starts a Steer that came back only when nothing runs or waits and the agent 
     mayHaveArrived: false,
     lastEnding: TurnDone.make({}),
     whileStopping: false,
-    switchedHarness: false,
   } as const
 
   const queuedFirst: ThreadStep = {
@@ -71,11 +70,10 @@ it("starts a Steer that came back only when nothing runs or waits and the agent 
     writes: [{ type: "prepend", messages: [message("steer")] }],
   }
 
-  for (const change of [{}, { lastEnding: failed, switchedHarness: true }])
-    assert.deepStrictEqual(stepThread(empty, { ...returned, ...change }), {
-      outcome: { type: "started" },
-      writes: [{ type: "startTurn", message: message("steer") }],
-    })
+  assert.deepStrictEqual(stepThread(empty, returned), {
+    outcome: { type: "started" },
+    writes: [{ type: "startTurn", message: message("steer") }],
+  })
 
   for (const [state, change] of [
     [busy, {}],
