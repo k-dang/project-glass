@@ -351,33 +351,14 @@ it.effect("lets only the Lead delete a Note, and nobody the Mandate or Rules", (
     )
 
     for (const { name, version } of before.slice(0, 2))
-      for (const by of ["user", "lead"] as const)
-        assert.equal(
-          yield* refusal(leadNotes.delete("thread", { name, version, by })),
-          "The Mandate and the Rules can't be deleted.",
-        )
+      assert.equal(
+        yield* refusal(callAs(lead, "delete_note", { name, version })),
+        "The Mandate and the Rules can't be deleted.",
+      )
 
     assert.deepStrictEqual(yield* leadNotes.list("thread"), before)
     yield* callAs(lead, "delete_note", { name: "report.md", version: 1 })
     assert.deepStrictEqual(yield* leadNotes.list("thread"), before.slice(0, 2))
-  }).pipe(Effect.provide(services)),
-)
-
-it.effect("leaves a Note the user last edited for the user to delete", () =>
-  Effect.gen(function* () {
-    const { lead } = yield* aLead
-    const leadNotes = yield* LeadNotes
-    const note = { name: "plan.md", version: 2 }
-    yield* callAs(lead, "write_note", { name: note.name, text: "Ship it.", version: null })
-    yield* leadNotes.write("thread", { ...note, text: "Not yet.", version: 1, writer: null })
-
-    assert.equal(
-      yield* refusal(callAs(lead, "delete_note", note)),
-      'The user last edited "plan.md". Ask them to delete it in Notes.',
-    )
-
-    yield* leadNotes.delete("thread", { ...note, by: "user" })
-    assert.lengthOf(yield* leadNotes.list("thread"), 2)
   }).pipe(Effect.provide(services)),
 )
 

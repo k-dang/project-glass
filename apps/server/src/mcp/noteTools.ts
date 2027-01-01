@@ -61,7 +61,7 @@ const WriteNote = Tool.make("write_note", {
 
 const DeleteNote = Tool.make("delete_note", {
   description:
-    "Permanently deletes one of your Notes. Delete a Note once nothing in it is still needed. Refused for the Mandate, the Rules and a Note the user last edited, or if the Note changed since the version you read.",
+    "Permanently deletes one of your Notes. Delete a Note once nothing in it is still needed. Refused for the Mandate and the Rules, or if the Note changed since the version you read.",
   parameters: Schema.Struct({
     name: noteName,
     version: Schema.Int.annotate({ description: "The version read_note gave you." }),
@@ -118,9 +118,7 @@ export const NoteToolHandlers = NoteTools.toLayer(
       delete_note: ({ name, version }) =>
         callingLead(threads, notTheLead).pipe(
           Effect.flatMap((lead) =>
-            leadNotes
-              .delete(lead.id, { name, version, by: "lead" })
-              .pipe(Effect.mapError(explained)),
+            leadNotes.delete(lead.id, { name, version }).pipe(Effect.mapError(explained)),
           ),
           Effect.as({ deleted: name }),
         ),

@@ -74,7 +74,6 @@ interface NoteWrite {
 interface NoteDelete {
   readonly name: string
   readonly version: number
-  readonly by: "user" | "lead"
 }
 
 export class LeadNotes extends Context.Service<
@@ -198,7 +197,7 @@ export class LeadNotes extends Context.Service<
           apply: (note) => underNotes(Effect.as(wrote, note)),
         })
 
-      const deleteNote = (leadId: string, { name, version, by }: NoteDelete) =>
+      const deleteNote = (leadId: string, { name, version }: NoteDelete) =>
         notesLock.step(leadId, {
           check: Effect.gen(function* () {
             if (isInstructionNote(name))
@@ -211,11 +210,6 @@ export class LeadNotes extends Context.Service<
             if (note.version !== version)
               return yield* refuse(
                 `"${name}" changed after you read it. Read it again before you delete it.`,
-              )
-
-            if (by === "lead" && note.changedBy === null)
-              return yield* refuse(
-                `The user last edited "${name}". Ask them to delete it in Notes.`,
               )
 
             return note
