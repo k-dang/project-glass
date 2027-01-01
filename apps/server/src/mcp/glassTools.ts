@@ -12,6 +12,7 @@ import {
   AgentReviewState,
   Branches,
   type ThreadNotFound,
+  type ThreadModelChoice,
   type ConnectionError,
   FollowedRepository,
   type InvalidLocalCheckout,
@@ -345,6 +346,24 @@ const SendThreadMessage = Tool.make(SEND_THREAD_MESSAGE_TOOL, {
           "For a Lead, on a Thread it started: true puts the message into the running Turn, for the agent to take in before it finishes, instead of behind it. Leave it out otherwise.",
       }),
     ),
+    harness: Schema.optionalKey(
+      AgentHarness.annotate({
+        description:
+          "For a Lead, on a Thread it started: the Agent harness that takes the Thread over from the next Turn, one that list_thread_places lists for its place. Its agent is given the Thread's history. Leave it out to keep the harness.",
+      }),
+    ),
+    model: Schema.optionalKey(
+      Schema.NullOr(Schema.String).annotate({
+        description:
+          "For a Lead, on a Thread it started: the model from the next Turn on, by its id from list_thread_options, or null for the harness's default. Left out, the model stays, or is the default on another harness.",
+      }),
+    ),
+    effort: Schema.optionalKey(
+      Schema.NullOr(Schema.String).annotate({
+        description:
+          "For a Lead, on a Thread it started: one of the model's Efforts from the next Turn on, or null for its default. Left out, the Effort stays, or is the default on another harness or model.",
+      }),
+    ),
   }),
   success: Schema.Struct({
     delivery: SteerDelivery.annotate({
@@ -501,6 +520,16 @@ const cannotSteer = new GlassToolFailure({
     "Only a Lead steers the Threads it started, and you aren't one. Send the message without steer.",
 })
 
+const cannotSwitch = new GlassToolFailure({
+  message:
+    "Only a Lead changes what runs the Threads it started, and you aren't one. Send the message without harness, model and effort.",
+})
+
+const switchesNoSteer = new GlassToolFailure({
+  message:
+    "A steered message goes to the agent that runs now, so it can't change the harness, model or Effort. Call stop_thread first, or leave out steer to change them from the next Turn.",
+})
+
 const cannotStop = new GlassToolFailure({
   message: "Only a Lead stops the Threads it started, and you aren't one. Ask the user to stop it.",
 })
@@ -621,6 +650,24 @@ export const GlassToolHandlers = GlassTools.toLayer(
       yield* checkOffered(models, { model, effort })
 
       return model === models.defaultModel?.id ? null : model
+    })
+
+    const choiceFor = Effect.fnUntraced(function* (
+      thread: Thread,
+      change: Partial<ThreadModelChoice>,
+    ) {
+      const harness = change.harness ?? thread.harness
+      const kept = harness === thread.harness ? thread : { model: null, effort: null }
+      const model = change.model === undefined ? kept.model : change.model
+
+      const effort =
+        change.effort === undefined ? (model === kept.model ? kept.effort : null) : change.effort
+
+      return {
+        harness,
+        model: yield* modelFor({ harness, place: thread.place, model, effort }),
+        effort,
+      }
     })
 
     return GlassTools.of({
@@ -765,17 +812,25 @@ export const GlassToolHandlers = GlassTools.toLayer(
 
           return { thread }
         }).pipe(Effect.mapError(explained)),
-      [SEND_THREAD_MESSAGE_TOOL]: ({ threadId, message, images, steer }) =>
+      [SEND_THREAD_MESSAGE_TOOL]: ({ threadId, message, images, steer, ...change }) =>
         Effect.gen(function* () {
+          const switches = Object.values(change).some((value) => value !== undefined)
+
+          if (switches && steer === true) return yield* switchesNoSteer
+
+          const lead = switches ? yield* callingLead(threads, cannotSwitch) : null
+
           const input = {
             message,
             images: yield* attached(images).pipe(Effect.mapError(explained)),
           }
 
           const sending =
-            steer === true
-              ? threads.steerFrom(yield* callingLead(threads, cannotSteer), threadId, input)
-              : threads.sendFrom(senderOf(yield* McpCaller.current), threadId, input)
+            lead !== null
+              ? threads.sendSwitching(lead, threadId, input, (thread) => choiceFor(thread, change))
+              : steer === true
+                ? threads.steerFrom(yield* callingLead(threads, cannotSteer), threadId, input)
+                : threads.sendFrom(senderOf(yield* McpCaller.current), threadId, input)
 
           const delivery = yield* recordedFor(sending, (starter, since) =>
             startedWork.linkThread(starter, threadId, since),

@@ -29,6 +29,7 @@ Handing out work:
 - Never write a plan yourself, even when the answer looks clear. Create a Thread that changes no code, saves the whole plan with save_glass_doc, and shows it to the user with present_plan. Give the Thread the user's words and what they decided before, so no option is one they already ruled out.
 - The plan goes straight to the user, who discusses it with that Thread, so don't repeat it or ask about it yourself.
 - When the user approves the plan, read its Doc, then create a new Thread to build it. If the plan reworks an open PR, send it to the Thread that opened that PR instead, unless that Thread is Settled. The task names the Doc to read first, then quotes word for word the user's original request and each question with their answer. Don't retell the plan. Tell the Thread to build on the plan instead of redoing its research, to check it against the current code and tell you before building if something it relies on has changed, and to say at the end where the plan turned out wrong.
+- To have another Agent harness or model carry on with a Thread's work, such as when the user asks for it or the agent ran out of usage, send the Thread a message with the harness, model or Effort to use. Call stop_thread first if its running Turn shouldn't finish. The new agent gets the Thread's history and branch, so say only what to do next.
 - When the plan changes, steer the running Thread. When work is no longer wanted, settle its Thread.
 
 Kinds of work (the Mandate can change any of these for its area):

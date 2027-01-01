@@ -57,7 +57,7 @@ import {
   type QueuedMessageStarted,
   type RequestAnswer,
   RequestNotWaiting,
-  type RequestWaiting,
+  RequestWaiting,
   PullRequestRef,
   Revision,
   localPlace,
@@ -517,6 +517,12 @@ export class Threads extends Context.Service<
       threadId: string,
       input: SentMessage,
     ) => Effect.Effect<SteerDelivery, ThreadNotFound | RequestWaiting | ThreadError>
+    readonly sendSwitching: <E>(
+      lead: Thread,
+      threadId: string,
+      input: SentMessage,
+      choose: (thread: Thread) => Effect.Effect<ThreadModelChoice, E>,
+    ) => Effect.Effect<MessageDelivery, E | ThreadNotFound | RequestWaiting | ThreadError>
     readonly cancelQueued: (
       threadId: string,
       queuedId: string,
@@ -1916,6 +1922,38 @@ export class Threads extends Context.Service<
         }))
       })
 
+      const findUnasked = Effect.fnUntraced(function* (threadId: string) {
+        if (yield* transcripts.isWaiting(threadId)) return yield* new RequestWaiting()
+
+        return yield* findWritable(threadId)
+      })
+
+      const sendSwitching = Effect.fn("Threads.sendSwitching")(function* <E>(
+        lead: Thread,
+        threadId: string,
+        input: SentMessage,
+        choose: (thread: Thread) => Effect.Effect<ThreadModelChoice, E>,
+      ) {
+        const { thread: target } = yield* findStartedBy(
+          lead,
+          threadId,
+          "You didn't start that Thread, so you can't change what runs it. Send the message without harness, model and effort.",
+        )
+
+        yield* refuseMessage(lead, target)
+
+        const choice = yield* choose(target)
+
+        return yield* settling.whileLeadGoes(
+          lead.id,
+          writeTo(threadId, findUnasked(threadId), () =>
+            changeModel(threadId, choice).pipe(
+              Effect.andThen(turns.send(threadId, writtenByAgent(input, messageFrom(lead)))),
+            ),
+          ),
+        )
+      })
+
       const readImages = Effect.fn("Threads.readImages")(function* (
         threadId: string,
         paths: ReadonlyArray<string>,
@@ -2300,6 +2338,7 @@ export class Threads extends Context.Service<
           find(threadId).pipe(Effect.andThen(notes.remove(threadNotes(threadId), noteId))),
         steer,
         steerFrom,
+        sendSwitching,
         cancelQueued: (threadId, queuedId) =>
           find(threadId).pipe(
             Effect.andThen(
