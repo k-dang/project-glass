@@ -1,5 +1,6 @@
 import { SqliteClient, SqliteMigrator } from "@effect/sql-sqlite-node"
 import { assert, it } from "@effect/vitest"
+import type { AgentHarness } from "@glass/contracts"
 import { DateTime, Effect, Layer, Predicate } from "effect"
 import { SqlClient } from "effect/sql"
 import { randomUUID } from "node:crypto"
@@ -68,7 +69,10 @@ it.live("copies each scaled ending into independent histories without logging se
     )
     assert.deepEqual(logs, [])
 
-    const threads = yield* sql<{ id: string }>`SELECT id FROM thread ORDER BY created_at`
+    const threads = yield* sql<{
+      id: string
+      harness: AgentHarness
+    }>`SELECT id, harness FROM thread ORDER BY created_at`
 
     const nextGroup = 50
 
@@ -84,6 +88,7 @@ it.live("copies each scaled ending into independent histories without logging se
         assert.deepEqual(turn, {
           ...source,
           id: turn.id,
+          ranOn: { harness: threads[index + nextGroup]!.harness, model: null },
           sentAt: DateTime.add(source.sentAt, { hours: nextGroup }),
           ended: { ...source.ended!, at: DateTime.add(source.ended!.at, { hours: nextGroup }) },
           parts: source.parts.map((part) =>
