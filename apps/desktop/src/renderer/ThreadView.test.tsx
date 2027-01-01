@@ -2214,7 +2214,7 @@ it("shows each open PR of a Thread, and folds the ended ones", async () => {
     },
   })
 
-  await screen.findByRole("link", { name: "Open PR #266, checks passing, and 3 more" })
+  await screen.findByRole("button", { name: "4 PRs, #265 checks failing" })
   await user.click(screen.getByRole("button", { name: "Details" }))
 
   await screen.findByRole("link", { name: "Track it, PR #265, checks failing" })
@@ -2224,6 +2224,37 @@ it("shows each open PR of a Thread, and folds the ended ones", async () => {
   await user.click(screen.getByRole("button", { name: "Show 2 more" }))
   await screen.findByRole("link", { name: "Add contracts, PR #264, merged" })
   screen.getByRole("link", { name: "Try it, PR #267, closed" })
+})
+
+it("lists a Thread's PRs from the header under the most urgent status, and opens the one picked", async () => {
+  const { user } = mount({
+    handlers: {
+      WatchThreadPullRequests: () =>
+        Stream.succeed([
+          listedPullRequest(
+            264,
+            "Add contracts",
+            PullRequestMerged.make({ mergedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z") }),
+          ),
+          listedPullRequest(265, "Track it", { ...openWith("passing"), changesRequested: true }),
+          listedPullRequest(266, "Show it", openWith("running")),
+          listedPullRequest(267, "Try it", { ...openWith("passing"), mergeConflict: null }),
+        ]),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "4 PRs, #265 changes requested" }))
+
+  const menu = within(await screen.findByRole("dialog", { name: "Pull requests" }))
+  menu.getByRole("link", { name: "#266 Show it, Checks running" })
+  menu.getByRole("link", { name: "#267 Try it, Checks passing" })
+  expect(menu.queryByRole("link", { name: /Add contracts/ })).toBeNull()
+  await user.click(menu.getByRole("button", { name: "Show 1 more" }))
+  await menu.findByRole("link", { name: "#264 Add contracts, Merged" })
+
+  await user.click(menu.getByRole("link", { name: "#265 Track it, Changes requested" }))
+  await screen.findByRole("tab", { name: "#265" })
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Pull requests" })).toBeNull())
 })
 
 it("marks a PR's tab as merged when another Thread's PR list says so, and keeps it after that Thread is removed", async () => {

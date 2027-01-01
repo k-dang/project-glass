@@ -1,51 +1,16 @@
 import {
-  type PullRequestOpen,
   type PullRequestRef,
   referenceKey,
   repositoryKey,
   type ThreadPullRequestState,
 } from "@glass/contracts"
-import { Array as Arr, Match, Order } from "effect"
+import { Array as Arr, Order } from "effect"
 import { Atom } from "effect/reactivity"
-import { CircleDashed, GitPullRequestDraft } from "lucide-react"
-import { busyThreadsAtom, pullRequestOpenLook, workingLook } from "./standing"
-import {
-  changesRequestedLabel,
-  checksLabels,
-  closedLabel,
-  conflictsLabel,
-  mergedLabel,
-  type StatusLabel,
-} from "./status"
+import { statusOf } from "./pullRequestUrgency"
+import { busyThreadsAtom } from "./standing"
+import type { StatusLabel } from "./status"
 import { isOpen } from "./ThreadPullRequest"
 import { threadsOfLeadAtom, pullRequestsOfThreadAtom } from "./threadsArea"
-
-export const openStatus = (
-  { checks, isDraft, mergeConflict, changesRequested }: Omit<PullRequestOpen, "_tag" | "head">,
-  threadIsWorking: boolean,
-): StatusLabel => {
-  if (mergeConflict === true) return conflictsLabel
-
-  if (checks === "failing") return { ...checksLabels.failing, label: "Checks failing" }
-
-  if (changesRequested) return changesRequestedLabel
-
-  if (isDraft) return { label: "Draft", icon: GitPullRequestDraft, tone: "text-muted-foreground" }
-
-  if (threadIsWorking) return { ...workingLook, label: "Thread still working" }
-
-  if (checks === "running") return { ...checksLabels.running, label: "Checks running" }
-
-  if (checks === "unavailable" && mergeConflict === null)
-    return { ...checksLabels.unavailable, label: "Checks unavailable" }
-
-  if (mergeConflict === null)
-    return { label: "Conflicts unknown", icon: CircleDashed, tone: "text-muted-foreground" }
-
-  return checks === "passing"
-    ? { ...checksLabels.passing, label: "Checks passing" }
-    : { ...pullRequestOpenLook, label: "Open" }
-}
 
 export interface LeadPullRequest {
   readonly ref: PullRequestRef
@@ -70,13 +35,6 @@ export const pullRequestsOfLeadAtom = Atom.family((leadId: string) =>
         .map(({ ref }) => referenceKey(ref)),
     )
 
-    const statusOf = (ref: PullRequestRef, state: ThreadPullRequestState) =>
-      Match.valueTags(state, {
-        Open: (open) => openStatus(open, workedOn.has(referenceKey(ref))),
-        Merged: () => mergedLabel,
-        Closed: () => closedLabel,
-      })
-
     const unique = new Map(
       get(threadsOfLeadAtom(leadId))
         .flatMap(({ id }) => pullRequestsOf(id))
@@ -88,7 +46,7 @@ export const pullRequestsOfLeadAtom = Atom.family((leadId: string) =>
         ref,
         title,
         state,
-        status: statusOf(ref, state),
+        status: statusOf(state, workedOn.has(referenceKey(ref))),
       })),
       inOrder,
     )
