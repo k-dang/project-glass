@@ -76,7 +76,7 @@ import {
   supportedThinkingLevels,
   userEffortSettings,
 } from "./piEfforts"
-import { copyFlags } from "./piCopy"
+import { copyFlags, hasSession } from "./piCopy"
 import { piFilesFolder, removeUnusedFiles, storedFile } from "./piFiles"
 import type { WrittenSkills } from "./sentSkills"
 import { type ListedCommand, listedSkill, withSkills } from "./piSkills"
@@ -315,8 +315,10 @@ export const piAdapter = (command: string) =>
         ),
       )
 
+      const saved = yield* hasSession(folder, thread)
+
       const copied =
-        setup.copy === undefined
+        saved || setup.copy === undefined
           ? []
           : yield* copyFlags(folder, thread, setup.copy).pipe(
               Effect.provideService(FileSystem.FileSystem, fs),
@@ -545,6 +547,7 @@ export const piAdapter = (command: string) =>
       })
 
       return {
+        fresh: !saved && setup.copy === undefined,
         closed: turns.closed,
         stopped: turns.stopped,
         runningTurn: Effect.sync(() => {

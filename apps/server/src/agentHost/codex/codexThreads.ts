@@ -121,18 +121,20 @@ export const openCodexThread = Effect.fnUntraced(function* (
     check: Effect.gen(function* () {
       const saved = yield* savedId(fs, file)
 
-      const opened =
-        (saved === null ? null : yield* resumed(server, opening, saved)) ??
-        (yield* copy === undefined
-          ? server
-              .request(
-                "thread/start",
-                dynamicTools.length === 0 ? opening : { ...opening, dynamicTools },
-              )
-              .pipe(couldntOpen)
-          : copied(copy))
+      const earlier = saved === null ? null : yield* resumed(server, opening, saved)
 
-      return { saved, id: opened.thread.id }
+      if (earlier !== null) return { saved, id: earlier.thread.id, fresh: false }
+
+      const opened = yield* copy === undefined
+        ? server
+            .request(
+              "thread/start",
+              dynamicTools.length === 0 ? opening : { ...opening, dynamicTools },
+            )
+            .pipe(couldntOpen)
+        : copied(copy)
+
+      return { saved, id: opened.thread.id, fresh: copy === undefined }
     }),
     save: ({ saved, id }) =>
       id === saved
@@ -140,6 +142,6 @@ export const openCodexThread = Effect.fnUntraced(function* (
         : writeDataFile(fs, file, id).pipe(
             failure("Glass couldn't save the Codex thread ID. Try again."),
           ),
-    apply: ({ id }) => Effect.succeed(id),
+    apply: ({ id, fresh }) => Effect.succeed({ id, fresh }),
   })
 })

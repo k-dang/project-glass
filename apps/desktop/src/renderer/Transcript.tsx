@@ -56,6 +56,7 @@ import { waitingLook } from "./standing"
 import { threadColumn } from "./threadColumn"
 import type { ThreadWithLead } from "./Leads"
 import { LeadHandoff } from "./LeadHandoff"
+import { ContextHandoffLine, contextHandoffs } from "./ContextHandoffLine"
 import {
   type Chain,
   LeadUpdate,
@@ -133,6 +134,7 @@ export function Transcript(props: {
   const sentTurn = sent.turn
   const chains = chainsOf(sentTurn === undefined ? props.turns : [...props.turns, sentTurn])
   const rows = transcriptRows(chains, props.lead, backgroundCalls, isShown)
+  const handoffs = contextHandoffs(props.turns)
   const sought = useAtomValue(soughtQuoteAtom(useThreadAtoms().composerKey))
 
   const hasPainted = useHasPainted(rows.length > 0)
@@ -203,9 +205,11 @@ export function Transcript(props: {
               {(showsAll ? rows : rows.slice(-FIRST_ROWS)).map((row) => {
                 const latest = row === rows.at(-1)
                 const { id } = turnsOf(row)[0]
+                const handoff = turnsOf(row).flatMap((turn) => handoffs.get(turn.id) ?? [])[0]
 
                 return (
                   <RevealsHidden key={id} value={row === soughtRow}>
+                    {handoff !== undefined && <ContextHandoffLine {...handoff} />}
                     {"chain" in row ? (
                       <TurnChain
                         lead={props.lead ?? null}

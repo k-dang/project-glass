@@ -35,6 +35,7 @@ import type {
   StartedSession,
 } from "./adapter"
 import type { DeliveredMessage, DeliveredTurn } from "./deliveredMessage"
+import { hasBlock } from "../prompt"
 import { HostGlassTools } from "./HostGlassTools"
 import { HostHarnesses } from "./HostHarnesses"
 import {
@@ -133,6 +134,7 @@ export class HostThreads extends Context.Service<
       const threadScopes = yield* Scope.fork(hostScope, "parallel")
       const running = new Map<string, Running>()
       const untoldLeftOut = new Map<string, string>()
+      const untoldFresh = new Map<string, AgentHarness>()
       const runningTurns = yield* SubscriptionRef.make<ReadonlyMap<string, string>>(new Map())
 
       const setTurn = (threadId: string, turnId: string | null) =>
@@ -232,7 +234,7 @@ export class HostThreads extends Context.Service<
           const current = running.get(threadId)
 
           if (current !== undefined) {
-            if (!(yield* current.session.stopped)) {
+            if (current.harness === harness && !(yield* current.session.stopped)) {
               yield* current.touch
 
               return "alreadyRunning" as const
@@ -275,6 +277,9 @@ export class HostThreads extends Context.Service<
           }
 
           running.set(threadId, thread)
+
+          if (session.fresh) untoldFresh.set(threadId, harness)
+
           yield* idle.touch
 
           yield* session.closed.pipe(
@@ -327,9 +332,14 @@ export class HostThreads extends Context.Service<
                   thread: sideChatOf,
                   runningTurn: withThread(
                     sideChatOf,
-                    Effect.suspend(
-                      () => running.get(sideChatOf)?.session.runningTurn ?? Effect.succeed(null),
-                    ),
+                    Effect.gen(function* () {
+                      const beside = running.get(sideChatOf)
+                      const turn = beside === undefined ? null : yield* beside.session.runningTurn
+
+                      return turn !== null && beside?.harness !== harness
+                        ? { ...turn, mark: null }
+                        : turn
+                    }),
                   ),
                   leavesOut: (turnId) =>
                     Effect.sync(() => {
@@ -355,7 +365,10 @@ ${leadNotesInstructions}`
           }),
         ).pipe(Effect.tapError(() => harnesses.recheck(harness)))
 
-        return { leftOut: untoldLeftOut.get(threadId) ?? null }
+        return {
+          leftOut: untoldLeftOut.get(threadId) ?? null,
+          fresh: untoldFresh.get(threadId) === harness,
+        }
       })
 
       const startGlobalChat = Effect.fn("HostThreads.startGlobalChat")(function* ({
@@ -394,7 +407,7 @@ ${leadNotesInstructions}`
                     Effect.gen(function* () {
                       const thread = running.get(threadId)
 
-                      return thread === undefined || (yield* thread.session.stopped)
+                      return thread?.harness !== harness || (yield* thread.session.stopped)
                         ? Option.none()
                         : Option.some(yield* thread.session.commands)
                     }),
@@ -424,7 +437,15 @@ ${leadNotesInstructions}`
             yield* thread.session.startTurn(turnId, message).pipe(
               Effect.tap((outcome) =>
                 Effect.sync(() => {
-                  if (outcome === "taken") untoldLeftOut.delete(threadId)
+                  if (outcome !== "taken") return
+
+                  untoldLeftOut.delete(threadId)
+
+                  const handedToCommand =
+                    message.message.startsWith("/") && hasBlock(message.prompt, "glass_handoff")
+
+                  if (untoldFresh.get(threadId) === thread.harness && !handedToCommand)
+                    untoldFresh.delete(threadId)
                 }),
               ),
               Effect.uninterruptible,

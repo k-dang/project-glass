@@ -1,4 +1,5 @@
 import {
+  type AgentHarness,
   AgentModels,
   AgentStatusesChanged,
   expireRequest,
@@ -129,11 +130,13 @@ const skillCommands = (written: ReadonlyArray<WrittenSkills>) =>
     }),
   )
 
+export const handoffTo = (turnId: string) => `handoff-${turnId}`
+
 export const REFUSED_MESSAGE = "refuse this"
 
 const stubbornTask = "stubborn"
 
-export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
+export const scriptedAdapter = (gates: string, harness: AgentHarness): PiHarnessAdapter => {
   const currentStart = join(gates, "global-start.json")
   const previousStart = join(gates, "previous-global-start.json")
 
@@ -154,6 +157,7 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
   ) =>
     Effect.gen(function* () {
       const scope = yield* Scope.Scope
+      const saved = join(gates, `session-${harness}-${thread}`)
       const copiedBeside = copy === undefined ? null : yield* copy.runningTurn
 
       if (copy !== undefined) yield* copy.leavesOut(copiedBeside?.id ?? null)
@@ -296,6 +300,9 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
         Effect.gen(function* () {
           const prompt = promptText(sent)
           const update = Predicate.isTagged(context, "Update")
+
+          if (prompt.includes("<glass_handoff>"))
+            writeFileSync(join(gates, handoffTo(turnId)), prompt)
 
           const scripted = update ? scriptedUpdateCall.exec(prompt) : scriptedCall.exec(message)
 
@@ -494,12 +501,15 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
         })
 
       return {
+        fresh: copy === undefined && !existsSync(saved),
         configure: () => Effect.void,
         startTurn: (turnId, message) => {
           if (message.message === REFUSED_MESSAGE)
             return end(turnId, TurnFailed.make({ reason: "Refused" })).pipe(
               Effect.as("notTaken" as const),
             )
+
+          writeFileSync(saved, "")
 
           return begin(
             turnId,

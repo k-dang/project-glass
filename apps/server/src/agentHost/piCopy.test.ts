@@ -10,7 +10,7 @@ import { lastUserText } from "../../test/fakeModelProvider"
 import { isolatedHome, stubHome } from "../../test/harness"
 import { livePi } from "../../test/livePi"
 import type { RunningTurn, SessionCopy } from "./adapter"
-import { copyFlags } from "./piCopy"
+import { copyFlags, hasSession } from "./piCopy"
 
 const usage = {
   input: 0,
@@ -137,10 +137,7 @@ for (const { when, running, meanwhile, has, lacks, leftOut } of [
       for (const text of lacks) assert.notInclude(copied, text)
       assert.deepStrictEqual(leavesOut, [leftOut])
 
-      assert.deepStrictEqual(
-        yield* copyFlags(home, "side", copyFrom(original.getSessionId(), null)),
-        [],
-      )
+      assert.isTrue(yield* hasSession(home, "side"))
     }).pipe(Effect.provide(NodeFileSystem.layer)),
   )
 

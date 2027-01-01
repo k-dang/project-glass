@@ -56,18 +56,22 @@ const blockTags = [
   "last_message",
   "glass_side_chat",
   "glass_running_turn",
+  "glass_handoff",
 ] as const
 
 type BlockTag = (typeof blockTags)[number]
 
 const anyBlockTag = new RegExp(`<(/?)(${blockTags.join("|")})\\b`, "gi")
 
-const withoutBlockTags = (text: string) => text.replaceAll(anyBlockTag, "&lt;$1$2")
+export const withoutBlockTags = (text: string) => text.replaceAll(anyBlockTag, "&lt;$1$2")
 
 const opening = (tag: BlockTag, attributes = "") =>
   `<${tag}${attributes === "" ? "" : ` ${attributes}`}>`
 
 const closing = (tag: BlockTag) => `</${tag}>`
+
+export const hasBlock = ({ blocks }: Prompt, tag: BlockTag) =>
+  blocks.some((text) => text.startsWith(opening(tag)))
 
 export const block = (tag: BlockTag, lines: ReadonlyArray<string>) =>
   [opening(tag), ...lines, closing(tag)].join("\n")
@@ -308,8 +312,8 @@ const contextBlock = (context: TurnContext) =>
     QuestionAnswered: ({ lead }) =>
       block("glass_context", [
         lead === undefined
-          ? "This message is the user's answer to the Question you asked and worked on without."
-          : `This message is your Lead ${withoutBlockTags(lead)}'s answer to the Question you asked and worked on without. It didn't come from the user.`,
+          ? "This message is the user's answer to a Question this Thread's agent asked and worked on without."
+          : `This message is your Lead ${withoutBlockTags(lead)}'s answer to a Question this Thread's agent asked and worked on without. It didn't come from the user.`,
       ]),
     AgentMessage: ({ sender }) =>
       block("glass_context", [
@@ -533,7 +537,13 @@ const setupBlock = ({ command, output, failure }: FailedSetup) =>
         ]),
   ])
 
-const startedByBlock = ({ lead, rules }: { readonly lead: string; readonly rules: string }) =>
+export const startedByBlock = ({
+  lead,
+  rules,
+}: {
+  readonly lead: string
+  readonly rules: string
+}) =>
   block("glass_notes", [
     `The Lead "${withoutBlockTags(lead)}" started you. It keeps Notes, text files Glass stores that it and the Threads it started share: list_notes lists them, read_note reads one, and write_note writes one. Read the Notes that bear on your task before you begin, and write to one only when your task or the Rules call for it. The Lead chooses which learnings to keep. If you learned something a later Thread would likely go wrong without and couldn't quickly find in the code, tests, docs or PRs, add it in a sentence at the end of your reply. Usually there is nothing to add. Save finished writing it asked for with save_glass_doc. The Mandate Note says what the Lead covers; only the Lead and the user can change it or the Rules.`,
     rules.trim() === ""
@@ -550,6 +560,7 @@ export const prompt = (
     feedback = [],
     mandate = null,
     leftOut = null,
+    handoff = [],
     failedSetup = null,
   }: {
     readonly threadId: string
@@ -557,6 +568,7 @@ export const prompt = (
     readonly feedback?: ReadonlyArray<FeedbackNote>
     readonly mandate?: LeadMandate | null
     readonly leftOut?: Turn | null
+    readonly handoff?: ReadonlyArray<string>
     readonly failedSetup?: FailedSetup | null
   },
 ): Prompt => {
@@ -587,6 +599,7 @@ export const prompt = (
     mentionsModel ? modelsBlock : null,
     mandate === null ? null : mandateBlock(mandate),
     leftOut === null ? null : leftOutBlock(leftOut),
+    ...handoff,
     failedSetup === null ? null : setupBlock(failedSetup),
   ]
 

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { TextPart, type Turn, TurnDone } from "@glass/contracts"
+import { type AgentHarness, TextPart, type Turn, TurnDone } from "@glass/contracts"
 import { act, cleanup, render, screen } from "@testing-library/react"
 import { DateTime } from "effect"
 import { afterEach, expect, it, vi } from "vite-plus/test"
@@ -57,4 +57,33 @@ it("opens a long transcript at its last rows, then shows the rest while its agen
 
   expect(rows()).toBe(12)
   expect(showEarlier()).not.toBeNull()
+})
+
+it("shows a Context handoff above the first Turn another harness ran, and nowhere else", () => {
+  const ran = (id: string, harness: AgentHarness, model: string | null): Turn => ({
+    ...turn(id, `Reply ${id}`),
+    ranOn: { harness, model },
+  })
+
+  render(
+    <ThreadAtomsContext value={threadAtoms("agent-1")}>
+      <Transcript
+        turns={[
+          turn("before", "No record"),
+          ran("one", "claude-code", "opus"),
+          ran("two", "claude-code", "sonnet"),
+          ran("three", "codex", null),
+          ran("four", "codex", null),
+        ]}
+        earlierTurns={0}
+        onShowEarlier={() => {}}
+        status={null}
+      />
+    </ThreadAtomsContext>,
+  )
+
+  const line = screen.getByRole("note", { name: "Context handoff" })
+  expect(line.textContent).toContain("sonnet")
+  expect(line.textContent).toContain("Codex")
+  expect(line.nextElementSibling?.getAttribute("data-message-id")).toBe("three")
 })

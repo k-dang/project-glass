@@ -53,6 +53,8 @@ class OpenTurn {
   id: string | null = null
 }
 
+const opened = { leftOut: null, fresh: false }
+
 const unused = (method: string) => () => Effect.die(`This test does not call ${method}`)
 
 const hostThatStarts = (
@@ -112,6 +114,7 @@ const harness = (
     turnId: string,
   ) => Effect.Effect<void, HostThreadError | RpcClientError.RpcClientError> = () => Effect.void,
   restarted: Served["restarted"] = Effect.succeed({ kept: [], gone: ["agent-1"] }),
+  setUp: ClaimedThread["setUp"] = () => Effect.succeed(null),
 ) =>
   Effect.gen(function* () {
     const turns = yield* ThreadTurns
@@ -130,7 +133,7 @@ const harness = (
       harness: "claude-code",
       settings: { model: null, effort: null, permissionMode: null },
       mandate: Effect.succeed(null),
-      setUp: () => Effect.succeed(null),
+      setUp,
       prepareHost: Effect.succeed(client),
       connectedHost: Effect.succeedNone,
     }
@@ -172,7 +175,7 @@ const scripted = (scripts: { readonly [id: string]: Script }) =>
       threads.set(id, {
         id,
         withDelivery: identity,
-        ensureStarted: () => Effect.succeed(null),
+        ensureStarted: () => Effect.succeed(opened),
         harness: "claude-code",
         settings: { model: null, effort: null, permissionMode: null },
         mandate: Effect.succeed(null),
@@ -241,7 +244,7 @@ it.live("delivers a Turn that starts while Glass resumes its agent hosts", () =>
     const transcripts = yield* Transcripts
 
     const h = yield* harness(
-      () => Effect.succeed(null),
+      () => Effect.succeed(opened),
       undefined,
       transcripts
         .startOrQueue("agent-1", sent("Build it"))
@@ -260,7 +263,7 @@ it.live("fails a Turn whose harness won't start, then starts the next queued mes
     const h = yield* harness(() =>
       ++starts === 1
         ? Effect.fail(new ThreadError({ message: "No such folder" }))
-        : Effect.succeed(null),
+        : Effect.succeed(opened),
     )
 
     yield* h.turns.send("agent-1", sent("First"))
@@ -275,10 +278,30 @@ it.live("fails a Turn whose harness won't start, then starts the next queued mes
   }).pipe(Effect.provide(layer)),
 )
 
+it.live("doesn't start the harness of a Turn that was stopped while it was set up", () =>
+  Effect.gen(function* () {
+    const settingUp = yield* Deferred.make<void>()
+    const ready = yield* Deferred.make<null>()
+
+    const { turns, thread, delivered } = yield* harness(
+      () => Effect.die("It started the harness"),
+      undefined,
+      undefined,
+      () => Deferred.succeed(settingUp, undefined).pipe(Effect.andThen(Deferred.await(ready))),
+    )
+
+    yield* turns.send("agent-1", sent("First"))
+    yield* Deferred.await(settingUp)
+    yield* turns.stop(thread)
+    yield* Deferred.succeed(ready, null)
+    assert.deepStrictEqual(yield* delivered(1), ["superseded"])
+  }).pipe(Effect.scoped, Effect.provide(layer)),
+)
+
 it.live("marks a Turn the busy agent refused as undelivered", () =>
   Effect.gen(function* () {
     const h = yield* harness(
-      () => Effect.succeed(null),
+      () => Effect.succeed(opened),
       () => Effect.fail(new HostThreadError({ message: "Still working", agentBusy: true })),
     )
 
@@ -299,7 +322,7 @@ it.live("ignores a hand-over's late refusal once its Turn was cut off", () =>
     const release = yield* Deferred.make<void>()
 
     const h = yield* harness(
-      () => Effect.succeed(null),
+      () => Effect.succeed(opened),
       () =>
         Deferred.succeed(entered, undefined).pipe(
           Effect.andThen(Deferred.await(release)),
@@ -324,7 +347,7 @@ it.live("fails a Turn whose hand-over never left Glass, rather than cutting it o
     })
 
     const h = yield* harness(
-      () => Effect.succeed(null),
+      () => Effect.succeed(opened),
       () => Effect.fail(unsent),
     )
 
@@ -1186,7 +1209,7 @@ for (const { when, atStart, copied, afterCopy, told } of [
 
             if (afterCopy === "ends") yield* end
 
-            return copyHasTurn ? null : beside
+            return { leftOut: copyHasTurn ? null : beside, fresh: false }
           }),
         harness: "claude-code",
         settings: { model: null, effort: null, permissionMode: null },

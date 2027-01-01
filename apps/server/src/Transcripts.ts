@@ -1,6 +1,7 @@
 import {
   Thread,
   ThreadError,
+  type AgentHarness,
   type AgentEvent,
   answerMessage,
   answerRequest,
@@ -82,6 +83,7 @@ import {
   stepThread,
 } from "./threadState"
 import type { HostEvent } from "./agentHost/protocol"
+import type { UnseenTurns } from "./handoff"
 import type { SavedThrough } from "./hostJournal"
 import { type Held, WriteLock } from "./writeLock"
 import { givenBack, type OwedWork, owedWork } from "./cutOffTurns"
@@ -234,6 +236,10 @@ const decodeUnfinished = Schema.decodeUnknownEffect(
 
 const decodeCount = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ count: Schema.Int })))
 
+const decodeUnseen = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ since: Schema.Int, unseen: Schema.Int, byOthers: Schema.Int })),
+)
+
 const decodeTurnIds = Schema.decodeUnknownEffect(Schema.Array(Schema.Struct({ id: Schema.String })))
 
 const decodeMessages = Schema.decodeUnknownEffect(
@@ -284,6 +290,8 @@ const decodePositions = Schema.decodeUnknownEffect(
 )
 
 export const RECENT_TURNS = 20
+
+const HANDED_OVER_TURNS = 50
 
 interface Published {
   readonly threadId: string
@@ -415,6 +423,12 @@ export class Transcripts extends Context.Service<
       turns?: number,
       before?: string,
     ) => Effect.Effect<Transcript, ThreadError>
+    readonly unseenTurns: (
+      threadId: string,
+      turnId: string,
+      session: { readonly harness: AgentHarness; readonly fresh: boolean },
+    ) => Effect.Effect<UnseenTurns | null, ThreadError>
+    readonly lastSession: (threadId: string) => Effect.Effect<RanOn | null, ThreadError>
     readonly startedTurn: (threadId: string, turnId: string) => Effect.Effect<Turn, ThreadError>
     readonly loadEarlier: (threadId: string, before: string) => Effect.Effect<void, ThreadError>
     readonly advance: (
@@ -561,10 +575,9 @@ export class Transcripts extends Context.Service<
         )
       )`
 
-      const agentAnswered = sql`(
-        json_extract(t.ended, '$.ending._tag') IS 'Done'
-        OR EXISTS (SELECT 1 FROM thread_turn_part p WHERE p.turn_id = t.id)
-      )`
+      const replied = sql`EXISTS (SELECT 1 FROM thread_turn_part p WHERE p.turn_id = t.id)`
+
+      const agentAnswered = sql`(json_extract(t.ended, '$.ending._tag') IS 'Done' OR ${replied})`
 
       const lastTurnWhere = (threadId: string, condition: Statement.Fragment) => sql`
         SELECT t.rowid FROM thread_turn t
@@ -813,13 +826,18 @@ export class Transcripts extends Context.Service<
           Effect.map(([found]) => (found === undefined ? {} : ranOnOf(found))),
         )
 
-      const sessionRunsOn = (threadId: string) =>
+      const lastRanOn = (threadId: string, condition: Statement.Fragment) =>
         sql`
-          SELECT harness, model FROM thread_turn WHERE rowid = (${lastTurnWhere(threadId, agentAnswered)})
+          SELECT harness, model FROM thread_turn WHERE rowid = (${lastTurnWhere(threadId, condition)})
         `.pipe(
           Effect.flatMap(decodeRanOn),
-          Effect.flatMap(([last]) =>
-            last === undefined ? threadRunsOn(threadId) : Effect.succeed(ranOnOf(last)),
+          Effect.map(([last]) => last && ranOnOf(last)),
+        )
+
+      const sessionRunsOn = (threadId: string) =>
+        lastRanOn(threadId, agentAnswered).pipe(
+          Effect.flatMap((last) =>
+            last === undefined ? threadRunsOn(threadId) : Effect.succeed(last),
           ),
         )
 
@@ -1574,6 +1592,49 @@ export class Transcripts extends Context.Service<
         }
       })
 
+      const unseenTurns = Effect.fnUntraced(function* (
+        threadId: string,
+        turnId: string,
+        { harness, fresh }: { readonly harness: AgentHarness; readonly fresh: boolean },
+      ) {
+        const earlier = sql`t.rowid < (SELECT rowid FROM thread_turn WHERE id = ${turnId})`
+
+        const since = fresh
+          ? sql`0`
+          : sql`COALESCE((${lastTurnWhere(threadId, sql`${earlier} AND t.harness = ${harness} AND ${replied} AND t.message NOT LIKE '/%'`)}), 0)`
+
+        const [found] = yield* sql`
+          SELECT ${since} AS since, COUNT(*) AS unseen,
+            COUNT(CASE WHEN t.harness <> ${harness} THEN 1 END) AS byOthers
+          FROM thread_turn t
+          WHERE t.thread_id = ${threadId} AND ${earlier} AND t.rowid > ${since}
+        `.pipe(Effect.flatMap(decodeUnseen))
+
+        if (found === undefined || (found.byOthers === 0 && !fresh)) return null
+
+        const { turns } = yield* pageOf(
+          threadId,
+          yield* turnsBefore(threadId, Math.min(found.unseen, HANDED_OVER_TURNS), turnId),
+        )
+
+        if (!Arr.isReadonlyArrayNonEmpty(turns)) return null
+
+        const missed = { turns, earlier: found.unseen - turns.length, current: turnId }
+
+        if (found.since > 0) return { ...missed, first: null }
+
+        const [opening, next] = yield* sql`
+          ${pagedTurns} WHERE thread_id = ${threadId} ORDER BY rowid LIMIT 2
+        `.pipe(Effect.flatMap(decodePagedTurns))
+
+        const [first] = (yield* pageOf(threadId, opening === undefined ? [] : [opening])).turns
+
+        return {
+          ...missed,
+          first: first === undefined ? null : { turn: first, next: next?.id ?? turnId },
+        }
+      })
+
       const turnWithId = (threadId: string, turnId: string) =>
         withThread(
           threadId,
@@ -1727,6 +1788,16 @@ export class Transcripts extends Context.Service<
           ),
         read: (threadId, turns, before) =>
           stored("read a transcript")(withThread(threadId, snapshot(threadId, turns, before))),
+        unseenTurns: (threadId, turnId, session) =>
+          stored("read the Turns an agent hasn't seen")(
+            withThread(threadId, unseenTurns(threadId, turnId, session)),
+          ),
+        lastSession: (threadId) =>
+          stored("read what ran a Thread's last Turn")(
+            lastRanOn(threadId, sql`t.ended IS NOT NULL AND ${replied}`).pipe(
+              Effect.map((last) => last?.ranOn ?? null),
+            ),
+          ),
         startedTurn: (threadId, turnId) =>
           Stream.unwrap(
             Effect.map(PubSub.subscribe(published), (live) =>

@@ -2,7 +2,6 @@
 import { RegistryContext } from "@effect/atom-react"
 import { createAgent } from "@ui-sdk/react/agent"
 import {
-  emptyTranscript,
   isWaiting,
   type BackgroundTask,
   mentionsIn,
@@ -59,6 +58,8 @@ import {
   StandingWaiting,
   StandingWorking,
   type ThreadStanding,
+  type ThreadModelChoice,
+  emptyTranscript,
   TurnDone,
   TurnEnded,
   TurnFailed,
@@ -2535,10 +2536,67 @@ it("changes the open Thread's model from the composer, closing the picker", asyn
   await user.click(await modelOption("Thinker"))
 
   await waitFor(() =>
-    expect(changes).toEqual([{ threadId: thread.id, model: "glass-test/thinker", effort: null }]),
+    expect(changes).toEqual([
+      { threadId: thread.id, harness: "pi", model: "glass-test/thinker", effort: null },
+    ]),
   )
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   expect(await screen.findByRole("button", { name: "pi: Thinker" })).toBeTruthy()
+})
+
+it("switches the Thread to another harness, and lists that harness's commands", async () => {
+  const changes: Array<ThreadModelChoice & { readonly threadId: string }> = []
+  const shown = Effect.runSync(SubscriptionRef.make([thread]))
+
+  const { user } = mount({
+    handlers: {
+      WatchThreads: () => SubscriptionRef.changes(shown).pipe(threadChanges),
+      ChangeThreadModel: (change) => {
+        changes.push(change)
+        const switched = new Thread({ ...threadFields, harness: change.harness ?? "pi" })
+
+        return SubscriptionRef.set(shown, [switched]).pipe(Effect.as(switched))
+      },
+      ListThreadCommands: () =>
+        Effect.succeed([{ name: `${changes.at(-1)?.harness ?? "pi"}-greet`, description: "" }]),
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            ...emptyTranscript,
+            turns: [
+              {
+                id: "turn-1",
+                ranOn: { harness: "pi", model: null },
+                message: "Say hello",
+                images: [],
+                context: null,
+                feedback: [],
+                sentAt,
+                ended: { at: sentAt, ending: TurnDone.make({}) },
+                parts: [],
+              },
+            ],
+            backgroundTasks: [backgroundTask("task-1", "command", "npm run watch", "call-1")],
+          }),
+        ),
+    },
+  })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await user.type(composer, "/")
+  await screen.findByRole("option", { name: /pi-greet/ })
+  await user.click(await screen.findByRole("button", { name: "pi: gpt-test" }))
+  await user.click(await screen.findByRole("button", { name: "Codex" }))
+
+  expect(
+    await screen.findByText("Codex takes over with your next message. Background tasks will stop."),
+  ).toBeTruthy()
+  expect(changes).toEqual([{ threadId: thread.id, harness: "codex", model: null, effort: null }])
+
+  await user.keyboard("{Escape}")
+  await user.click(composer)
+  await user.keyboard("{Backspace}/")
+  await screen.findByRole("option", { name: /codex-greet/ })
 })
 
 const backgroundTask = (

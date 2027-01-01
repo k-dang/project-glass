@@ -143,6 +143,13 @@ export const ModelChoice = Schema.Struct({
 
 export type ModelChoice = typeof ModelChoice.Type
 
+export const ThreadModelChoice = Schema.Struct({
+  ...ModelChoice.fields,
+  harness: AgentHarness,
+})
+
+export type ThreadModelChoice = typeof ThreadModelChoice.Type
+
 export const GoneReach = Schema.Literals(["expired", "deleted"])
 
 export type GoneReach = typeof GoneReach.Type

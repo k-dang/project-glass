@@ -16,6 +16,7 @@ export interface RunningTurn {
 }
 
 export interface HarnessSession {
+  readonly fresh: boolean
   readonly commands: Effect.Effect<ReadonlyArray<AgentCommand>, HostThreadError>
   readonly configure: (settings: TurnSettings) => Effect.Effect<void, HostThreadError>
   readonly startTurn: (
