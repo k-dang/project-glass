@@ -233,7 +233,7 @@ export function transcriptRows(
       Predicate.isTagged(context, "DecisionAnswered") &&
       !steeredByUser(parts)
     ) {
-      if (ended === null)
+      if (ended === null && !parts.some(isWaiting))
         rows.push({
           running: {
             ...turn,
@@ -243,7 +243,7 @@ export function transcriptRows(
           },
           lead,
         })
-      else if (Predicate.isTagged(ended.ending, "Done"))
+      else if (ended !== null && Predicate.isTagged(ended.ending, "Done"))
         fold({ id, sentAt, ended, message, context, parts, reply: [] })
       else rows.push({ chain })
 
@@ -431,7 +431,7 @@ export function BackgroundUpdate({
     <LeadFold
       title={
         <>
-          {ended === null && !parts.some(isWaiting) && (
+          {ended === null && (
             <>
               <LoaderCircle
                 aria-hidden

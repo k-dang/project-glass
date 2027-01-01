@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import {
+  QuestionPart,
   DecisionAnswered,
   SteerPart,
   TextPart,
@@ -67,4 +68,24 @@ it("leaves out the reply to an answered Decision while the Lead writes it", () =
 
 it("shows a running answer you typed into as a normal Turn", () => {
   expect(rowOf([steer(null)], null)).toHaveProperty("chain")
+})
+
+it("shows a running answer that waits on a request as a normal Turn", () => {
+  const asks = QuestionPart.make({
+    requestId: "ask",
+    questions: [
+      {
+        header: null,
+        question: "Move it?",
+        detail: null,
+        options: [],
+        multiSelect: false,
+        freeText: true,
+      },
+    ],
+    status: "waiting",
+    answers: null,
+  })
+
+  expect(rowOf([asks], null)).toHaveProperty("chain")
 })
