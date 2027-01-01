@@ -1,6 +1,7 @@
 import {
   type AgentReviewFailure,
   type AgentReviewState,
+  type EventKind,
   PullRequestRef,
   ThreadError,
   threadEventKinds,
@@ -131,7 +132,7 @@ const pullRequestOf = ({ owner, repo, number }: ReviewRow) =>
 export interface Starter {
   readonly startedBy: string
   readonly sessionId: string
-  readonly hearsBack: boolean
+  readonly canHearBack: boolean
 }
 
 const stored = storedOr(
@@ -158,6 +159,13 @@ const threadState = (ended: TurnEnd | undefined, waiting: boolean): StartedState
 
 const leadThreadKinds = threadEventKinds.filter((kind) => kind !== "ThreadWaiting")
 
+const untilDoneKinds = [
+  "ThreadFinished",
+  "ThreadFailed",
+  "ThreadAsked",
+  "ThreadWaiting",
+] as const satisfies ReadonlyArray<EventKind>
+
 const reviewStates: Record<AgentReviewState["job"]["status"], StartedState> = {
   idle: "failed",
   waiting: "running",
@@ -175,6 +183,7 @@ export class StartedWork extends Context.Service<
       starter: Starter,
       threadId: string,
       actedAt: DateTime.Utc,
+      tellMeWhenDone: boolean,
     ) => Effect.Effect<void, ThreadError>
     readonly startedAgentReview: (
       starter: Starter,
@@ -213,18 +222,13 @@ export class StartedWork extends Context.Service<
           { concurrency: "unbounded" },
         ).pipe(stored("read started work"))
 
-      const threadKindsFor = (startedBy: string) =>
-        threads
-          .findLead(startedBy)
-          .pipe(
-            Effect.match({ onFailure: () => threadEventKinds, onSuccess: () => leadThreadKinds }),
-          )
+      const isLead = (threadId: string) => threads.findLead(threadId).pipe(Effect.isSuccess)
 
       const reviewNow = (row: ReviewRow) =>
         agentReviews.watch(pullRequestOf(row)).pipe(Stream.runHead, Effect.map(Option.getOrThrow))
 
       return StartedWork.of({
-        linkThread: ({ startedBy, sessionId, hearsBack }, threadId, actedAt) =>
+        linkThread: ({ startedBy, sessionId, canHearBack }, threadId, actedAt, tellMeWhenDone) =>
           Effect.gen(function* () {
             if ((yield* threads.startedBy(startedBy)) === threadId) return
 
@@ -237,16 +241,21 @@ export class StartedWork extends Context.Service<
               ON CONFLICT DO NOTHING
             `.pipe(stored("save a started Thread"))
 
-            if (!hearsBack) return
+            if (!canHearBack) return
+
+            const byLead = yield* isLead(startedBy)
+
+            if (!byLead && !tellMeWhenDone) return
+
+            const following = byLead
+              ? { kinds: leadThreadKinds, untilReply: yield* isLead(threadId) }
+              : { kinds: untilDoneKinds, untilReply: true }
 
             yield* subscriptions.follow(startedBy, {
               subject: ThreadSubject.make({ threadId }),
-              kinds: yield* threadKindsFor(startedBy),
               note: askedWith ?? "",
               since: actedAt,
-              untilReply: yield* threads
-                .findLead(threadId)
-                .pipe(Effect.match({ onFailure: () => false, onSuccess: () => true })),
+              ...following,
             })
           }),
         startedAgentReview: ({ startedBy, sessionId }, pullRequest, actedAt) =>

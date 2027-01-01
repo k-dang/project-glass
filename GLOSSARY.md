@@ -183,10 +183,11 @@ _Avoid_: Integration, feed, provider (a Sandbox provider makes Sandboxes)
 **Subscription**:
 A standing instruction that a Thread be told about the Events on one subject, such as a PR or a
 Thread it started, with a note in plain words on what to do about them. A Thread's agent makes one
-for itself, Glass makes one for a Thread that starts another and one for a Thread a Lead started, to
-the PR it opens, and the user can turn one on for a Thread's open PR. One about a PR ends after a few
-Updates in a row without a word from the user, and stays off until someone turns it on again. The
-Global chat has none.
+for itself, or asks for one when it starts or messages another Thread, which ends once that Thread
+next finishes or fails. Glass makes one for a Lead to each Thread it starts or messages, and one for a Thread a
+Lead started, to the PR it opens, and the user can turn one on for a Thread's open PR. One about a
+PR ends after a few Updates in a row without a word from the user, and stays off until someone turns
+it on again. The Global chat has none.
 _Avoid_: Watch, trigger, rule, hook
 
 **Update**:
@@ -295,12 +296,13 @@ ends the current Session and begins the next; an ended Session stays readable bu
 _Avoid_: Past chat, Past conversation, history, archived chat
 
 **Started work update**:
-An Update carrying the Events of a Thread another Thread started: it finished (for the first time, in
-answer to a message, or in a Turn that background work started), failed, asks a Question, one of its PRs
-merged or closed, or, unless the starter is a Lead, it waits on a Permission request. A Turn that ends with
-subagents still running isn't a finish, but one that leaves only commands running is. A Lead hears of a
-finish once the checks on that Thread's open PRs have ended, or after 15 minutes. Messaging a Thread counts
-as starting work, except when a Thread messages the one that started it.
+An Update carrying the Events of a Thread that a Lead started, or that another Thread started and
+asked to hear about: it finished (for the first time, in answer to a message, or in a Turn that
+background work started), failed, asks a Question, or, for a Lead, one of its PRs merged or closed,
+or, for another Thread, it waits on a Permission request. A Turn that ends with subagents still
+running isn't a finish, but one that leaves only commands running is. A Lead hears of a finish once
+the checks on that Thread's open PRs have ended, or after 15 minutes. Messaging a Thread counts as
+starting work, except when a Thread messages the one that started it.
 _Avoid_: Global chat update, notification, event, wake-up
 
 **Lead**:

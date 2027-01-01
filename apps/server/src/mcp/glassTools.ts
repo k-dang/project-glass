@@ -293,6 +293,13 @@ const ImagePaths = Schema.optionalKey(
   }),
 )
 
+const TellMeWhenDone = Schema.optionalKey(
+  Schema.Boolean.annotate({
+    description:
+      "true sends you an Update when the Thread next finishes or fails, and when it waits on the user before that, then no more. Set it only when your own task goes on with the result, or the user asked you to report back: the user already sees every Thread in Glass. A Lead always hears from the Threads it starts or messages, though from another Lead only once. The Global chat, a side chat and outside agents never do, and nobody hears from the Thread that started them.",
+  }),
+)
+
 const CreateThread = Tool.make(CREATE_THREAD_TOOL, {
   description:
     "Creates a Thread: a coding agent working on a branch of its own, or directly in a plain folder. Its first Turn starts with the message. Returns once the Thread is created, without waiting for its work; read_thread_transcript shows its progress. Every call creates another Thread, and a call that was cut off may still have created one. Glass may rename the new branch soon after.",
@@ -325,6 +332,7 @@ const CreateThread = Tool.make(CREATE_THREAD_TOOL, {
     ).annotate({
       description: "What the work is, in a few plain words. Left out, Glass names it.",
     }),
+    tellMeWhenDone: TellMeWhenDone,
   }),
   success: Schema.Struct({ thread: Thread }),
   failure: GlassToolFailure,
@@ -347,6 +355,7 @@ const SendThreadMessage = Tool.make(SEND_THREAD_MESSAGE_TOOL, {
           "For a Lead, on a Thread it started: true puts the message into the running Turn, for the agent to take in before it finishes, instead of behind it. Leave it out otherwise.",
       }),
     ),
+    tellMeWhenDone: TellMeWhenDone,
   }),
   success: Schema.Struct({
     delivery: SteerDelivery.annotate({
@@ -530,9 +539,9 @@ const starterOf = (caller: McpCallerIdentity): Option.Option<Starter> =>
   Match.value(caller).pipe(
     Match.tagsExhaustive({
       GlobalChat: ({ globalChatId, sessionId }) =>
-        Option.some({ startedBy: globalChatId, sessionId, hearsBack: false }),
+        Option.some({ startedBy: globalChatId, sessionId, canHearBack: false }),
       Thread: ({ threadId }) =>
-        Option.some({ startedBy: threadId, sessionId: threadId, hearsBack: true }),
+        Option.some({ startedBy: threadId, sessionId: threadId, canHearBack: true }),
       OutsideAgent: () => Option.none(),
     }),
   )
@@ -750,7 +759,14 @@ export const GlassToolHandlers = GlassTools.toLayer(
           },
           { concurrency: "unbounded" },
         ).pipe(Effect.mapError(explained)),
-      [CREATE_THREAD_TOOL]: ({ name, repository, baseBranch, images, ...input }) =>
+      [CREATE_THREAD_TOOL]: ({
+        name,
+        repository,
+        baseBranch,
+        images,
+        tellMeWhenDone = false,
+        ...input
+      }) =>
         Effect.gen(function* () {
           const checkout = yield* startIn(repository, baseBranch)
           const model = yield* modelFor(input)
@@ -767,12 +783,12 @@ export const GlassToolHandlers = GlassTools.toLayer(
 
           const thread = yield* recordedFor(
             threads.createFrom(sender, created, name),
-            (starter, since, { id }) => startedWork.linkThread(starter, id, since),
+            (starter, since, { id }) => startedWork.linkThread(starter, id, since, tellMeWhenDone),
           )
 
           return { thread }
         }).pipe(Effect.mapError(explained)),
-      [SEND_THREAD_MESSAGE_TOOL]: ({ threadId, message, images, steer }) =>
+      [SEND_THREAD_MESSAGE_TOOL]: ({ threadId, message, images, steer, tellMeWhenDone = false }) =>
         Effect.gen(function* () {
           const input = {
             message,
@@ -785,7 +801,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
               : threads.sendFrom(senderOf(yield* McpCaller.current), threadId, input)
 
           const delivery = yield* recordedFor(sending, (starter, since) =>
-            startedWork.linkThread(starter, threadId, since),
+            startedWork.linkThread(starter, threadId, since, tellMeWhenDone),
           ).pipe(Effect.mapError(explained))
 
           return { delivery }

@@ -252,7 +252,9 @@ export class Subscriptions extends Context.Service<
             created_at: DateTime.formatIso(since),
           })}
           ON CONFLICT (subscriber, source, subject_key)
-          DO UPDATE SET reply_after = excluded.reply_after WHERE excluded.reply_after IS NOT NULL
+          DO UPDATE SET kinds = excluded.kinds, note = excluded.note,
+            reply_after = excluded.reply_after
+          WHERE excluded.reply_after IS NOT NULL
         `.pipe(stored("save a Subscription"))
 
         yield* wrote
