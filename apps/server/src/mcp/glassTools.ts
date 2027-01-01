@@ -353,15 +353,15 @@ const SendThreadMessage = Tool.make(SEND_THREAD_MESSAGE_TOOL, {
       }),
     ),
     model: Schema.optionalKey(
-      Schema.NullOr(Schema.String).annotate({
+      Schema.String.annotate({
         description:
-          "For a Lead, on a Thread it started: the model from the next Turn on, by its id from list_thread_options, or null for the harness's default. Left out, the model stays, or is the default on another harness.",
+          "For a Lead, on a Thread it started: the model from the next Turn on, by its id from list_thread_options. Left out, the model stays, or is the default on another harness.",
       }),
     ),
     effort: Schema.optionalKey(
-      Schema.NullOr(Schema.String).annotate({
+      Schema.String.annotate({
         description:
-          "For a Lead, on a Thread it started: one of the model's Efforts from the next Turn on, or null for its default. Left out, the Effort stays, or is the default on another harness or model.",
+          "For a Lead, on a Thread it started: one of the model's Efforts from the next Turn on. Left out, the Effort stays, or is the default on another harness or model.",
       }),
     ),
   }),
