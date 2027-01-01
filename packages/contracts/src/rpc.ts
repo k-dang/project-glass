@@ -99,6 +99,7 @@ import { Revision, RevisionSide, StaleRevision } from "./revision"
 import { ResumableDestination, SavedPlaceError } from "./savedPlace"
 import { InvalidWorktreesFolder, SettingsError } from "./settings"
 import { Highlights } from "./highlight"
+import { SinceLooked } from "./sinceLooked"
 import { StorageError, StorageItem } from "./storage"
 import { ListedSchedule, Subscription } from "./subscription"
 import { ToDo, ToDoError, ToDoImageSize, ToDoImageUploads, ToDoTitle } from "./toDo"
@@ -270,6 +271,11 @@ export class GlassRpcs extends RpcGroup.make(
     payload: { pullRequest: PullRequestRef },
     success: PullRequestWorkspace,
     error: LoadPullRequestError,
+  }),
+  Rpc.make("WatchSinceLooked", {
+    payload: { pullRequest: PullRequestRef, revision: Revision },
+    success: SinceLooked,
+    stream: true,
   }),
   Rpc.make("WatchPullRequestStatus", {
     payload: {

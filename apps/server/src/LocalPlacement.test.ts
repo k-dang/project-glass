@@ -38,7 +38,7 @@ const refusingGit = (command: string, folder = ".") =>
   Layer.mock(Git)({
     run: (_cwd, args) =>
       args[0] === command
-        ? Effect.fail(new GitFailed({ args: [...args], code: 128, stderr: "" }))
+        ? Effect.fail(new GitFailed({ args: [...args], code: 128, stdout: "", stderr: "" }))
         : Effect.succeed(
             args[0] === "worktree" ? `worktree ${realpathSync(folder)}\0HEAD abc\0detached` : "abc",
           ),

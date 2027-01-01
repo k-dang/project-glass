@@ -826,6 +826,7 @@ describe("Watching", () => {
         updatedAt: now,
         head: "h1",
         headBranch: null,
+        base: "b1",
         checks: "passing",
         checksReadFailed: false,
         detailsReadFailed: false,

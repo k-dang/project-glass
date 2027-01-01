@@ -35,7 +35,7 @@ const fileDecoration =
       title: label,
     }
 
-    return viewedFiles === null
+    return viewedFiles === null || !viewedFiles.canView(file.path)
       ? decoration
       : {
           ...decoration,
@@ -51,6 +51,7 @@ const fileDecoration =
 
 interface TreeViewedFiles {
   readonly store: ViewedFilesStore
+  readonly canView: (path: string) => boolean
   readonly onChange: (paths: ReadonlyArray<string>, viewed: boolean) => void
 }
 

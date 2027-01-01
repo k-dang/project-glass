@@ -93,7 +93,7 @@ it.effect("says why a query, a git command, a promise, a connection and a defect
       [
         withUnit("Tour")(sql`SELECT * FROM missing`),
         withUnit("Tour")(
-          new GitFailed({ args: ["fetch"], code: 128, stderr: "fatal: no remote\n" }),
+          new GitFailed({ args: ["fetch"], code: 128, stdout: "", stderr: "fatal: no remote\n" }),
         ),
         withUnit("Tour")(Effect.tryPromise(() => Promise.reject(new Error("the plugin threw")))),
         withUnit("Tour")(

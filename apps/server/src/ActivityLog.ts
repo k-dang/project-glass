@@ -6,6 +6,7 @@ import {
   ActivityPage,
   LoggedActivity,
   PullRequestRef,
+  Revision,
 } from "@glass/contracts"
 import { Context, DateTime, Effect, Layer, Option, Schema, Stream, SubscriptionRef } from "effect"
 import { SqlClient } from "effect/sql"
@@ -17,6 +18,18 @@ const encodeActivity = Schema.encodeEffect(Schema.fromJsonString(Activity))
 const decodeReferences = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ ref: Schema.fromJsonString(PullRequestRef) })),
 )
+
+const encodeReference = Schema.encodeEffect(Schema.fromJsonString(PullRequestRef))
+
+const decodeLook = Schema.decodeUnknownEffect(
+  Schema.Struct({
+    lookedAt: Schema.DateTimeUtcFromString,
+    revision: Schema.fromJsonString(Revision),
+    lookedAtThisRevision: Schema.BooleanFromBit,
+  }),
+)
+
+type Look = Effect.Success<ReturnType<typeof decodeLook>>
 
 const decodeDays = Schema.decodeUnknownEffect(Schema.Array(ActivityDay))
 
@@ -32,6 +45,11 @@ export class ActivityLog extends Context.Service<
     readonly touchedPullRequests: (
       login: string,
     ) => Effect.Effect<ReadonlyArray<PullRequestRef>, ActivityLogError>
+    readonly lastLook: (
+      login: string,
+      pullRequest: PullRequestRef,
+      head: string,
+    ) => Effect.Effect<Option.Option<Look>, ActivityLogError>
     readonly list: (
       login: string,
       limit: number,
@@ -85,6 +103,42 @@ export class ActivityLog extends Context.Service<
           () =>
             new ActivityLogError({
               message: "Couldn't load the PRs you've touched in Glass. Try again.",
+            }),
+        ),
+      )
+
+      const lastLook = Effect.fn("ActivityLog.lastLook")(
+        function* (viewer: string, pullRequest: PullRequestRef, head: string) {
+          const ref = yield* encodeReference(pullRequest)
+
+          const revisionHead = sql`json_extract(payload, '$.pullRequest.revision.head')`
+
+          const looks = sql`
+            FROM activity
+            WHERE lower(login) = lower(${viewer})
+              AND json_extract(payload, '$.pullRequest.ref') = ${ref}
+              AND kind IN ('FileViewed', 'ReviewSubmitted')
+          `
+
+          const rows = yield* sql`
+            SELECT
+              occurred_at AS lookedAt,
+              json_extract(payload, '$.pullRequest.revision') AS revision,
+              EXISTS (SELECT 1 ${looks} AND ${revisionHead} = ${head}) AS lookedAtThisRevision
+            ${looks} AND ${revisionHead} <> ${head}
+            ORDER BY id DESC
+            LIMIT 1
+          `
+
+          const [row] = rows
+
+          return row === undefined ? Option.none() : Option.some(yield* decodeLook(row))
+        },
+        Effect.tapError((cause) => warn("Couldn't read when you last looked at a PR", cause)),
+        Effect.mapError(
+          () =>
+            new ActivityLogError({
+              message: "Couldn't load when you last looked at this PR. Try again.",
             }),
         ),
       )
@@ -169,6 +223,7 @@ export class ActivityLog extends Context.Service<
         record,
         changes: SubscriptionRef.changes(writes),
         touchedPullRequests,
+        lastLook,
         list,
         dailyCounts,
       })

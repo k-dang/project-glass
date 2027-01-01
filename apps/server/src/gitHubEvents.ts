@@ -18,7 +18,7 @@ import {
 import { Array as Arr, DateTime, Predicate } from "effect"
 import type { NewEvent } from "./EventLog"
 import type { SubscribedDetails } from "./github/repositoryPullRequests"
-import type { Mirror, MirroredPullRequest } from "./PullRequestMirror"
+import { type Mirror, type MirroredPullRequest, pullRequestsOf } from "./PullRequestMirror"
 
 export type EndedState = "merged" | "closed"
 
@@ -144,9 +144,6 @@ export const lastToldIds = (
 
   return ids.every(Predicate.isNotUndefined) ? ids : null
 }
-
-const pullRequestsOf = (mirror: Mirror) =>
-  mirror.repositories.flatMap(({ pullRequests }) => pullRequests)
 
 export const eventsBetween = (
   before: Mirror | undefined,

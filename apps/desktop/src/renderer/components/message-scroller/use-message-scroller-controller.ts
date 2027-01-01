@@ -146,6 +146,10 @@ function useMessageScrollerController({
     } else if (modeRef.current === "following-bottom" && readerScrolledUp) {
       modeRef.current = "free-scrolling"
     }
+
+    if (modeRef.current !== "holding-position") {
+      viewport.style.overflowAnchor = ""
+    }
   }, [])
 
   const commitScrollState = React.useCallback(() => {
@@ -503,7 +507,15 @@ function useMessageScrollerController({
     const wasAtEnd = modeRef.current === "holding-position" || !stateStore.getSnapshot().end
 
     modeRef.current = wasAtEnd ? "holding-position" : "free-scrolling"
-    lastScrollTopRef.current = viewportRef.current?.scrollTop ?? 0
+
+    const viewport = viewportRef.current
+
+    if (!viewport) {
+      return
+    }
+
+    viewport.style.overflowAnchor = wasAtEnd ? "none" : ""
+    lastScrollTopRef.current = viewport.scrollTop
   }, [])
 
   const mirrorStateAttributes = React.useCallback(

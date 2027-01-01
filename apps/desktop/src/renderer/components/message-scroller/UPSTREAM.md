@@ -7,7 +7,7 @@
 
 ## Local deviations
 
-- `useHoldScrollPosition`, `holdPosition` and the `"holding-position"` mode keep the viewport still while a disclosure in the transcript opens or closes, until the reader scrolls, jumps, or a new turn arrives. Away from the end there is nothing to hold, so it only stops following.
+- `useHoldScrollPosition`, `holdPosition` and the `"holding-position"` mode keep the viewport still while a disclosure in the transcript opens or closes, until the reader scrolls, jumps, or a new turn arrives. Away from the end there is nothing to hold, so it only stops following. Holding turns off the browser's scroll anchoring: closing a disclosure at the end forces the viewport up, and anchoring would undo that when it opens again, moving the row off the pointer.
 - A new Turn is never pinned near the top, so there is no tail spacer, `"anchored-to-message"` mode or `"last-anchor"` opening position. With `autoScroll`, a new scroll anchor scrolls to the end, and the reply is followed from there, unless the reader has scrolled away. A new anchor is one that differs from the last, since a Turn can replace another without changing the row count. Pinning dropped the transcript when the reserved space went away.
 - Where the viewport goes decides whether it follows the end, so there are no wheel, key or touch handlers, `userScrollIntent` or `data-autoscrolling` flag. Following starts at the very end and stops when `scrollTop` drops while the content height stays the same. A drop together with a height change is treated as the browser clamping or anchoring the scroll, so a reader's scroll in the same frame as new content is lost.
 - `scrollPreviousItemPeek` only offset pinned Turns, so `scrollMargin` alone places the reading line.

@@ -4,6 +4,7 @@ import { ArrowUpRight, EyeOff, Flame, Route } from "lucide-react"
 import { type ReactNode, useLayoutEffect, useRef } from "react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { FileMark } from "./FileMark"
 import { pathLineName } from "./ReviewThreads"
 import { plural } from "./plural"
 import type { RankedHotspot } from "./rankedHotspots"
@@ -282,13 +283,9 @@ export function ChapterHotspots(props: {
 
 export function LowAttentionMark(props: { className?: string }) {
   return (
-    <span
-      className={cn("flex items-center gap-1 status-label text-info", props.className)}
-      title="Low attention"
-    >
-      <EyeOff aria-hidden className="size-3" />
-      <span className="@max-lg/diff:sr-only">Low attention</span>
-    </span>
+    <FileMark icon={EyeOff} className={cn("text-info", props.className)}>
+      Low attention
+    </FileMark>
   )
 }
 

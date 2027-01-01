@@ -247,7 +247,7 @@ function PaneChanges(props: {
   )
 
   useRetainDiffCache(files)
-  const fullFiles = useFullFiles(pullRequest.ref, revision)
+  const fullFiles = useFullFiles(pullRequest.ref, revision, null)
 
   if (files.length === 0)
     return <p className="px-5 py-4 text-sm text-muted-foreground">No files changed.</p>
