@@ -20,6 +20,7 @@ export type ThreadEvent =
       readonly ending: TurnEnding
       readonly requeued: ReadonlyArray<QueuedMessage>
       readonly whileStopping: boolean
+      readonly switchedHarness: boolean
     }
   | {
       readonly type: "steerReturned"
@@ -27,6 +28,7 @@ export type ThreadEvent =
       readonly mayHaveArrived: boolean
       readonly lastEnding: TurnEnding | null
       readonly whileStopping: boolean
+      readonly switchedHarness: boolean
     }
 
 export type StartingTurn = Omit<QueuedMessage, "context"> & Pick<TurnMessage, "context">
@@ -66,8 +68,15 @@ const startQueued = (queued: QueuedMessage): ThreadStep => ({
 export const staysQueuedUntilTaken = ({ context }: Pick<QueuedMessage, "context">) =>
   Predicate.isTagged(context, "QuestionAnswered")
 
-const startsNext = (ending: TurnEnding | null, whileStopping: boolean) =>
-  !whileStopping && (Predicate.isTagged(ending, "Done") || Predicate.isTagged(ending, "Failed"))
+const startsNext = (
+  ending: TurnEnding | null,
+  {
+    whileStopping,
+    switchedHarness,
+  }: { readonly whileStopping: boolean; readonly switchedHarness: boolean },
+) =>
+  !whileStopping &&
+  (Predicate.isTagged(ending, "Done") || (Predicate.isTagged(ending, "Failed") && switchedHarness))
 
 export const toRequeue = <Message extends Pick<QueuedMessage, "context">>(
   handedBack: ReadonlyArray<Message>,
@@ -124,7 +133,7 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
           writes: theirs.map(({ id }) => ({ type: "dequeue", queuedId: id })),
         }
       },
-      turnEnded: ({ ending, requeued, whileStopping }) => {
+      turnEnded: ({ ending, requeued, ...turn }) => {
         const missing = toRequeue(requeued)
 
         if (missing.length > 0)
@@ -132,15 +141,15 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
 
         const [head] = state.queued
 
-        return state.running === null && head !== undefined && startsNext(ending, whileStopping)
+        return state.running === null && head !== undefined && startsNext(ending, turn)
           ? startQueued(head)
           : unchanged
       },
-      steerReturned: ({ message, mayHaveArrived, lastEnding, whileStopping }) =>
+      steerReturned: ({ message, mayHaveArrived, lastEnding, ...lastTurn }) =>
         state.running === null &&
         state.queued.length === 0 &&
         !mayHaveArrived &&
-        startsNext(lastEnding, whileStopping)
+        startsNext(lastEnding, lastTurn)
           ? { outcome: { type: "started" }, writes: [{ type: "startTurn", message }] }
           : { outcome: { type: "queued" }, writes: [{ type: "prepend", messages: [message] }] },
     }),

@@ -351,7 +351,7 @@ const SendThreadMessage = Tool.make(SEND_THREAD_MESSAGE_TOOL, {
   success: Schema.Struct({
     delivery: SteerDelivery.annotate({
       description:
-        "steered: it went into the running Turn. started: the Thread started a Turn with it. queued: it waits behind the running Turn.",
+        "steered: it went into the running Turn. started: the Thread started a Turn with it. queued: it waits behind the running Turn, and if that Turn fails, until a later one succeeds.",
     }),
   }),
   failure: GlassToolFailure,
@@ -359,7 +359,7 @@ const SendThreadMessage = Tool.make(SEND_THREAD_MESSAGE_TOOL, {
 
 const StopThread = Tool.make("stop_thread", {
   description:
-    "Stops the running Turn of a Thread you started, and returns once it ended. Its branch, its work so far and its background tasks stay, and Glass sends you no Update for a stopped Turn. This also cancels messages you sent that its agent hasn't taken in. Messages from the user or other agents stay queued and run after its next Turn.",
+    "Stops the running Turn of a Thread you started, and returns once it ended. Its branch, its work so far and its background tasks stay, and Glass sends you no Update for a stopped Turn. This also cancels messages you sent that its agent hasn't taken in. Messages from the user or other agents stay queued and run once its next Turn succeeds.",
   parameters: Schema.Struct({
     threadId: Schema.String.annotate({ description: "The id of the Thread to stop." }),
   }),

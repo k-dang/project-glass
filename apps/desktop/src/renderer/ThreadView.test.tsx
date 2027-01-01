@@ -2620,7 +2620,7 @@ it("switches the Thread to another harness, and lists that harness's commands", 
   await user.click(await screen.findByRole("button", { name: "Codex" }))
 
   expect(
-    await screen.findByText("Codex takes over with your next message. Background tasks will stop."),
+    await screen.findByText("Codex takes over with the next message. Background tasks will stop."),
   ).toBeTruthy()
   expect(changes).toEqual([{ threadId: thread.id, harness: "codex", model: null, effort: null }])
 
