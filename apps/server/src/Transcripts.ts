@@ -8,7 +8,8 @@ import {
   endTurnEvents,
   AgentStatusesChanged,
   FeedbackNote,
-  isBackgrounded,
+  type BackgroundActivity,
+  backgroundActivityOf,
   type HostAnswer,
   isAsync,
   isFromAgent,
@@ -243,6 +244,10 @@ const decodeContexts = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ context: ContextJson })),
 )
 
+const decodePrompts = Schema.decodeUnknownEffect(
+  Schema.Array(Schema.Struct({ context: ContextJson, unprompted: Schema.BooleanFromBit })),
+)
+
 const decodeRunningContexts = Schema.decodeUnknownEffect(
   Schema.Array(Schema.Struct({ threadId: Schema.String, context: ContextJson })),
 )
@@ -279,6 +284,8 @@ export interface WaitingRequest {
   readonly part: RequestPart
   readonly since: DateTime.Utc
 }
+
+type BackgroundActivityByThread = ReadonlyMap<string, BackgroundActivity>
 
 export type WaitingByThread = ReadonlyMap<string, Arr.NonEmptyReadonlyArray<WaitingRequest>>
 
@@ -428,11 +435,11 @@ export class Transcripts extends Context.Service<
       turnId: string | null,
     ) => Effect.Effect<boolean, ThreadError>
     readonly lastMessageTurn: (threadId: string) => Effect.Effect<string | null, ThreadError>
-    readonly messageSenderBetween: (
+    readonly promptedBetween: (
       threadId: string,
       after: DateTime.Utc,
       until: DateTime.Utc,
-    ) => Effect.Effect<"user" | "agent" | null, ThreadError>
+    ) => Effect.Effect<"user" | "agent" | "backgroundWork" | null, ThreadError>
     readonly lastMessageOf: (
       threadId: string,
       endedAt: DateTime.Utc,
@@ -494,8 +501,8 @@ export class Transcripts extends Context.Service<
     readonly ended: Stream.Stream<ReadonlyMap<string, TurnEnd>>
     readonly running: Stream.Stream<ReadonlySet<string>>
     readonly runningNow: Effect.Effect<ReadonlySet<string>>
-    readonly backgrounded: Stream.Stream<ReadonlySet<string>>
-    readonly backgroundedNow: Effect.Effect<ReadonlySet<string>>
+    readonly backgroundActivity: Stream.Stream<BackgroundActivityByThread>
+    readonly backgroundActivityNow: Effect.Effect<BackgroundActivityByThread>
     readonly backgroundTasks: (threadId: string) => Effect.Effect<ReadonlyArray<BackgroundTask>>
     readonly markSeen: (threadId: string, endedAt: DateTime.Utc) => Effect.Effect<void, ThreadError>
     readonly markUnseen: (threadId: string) => Effect.Effect<void, ThreadError>
@@ -546,16 +553,16 @@ export class Transcripts extends Context.Service<
       const statuses = new Map<string, string>()
       const runningSetups = new Map<string, SetupRun>()
       const agentStatuses = new Map<string, AgentStatusesChanged>()
-      const backgroundedThreads = yield* SubscriptionRef.make<ReadonlySet<string>>(new Set())
+      const activityByThread = yield* SubscriptionRef.make<BackgroundActivityByThread>(new Map())
 
-      const setBackgrounded = (threadId: string, backgrounded: boolean) =>
-        SubscriptionRef.updateSome(backgroundedThreads, (current) => {
-          if (current.has(threadId) === backgrounded) return Option.none()
+      const setBackgroundActivity = (threadId: string, activity: BackgroundActivity | null) =>
+        SubscriptionRef.updateSome(activityByThread, (current) => {
+          if ((current.get(threadId) ?? null) === activity) return Option.none()
 
-          const next = new Set(current)
+          const next = new Map(current)
 
-          if (backgrounded) next.add(threadId)
-          else next.delete(threadId)
+          if (activity === null) next.delete(threadId)
+          else next.set(threadId, activity)
 
           return Option.some(next)
         })
@@ -564,14 +571,15 @@ export class Transcripts extends Context.Service<
         withThread(
           threadId,
           Effect.suspend(() => {
-            const cleared = shown.agentStatuses.length === 0 && !isBackgrounded(shown)
+            const activity = backgroundActivityOf(shown)
+            const cleared = shown.agentStatuses.length === 0 && activity === null
 
             if (cleared && !agentStatuses.has(threadId)) return Effect.void
 
             if (cleared) agentStatuses.delete(threadId)
             else agentStatuses.set(threadId, shown)
 
-            return setBackgrounded(threadId, isBackgrounded(shown)).pipe(
+            return setBackgroundActivity(threadId, activity).pipe(
               Effect.andThen(PubSub.publish(published, { threadId, update: shown })),
             )
           }),
@@ -1741,26 +1749,30 @@ export class Transcripts extends Context.Service<
               Effect.map(([turn]) => turn?.id ?? null),
             ),
           ),
-        messageSenderBetween: (threadId, after, until) => {
+        promptedBetween: (threadId, after, until) => {
           const sentBetween = sql`
             t.thread_id = ${threadId}
             AND t.sent_at > ${DateTime.formatIso(after)}
             AND t.sent_at <= ${DateTime.formatIso(until)}
           `
 
-          return stored("read who sent a Thread messages")(
+          return stored("read what prompted a Thread's Turns")(
             sql`
-              SELECT t.context AS context
+              SELECT t.context AS context, t.unprompted AS unprompted
               FROM thread_turn t
-              WHERE ${sentBetween} AND ${messageStarted}
+              WHERE ${sentBetween} AND (t.unprompted = 1 OR ${messageStarted})
               UNION ALL
-              SELECT json_extract(p.part, '$.context') AS context
+              SELECT json_extract(p.part, '$.context') AS context, 0 AS unprompted
               FROM thread_turn t JOIN thread_turn_part p ON p.turn_id = t.id
               WHERE ${sentBetween} AND json_extract(p.part, '$._tag') = 'Steer'
             `.pipe(
-              Effect.flatMap(decodeContexts),
-              Effect.map((sent) => {
-                if (sent.length === 0) return null
+              Effect.flatMap(decodePrompts),
+              Effect.map((prompts) => {
+                if (prompts.length === 0) return null
+
+                const sent = prompts.filter(({ unprompted }) => !unprompted)
+
+                if (sent.length === 0) return "backgroundWork"
 
                 return sent.some(({ context }) => isFromAgent(context)) ? "agent" : "user"
               }),
@@ -2071,8 +2083,8 @@ export class Transcripts extends Context.Service<
         ended: SubscriptionRef.changes(lastEnded),
         running: SubscriptionRef.changes(runningThreads),
         runningNow: SubscriptionRef.get(runningThreads),
-        backgrounded: SubscriptionRef.changes(backgroundedThreads),
-        backgroundedNow: SubscriptionRef.get(backgroundedThreads),
+        backgroundActivity: SubscriptionRef.changes(activityByThread),
+        backgroundActivityNow: SubscriptionRef.get(activityByThread),
         backgroundTasks: (threadId) =>
           Effect.sync(() => agentStatuses.get(threadId)?.backgroundTasks ?? []),
         markSeen: (threadId, endedAt) => {
@@ -2165,7 +2177,7 @@ export class Transcripts extends Context.Service<
                 yield* setUnseen(threadId, undefined)
                 yield* setLastEnded(threadId, undefined)
                 yield* setRunning(threadId, false)
-                yield* setBackgrounded(threadId, false)
+                yield* setBackgroundActivity(threadId, null)
               }),
           })
         }, stored("remove a transcript")),

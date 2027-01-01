@@ -628,9 +628,9 @@ const doneResult = sdkMessage({
 const system = (subtype: string, fields: Parameters<typeof sdkMessage>[0]) =>
   sdkMessage({ type: "system", subtype, ...fields })
 
-const taskRuns = (type: string) =>
+const taskRuns = (type: string, ids: ReadonlyArray<string> = ["1"]) =>
   system("background_tasks_changed", {
-    tasks: [{ task_id: "1", task_type: type, description: "Trace it" }],
+    tasks: ids.map((id) => ({ task_id: id, task_type: type, description: "Trace it" })),
   })
 
 const taskEnds = (status: string) => [
@@ -1239,6 +1239,20 @@ it.live("awaits a Turn from when the last background task ends until its Turn en
     yield* turn.send([...taskEnds("completed"), requesting], ["awaits a Turn"])
     yield* turn.send([replies], ["TurnStarted"])
     yield* turn.send([doneResult], ["0 running", "TurnEnded"])
+  }).pipe(Effect.scoped),
+)
+
+it.live("awaits a Turn when one command ends while another still runs", () =>
+  Effect.gen(function* () {
+    const turn = yield* stoppableTurn()
+
+    yield* turn.send(
+      [taskRuns("local_bash", ["server", "tests"]), doneResult],
+      ["2 running", "TurnEnded"],
+    )
+    yield* turn.send([taskFinishes("tests"), requesting], ["awaits a Turn"])
+    yield* turn.send([taskRuns("local_bash", ["server"]), replies], ["TurnStarted"])
+    yield* turn.send([doneResult], ["1 running", "TurnEnded"])
   }).pipe(Effect.scoped),
 )
 

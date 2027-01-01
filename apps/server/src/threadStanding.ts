@@ -1,4 +1,5 @@
 import {
+  type BackgroundActivity,
   StandingBackgrounded,
   StandingIdle,
   StandingSettled,
@@ -15,7 +16,7 @@ export interface SettlementFacts {
   readonly thread: Pick<Thread, "lead" | "forReview" | "sideChat">
   readonly waiting: boolean
   readonly running: boolean
-  readonly backgrounded: boolean
+  readonly background: BackgroundActivity | null
   readonly pullRequests: ReadonlyArray<ThreadPullRequest["state"]>
   readonly keptGoing: DateTime.Utc | undefined
   readonly settledByHand: DateTime.Utc | undefined
@@ -43,14 +44,30 @@ interface Holding {
 export const activityWithSideChats = (
   threadId: string,
   sideChats: ReadonlyArray<string>,
-  now: { readonly waiting: Holding; readonly running: Holding; readonly backgrounded: Holding },
-) => ({
-  waiting: [threadId, ...sideChats].some((id) => now.waiting.has(id)),
-  running: now.running.has(threadId),
-  backgrounded:
-    now.backgrounded.has(threadId) ||
-    sideChats.some((id) => now.running.has(id) || now.backgrounded.has(id)),
-})
+  now: {
+    readonly waiting: Holding
+    readonly running: Holding
+    readonly backgroundActivity: ReadonlyMap<string, BackgroundActivity>
+  },
+) => {
+  const all = [threadId, ...sideChats]
+  const activities = all.map((id) => now.backgroundActivity.get(id))
+
+  const reportsBack =
+    activities.includes("reportsBack") || sideChats.some((id) => now.running.has(id))
+
+  const background: BackgroundActivity | null = reportsBack
+    ? "reportsBack"
+    : activities.includes("commandsOnly")
+      ? "commandsOnly"
+      : null
+
+  return {
+    waiting: all.some((id) => now.waiting.has(id)),
+    running: now.running.has(threadId),
+    background,
+  }
+}
 
 const isAfterKeptGoing = (
   settledAt: DateTime.Utc | undefined,
@@ -77,7 +94,7 @@ const finishedAt = (facts: SettlementFacts) => {
 }
 
 export const isSettledBy = (facts: SettlementFacts) => {
-  if (facts.waiting || facts.running || facts.backgrounded || facts.thread.sideChat !== null)
+  if (facts.waiting || facts.running || facts.background !== null || facts.thread.sideChat !== null)
     return false
 
   return isAfterKeptGoing(finishedAt(facts), facts.keptGoing)
@@ -94,7 +111,9 @@ export const standingOf = (facts: StandingFacts): ThreadStanding => {
   const ended = shownEnd(facts.thread, facts.lastEnd)
   const atRest = { ended, unseen: ended !== null && facts.lastEndUnseen }
 
-  if (facts.backgrounded) return StandingBackgrounded.make(atRest)
+  if (facts.background === "reportsBack") return StandingBackgrounded.make(atRest)
 
-  return isSettledBy(facts) ? StandingSettled.make(atRest) : StandingIdle.make(atRest)
+  return isSettledBy(facts)
+    ? StandingSettled.make(atRest)
+    : StandingIdle.make({ ...atRest, commandRunning: facts.background !== null })
 }

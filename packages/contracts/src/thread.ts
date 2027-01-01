@@ -706,7 +706,10 @@ export const StandingWorking = Schema.TaggedStruct("Working", {})
 
 export const StandingBackgrounded = Schema.TaggedStruct("Backgrounded", atRest)
 
-export const StandingIdle = Schema.TaggedStruct("Idle", atRest)
+export const StandingIdle = Schema.TaggedStruct("Idle", {
+  ...atRest,
+  commandRunning: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
+})
 
 export const StandingSettled = Schema.TaggedStruct("Settled", atRest)
 
@@ -840,8 +843,16 @@ export const AgentStatusesChanged = Schema.TaggedStruct("AgentStatusesChanged", 
   awaitsTurn: Schema.Boolean.pipe(Schema.withConstructorDefault(Effect.succeed(false))),
 })
 
-export const isBackgrounded = ({ backgroundTasks, awaitsTurn }: AgentStatusesChanged) =>
-  backgroundTasks.length > 0 || awaitsTurn
+export type BackgroundActivity = "reportsBack" | "commandsOnly"
+
+export const backgroundActivityOf = ({
+  backgroundTasks,
+  awaitsTurn,
+}: AgentStatusesChanged): BackgroundActivity | null => {
+  if (awaitsTurn || backgroundTasks.some(({ kind }) => kind === "subagent")) return "reportsBack"
+
+  return backgroundTasks.length > 0 ? "commandsOnly" : null
+}
 
 export type AgentStatusesChanged = typeof AgentStatusesChanged.Type
 

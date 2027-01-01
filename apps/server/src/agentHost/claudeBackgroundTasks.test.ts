@@ -84,3 +84,29 @@ it("reports the work a notification ends and stops showing it", () => {
     ["2", "4"],
   )
 })
+
+const command = (id: string) => ({ task_id: id, task_type: "local_bash", description: "Run it" })
+
+it("awaits no Turn when a subagent's own command ends while another command runs", () => {
+  const tasks = follow(
+    sdkMessage({
+      type: "system",
+      subtype: "background_tasks_changed",
+      tasks: [command("server"), { ...command("nested"), parent_task_id: "agent" }],
+    }),
+    sdkMessage({
+      type: "system",
+      subtype: "task_notification",
+      task_id: "nested",
+      status: "completed",
+    }),
+  )
+
+  const { backgroundTasks, awaitsTurn } = backgroundActivity(tasks)
+
+  assert.deepStrictEqual(
+    backgroundTasks.map(({ taskId }) => taskId),
+    ["server"],
+  )
+  assert.isFalse(awaitsTurn)
+})

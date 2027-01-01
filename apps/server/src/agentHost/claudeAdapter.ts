@@ -21,7 +21,7 @@ import {
   type AgentModel,
   AgentModels,
   AgentStatusesChanged,
-  isBackgrounded,
+  backgroundActivityOf,
   QuestionPart,
   type QuestionReply,
   type RequestPart,
@@ -576,7 +576,9 @@ const startSession = Effect.fnUntraced(function* (
 
       shown = activity
 
-      return workingChanged(isBackgrounded(activity)).pipe(Effect.andThen(report(activity)))
+      return workingChanged(backgroundActivityOf(activity) !== null).pipe(
+        Effect.andThen(report(activity)),
+      )
     })
 
   const follow = (message: SDKMessage) =>
