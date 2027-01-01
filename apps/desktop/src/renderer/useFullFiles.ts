@@ -3,7 +3,7 @@ import type { FileDiffLoadedFiles, FileDiffMetadata } from "@pierre/diffs"
 import { Cause, Data, Effect, Exit, Match, Option } from "effect"
 import { useState } from "react"
 import { Backend, useBackendRuntime } from "./backend"
-import { type SinceLook, withoutChanges } from "./sinceLooked"
+import { type SinceLook, withoutChanges } from "./sinceLook"
 import { describeError, type Problem, unexpectedProblem } from "./problems"
 
 class Unreadable extends Data.TaggedError("Unreadable")<{ readonly detail: string }> {}

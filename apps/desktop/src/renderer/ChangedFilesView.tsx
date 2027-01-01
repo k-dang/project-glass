@@ -39,7 +39,7 @@ import {
 } from "./changesView"
 import { LowAttentionMark } from "./Hotspots"
 import { SinceLookedMark } from "./SinceLookedStrip"
-import type { SinceLook } from "./sinceLooked"
+import type { SinceLook } from "./sinceLook"
 import { LineCounts } from "./LineCounts"
 import { TourText } from "./TourText"
 import { cn } from "cn"
@@ -388,20 +388,25 @@ export interface ChangedFilesViewProps extends Omit<
   since?: { readonly look: SinceLook; readonly narrowed: boolean }
 }
 
+const everyLine: SinceLook["isPullRequestLine"] = () => true
+
 export function ChangedFilesView(props: ChangedFilesViewProps) {
   const { reviewThreads, drafts, asks, replies, resolutions, reactions, ...rest } = props
   const { onReload, viewedFiles, onViewedChange, lowAttention, since, ...diff } = rest
   const draftPlaces = useLineDraftPlaces(drafts)
   const askPlaces = useLineAskPlaces(asks)
 
-  const isPullRequestLine: SinceLook["isPullRequestLine"] = (place) =>
-    since?.narrowed !== true || since.look.isPullRequestLine(place)
+  const holdsNotes = since?.narrowed === true ? since.look.isPullRequestLine : everyLine
 
-  const annotationsFor = lineNoteAnnotations({
-    reviewThreads: reviewThreads.filter(isPullRequestLine),
-    drafts: draftPlaces.filter(isPullRequestLine),
-    asks: askPlaces.filter(isPullRequestLine),
-  } satisfies LineNotes)
+  const annotationsFor = useMemo(
+    () =>
+      lineNoteAnnotations({
+        reviewThreads: reviewThreads.filter(holdsNotes),
+        drafts: draftPlaces.filter(holdsNotes),
+        asks: askPlaces.filter(holdsNotes),
+      } satisfies LineNotes),
+    [reviewThreads, draftPlaces, askPlaces, holdsNotes],
+  )
 
   const renderGutterUtility = (
     getHoveredLine: () => HoveredLine | undefined,
@@ -420,7 +425,7 @@ export function ChangedFilesView(props: ChangedFilesViewProps) {
 
         if (
           inHunk(item.fileDiff, side, hovered.lineNumber) &&
-          isPullRequestLine({ path: item.id, side, line: hovered.lineNumber })
+          holdsNotes({ path: item.id, side, line: hovered.lineNumber })
         ) {
           drafts.start(item.id, side, hovered.lineNumber)
         }

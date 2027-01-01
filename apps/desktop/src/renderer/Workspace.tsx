@@ -90,7 +90,7 @@ import { positionOf } from "./reviewPosition"
 import { rememberPlace } from "./savedPlace"
 import type { OwnComment } from "./OwnComments"
 import { SinceLookedStrip, UnchangedFiles } from "./SinceLookedStrip"
-import { holdsPlace, useSinceLooked } from "./sinceLooked"
+import { holdsPlace, useSinceLooked } from "./sinceLook"
 import { TourSidebar, useTourReadyToast } from "./TourSidebar"
 
 const wideWorkspaceQuery = "(min-width: 1024px)"
@@ -307,12 +307,10 @@ export function Workspace(props: {
     else view.current?.scrollTo({ type: "item", id: path, align: "start", behavior })
   }
 
-  const showPlace = (
-    place: TourCodeTarget,
-    chosen: WorkspaceView["changes"] = narrowed === null || holdsPlace(narrowed, place)
-      ? chosenChanges
-      : "path",
-  ) => {
+  const showPlace = (place: TourCodeTarget, order?: ChangesOrder) => {
+    const leavesNarrowed = narrowed !== null && !holdsPlace(narrowed, place)
+    const chosen = order ?? (leavesNarrowed ? "path" : chosenChanges)
+
     openInChanges(place.path, chosen)
 
     if (chosen === "tour" && reading !== null) {

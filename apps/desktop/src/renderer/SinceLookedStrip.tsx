@@ -9,7 +9,8 @@ import { LineCounts, lineCountsOf } from "./LineCounts"
 import { FileMark } from "./FileMark"
 import { type OwnComment, OwnComments } from "./OwnComments"
 import { plural } from "./plural"
-import { lookedWhen, type SinceLook } from "./sinceLooked"
+import type { SinceLook } from "./sinceLook"
+import { lookedWhen } from "./sinceLooked"
 import type { Resolutions } from "./workspaceFeedback"
 
 interface SinceLookedStripProps {

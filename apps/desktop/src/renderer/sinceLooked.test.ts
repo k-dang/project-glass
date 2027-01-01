@@ -1,7 +1,8 @@
 import { expect, it } from "vite-plus/test"
 import { ChangedFile, TextPatch } from "@glass/contracts"
 import { layOut } from "./changesView"
-import { lookedWhen, withoutChanges } from "./sinceLooked"
+import { withoutChanges } from "./sinceLook"
+import { lookedWhen } from "./sinceLooked"
 
 const undone = (after: string, hunks: string) => {
   const file = new ChangedFile({
