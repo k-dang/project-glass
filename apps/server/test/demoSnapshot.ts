@@ -18,7 +18,6 @@ import { tmpdir } from "node:os"
 import { basename, join, matchesGlob, relative } from "node:path"
 import { hostRecordPath } from "../src/agentHost/hostAddress.ts"
 import { demoImagePath, demoImages } from "./demoImages"
-import type { FakeScale } from "./demoScale.ts"
 import { bundledPiProgram } from "./demoThread"
 import { pinnedClaudeProgram } from "./pinnedClaude"
 
@@ -61,11 +60,8 @@ const filesUnder = (
         .map((file) => ({ name: relative(path, file), file }))
     : [{ name: basename(path), file: path }]
 
-export const demoSnapshotKey = (inputs: ReadonlyArray<string>, scale: FakeScale) => {
-  const hash = createHash("sha256")
-    .update(JSON.stringify(scale))
-    .update(pinnedClaudeProgram())
-    .update(bundledPiProgram())
+export const demoSnapshotKey = (inputs: ReadonlyArray<string>) => {
+  const hash = createHash("sha256").update(pinnedClaudeProgram()).update(bundledPiProgram())
 
   for (const input of [...inputs, ...Object.values(demoImages).map(demoImagePath)])
     for (const { name, file } of filesUnder(input))

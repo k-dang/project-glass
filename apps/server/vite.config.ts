@@ -1,6 +1,7 @@
 import { fileURLToPath } from "node:url"
 import { defineConfig } from "vite-plus"
 import { Rolldown } from "vite-plus/pack"
+import { fingerprintDemoInputs } from "../../scripts/demoInputs"
 import { reportBuild } from "../../scripts/reportBuild"
 import { BalancedSequencer } from "../../scripts/testSequencer"
 import { workerCap } from "../../scripts/testWorkers"
@@ -80,7 +81,7 @@ const bundles = () => {
               fakeSandboxProvider: "test/fakeSandboxProvider.ts",
             },
             outDir: "dist-demo",
-            plugins: reportBuild(devBuild, "demo"),
+            plugins: [fingerprintDemoInputs(import.meta.dirname), ...reportBuild(devBuild, "demo")],
             deps: { ...node.deps, neverBundle: ["@octokit/graphql-schema"] },
           },
         ]

@@ -62,7 +62,7 @@ it.live("copies each scaled ending into independent histories without logging se
     const sql = yield* SqlClient.SqlClient
     const transcripts = yield* Transcripts
     const logs: Array<string> = []
-    const scale = { threads: 53, turns: 2, busy: 0, settled: 0, prs: 0, files: 0, heavy: 1 }
+    const scale = { threads: 53, turns: 2, busy: 0, settled: 0, prs: 0, files: 0, heavy: 2 }
 
     yield* seedScaledThreads(scale, "demo").pipe(
       Effect.provide(wideEvents("backend", (line) => logs.push(line))),
@@ -98,6 +98,16 @@ it.live("copies each scaled ending into independent histories without logging se
           ),
         })
       }
+    }
+
+    for (const [index, heavy] of threads.slice(scale.threads).entries()) {
+      const { turns } = yield* transcripts.read(heavy.id)
+      const reply = turns.at(-1)?.parts.at(-1)
+      assert.lengthOf(turns, scale.turns)
+      assert.match(
+        Predicate.isTagged(reply, "Text") ? reply.text : "",
+        new RegExp(`^heavy/transcript-${index + 1}, step 2:`),
+      )
     }
   }).pipe(
     Effect.provide(

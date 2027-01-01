@@ -175,9 +175,18 @@ const whenReady = (ready: string) => `new Promise((resolve) => {
 })`
 
 const stepScript = ({ selector, text = "", ready }: Step, measured: boolean) => `(async () => {
-  const target = [...document.querySelectorAll(${JSON.stringify(selector)})].find((element) =>
+  const find = () => [...document.querySelectorAll(${JSON.stringify(selector)})].find((element) =>
     element.textContent.includes(${JSON.stringify(text)}),
   )
+  let target = find()
+  if (target === undefined) {
+    // The Threads list renders only the rows near its scroll position, and opening a Thread can scroll it.
+    document.querySelector('nav[aria-label="Threads list"]')?.parentElement.scrollTo({ top: 0 })
+    for (let frame = 0; frame < 60 && target === undefined; frame++) {
+      await new Promise(requestAnimationFrame)
+      target = find()
+    }
+  }
   if (target === undefined) throw new Error(${JSON.stringify(`nothing matches ${selector} with "${text}"`)})
   if (${measured} && (${ready})) throw new Error("the workload's content was already shown before its click")
   const clickedAt = performance.now()

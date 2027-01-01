@@ -39,6 +39,7 @@ const { values } = parseArgs({
     fake: { type: "boolean" },
     scenario: { type: "string" },
     background: { type: "boolean" },
+    fresh: { type: "boolean", default: false },
   },
 })
 
@@ -49,6 +50,9 @@ const workspace = values.fake ? workspaceScenario(values.scenario ?? "empty") : 
 
 if (workspace && workspace !== "everyday" && process.env["GLASS_FAKE_SCALE"] !== undefined)
   throw new Error("Only the everyday demo supports GLASS_FAKE_SCALE")
+
+if (values.fresh && workspace !== "everyday")
+  throw new Error("Only the everyday demo supports --fresh")
 
 const fake = workspace !== undefined
 
@@ -268,6 +272,7 @@ const prepareWorkspace = async () => {
     signal: stopping.signal,
     build: { demo: server.dist, server: server.dist },
     scale: process.env["GLASS_FAKE_SCALE"],
+    fresh: values.fresh,
   })
 
   servicesStopped = starting.then(

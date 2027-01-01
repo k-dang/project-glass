@@ -51,6 +51,7 @@ const openDev = async (checkout: string): Promise<Run> => {
     id: RUN_ID,
     scale: undefined,
     waitForExitMs: HOST_EXIT_GRACE_MS,
+    sharesSnapshots: true,
   })
 
   return { ...run, prepare: () => run.cold(0, { reset: false }), measure: run.warm }
