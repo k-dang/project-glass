@@ -351,8 +351,7 @@ export class GitHubClient extends Context.Service<
     ) => Effect.Effect<RepositoryFiles, ConnectionError>
     readonly mergeBase: (
       repository: RepositoryName,
-      base: string,
-      head: string,
+      revision: Revision,
     ) => Effect.Effect<string, ConnectionError>
     readonly repositoryBranches: (
       repository: FollowedRepository,
@@ -1063,13 +1062,12 @@ export class GitHubClient extends Context.Service<
 
       const mergeBase = Effect.fn("GitHubClient.mergeBase")(function* (
         { owner, repo }: RepositoryName,
-        base: string,
-        head: string,
+        { base, head }: Revision,
       ) {
         const { body } = yield* send(
-          HttpClientRequest.get(
-            `/repos/${owner}/${repo}/compare/${encodeURIComponent(base)}...${head}`,
-          ).pipe(HttpClientRequest.setUrlParams({ per_page: 1, page: 2 })),
+          HttpClientRequest.get(`/repos/${owner}/${repo}/compare/${base}...${head}`).pipe(
+            HttpClientRequest.setUrlParams({ per_page: 1, page: 2 }),
+          ),
           Comparison,
         )
 

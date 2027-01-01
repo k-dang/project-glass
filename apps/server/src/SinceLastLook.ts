@@ -6,7 +6,7 @@ import {
   type PullRequestRef,
   referenceKey,
   repositoryKey,
-  type Revision,
+  Revision,
   type SinceLooked,
 } from "@glass/contracts"
 import { Array as Arr, Context, Effect, FileSystem, Layer, Option, Stream } from "effect"
@@ -31,12 +31,7 @@ import { WriteLock } from "./writeLock"
 
 const comparisonLock = WriteLock.keyed("SinceLastLook.repository")
 
-interface Tip {
-  readonly head: string
-  readonly baseRef: string
-}
-
-const tipOf = ({ base, head }: Revision): Tip => ({ head, baseRef: base })
+const keyOf = ({ base, head }: Revision) => `refs/commits/${head}/${base}`
 
 interface ReplayedLook {
   readonly tree: string
@@ -72,7 +67,7 @@ export class SinceLastLook extends Context.Service<
 
       const heldMergeBases = Effect.fnUntraced(function* (
         store: string,
-        heads: ReadonlyArray<string>,
+        revisions: ReadonlyArray<Revision>,
       ) {
         if (!(yield* fs.exists(store))) return new Map<string, string>()
 
@@ -82,44 +77,49 @@ export class SinceLastLook extends Context.Service<
             store,
             "for-each-ref",
             "--format=%(refname) %(objectname)",
-            ...heads.map((head) => `refs/commits/${head}/base`),
+            ...revisions.map(keyOf),
           ],
           {},
         )
 
         return new Map(
-          Array.from(
-            refs.matchAll(/^refs\/commits\/(\w+)\/base (\w+)$/gm),
-            ([, head = "", mergeBase = ""]) => [head, mergeBase],
-          ),
+          Array.from(refs.matchAll(/^(\S+) (\w+)$/gm), ([, key = "", mergeBase = ""]) => [
+            key,
+            mergeBase,
+          ]),
         )
       })
 
       const fetchMissing = Effect.fnUntraced(function* (
         pullRequest: PullRequestRef,
         store: string,
-        [seen, current]: readonly [Tip, Tip],
+        revisions: readonly [Revision, Revision],
         env: Record<string, string>,
       ) {
-        const held = yield* heldMergeBases(store, [seen.head, current.head])
+        const held = yield* heldMergeBases(store, revisions)
 
-        const mergeBaseOf = ({ baseRef, head }: Tip) => {
-          const known = held.get(head)
+        const mergeBaseOf = (revision: Revision) => {
+          const known = held.get(keyOf(revision))
 
           return known === undefined
-            ? github.mergeBase(pullRequest, baseRef, head)
+            ? github.mergeBase(pullRequest, revision)
             : Effect.succeed(known)
         }
 
-        const mergeBases = yield* Effect.all([mergeBaseOf(seen), mergeBaseOf(current)], {
-          concurrency: "unbounded",
-        })
+        const mergeBases = yield* Effect.all(
+          [mergeBaseOf(revisions[0]), mergeBaseOf(revisions[1])],
+          {
+            concurrency: "unbounded",
+          },
+        )
 
-        const missing = Arr.zip([seen.head, current.head], mergeBases).flatMap(
-          ([head, mergeBase]) =>
-            held.has(head)
-              ? []
-              : [`${mergeBase}:refs/commits/${head}/base`, `${head}:refs/commits/${head}/head`],
+        const missing = Arr.zip(revisions, mergeBases).flatMap(([revision, mergeBase]) =>
+          held.has(keyOf(revision))
+            ? []
+            : [
+                `${mergeBase}:${keyOf(revision)}`,
+                `${revision.head}:refs/commits/${revision.head}/head`,
+              ],
         )
 
         if (missing.length > 0) {
@@ -166,7 +166,7 @@ export class SinceLastLook extends Context.Service<
       })
 
       const compare = Effect.fn("SinceLastLook.compare")(
-        function* (pullRequest: PullRequestRef, seen: Tip, current: Tip) {
+        function* (pullRequest: PullRequestRef, seen: Revision, current: Revision) {
           const store = storeOf(pullRequest)
           const { token } = yield* auth.resolveToken
           const env = authenticatedEnv(token)
@@ -220,7 +220,7 @@ export class SinceLastLook extends Context.Service<
 
             const { lookedAt, lookedAtThisRevision, revision: seen } = look.value
 
-            const compared = compare(pullRequest, tipOf(seen), tipOf(revision)).pipe(
+            const compared = compare(pullRequest, seen, revision).pipe(
               Effect.match({
                 onSuccess: (found): SinceLooked =>
                   new Compared({ lookedAt, lookedAtThisRevision, ...found }),
@@ -236,10 +236,10 @@ export class SinceLastLook extends Context.Service<
 
       const prepared = new Set<string>()
 
-      const prepare = Effect.fnUntraced(function* ({ ref, baseBranch, head }: MirroredPullRequest) {
+      const prepare = Effect.fnUntraced(function* ({ ref, base, head }: MirroredPullRequest) {
         const key = `${referenceKey(ref)}@${head}`
 
-        if (baseBranch === null || prepared.has(key)) return
+        if (base === null || prepared.has(key)) return
 
         const look = yield* lastLook(ref, head)
 
@@ -247,12 +247,13 @@ export class SinceLastLook extends Context.Service<
 
         prepared.add(key)
 
-        const seen = tipOf(look.value.revision)
-        const held = yield* heldMergeBases(storeOf(ref), [seen.head, head])
+        const seen = look.value.revision
+        const current = new Revision({ base, head })
+        const held = yield* heldMergeBases(storeOf(ref), [seen, current])
 
         if (held.size === 2) return
 
-        yield* compare(ref, seen, { head, baseRef: baseBranch }).pipe(
+        yield* compare(ref, seen, current).pipe(
           withUnit("SinceLastLook.prepare", { pr: referenceKey(ref), head }),
         )
       })

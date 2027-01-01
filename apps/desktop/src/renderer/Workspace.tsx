@@ -470,6 +470,7 @@ export function Workspace(props: {
           narrowed={narrowed !== null}
           inChanges={inChanges}
           workspace={props.workspace}
+          replies={replies}
           resolutions={resolutions}
           onNarrow={narrow}
           onShowComment={showOwnComment}

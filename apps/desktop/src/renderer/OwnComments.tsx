@@ -8,6 +8,7 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import { preview } from "./Notes"
 import { plural } from "./plural"
+import type { ReplyStore } from "./useReplies"
 import type { Resolutions } from "./workspaceFeedback"
 
 export type OwnComment = LineReviewThread | OutdatedReviewThread
@@ -21,7 +22,11 @@ const standings = {
 
 const byUrgency = Object.keys(standings)
 
-const useOwnComments = (workspace: PullRequestWorkspace, resolutions: Resolutions) => {
+const useOwnComments = (
+  workspace: PullRequestWorkspace,
+  replies: ReplyStore,
+  resolutions: Resolutions,
+) => {
   const atom = useMemo(
     () =>
       Atom.make((get) => {
@@ -30,9 +35,12 @@ const useOwnComments = (workspace: PullRequestWorkspace, resolutions: Resolution
         const standingOf = (comment: OwnComment): keyof typeof standings => {
           if (get(resolutions.viewAtom(comment.id)).confirmed ?? comment.resolved) return "resolved"
 
-          if (!("line" in comment)) return "codeChanged"
+          if ("codeChanged" in comment && comment.codeChanged) return "codeChanged"
 
-          return comment.comments.at(-1)?.author === viewer.login ? "unanswered" : "replied"
+          const sent = get(replies.viewsAtom).get(comment.id)?.published.at(-1)
+          const last = sent ?? comment.comments.at(-1)
+
+          return last?.author === viewer.login ? "unanswered" : "replied"
         }
 
         return [...lineReviewThreads, ...outdatedReviewThreads]
@@ -43,7 +51,7 @@ const useOwnComments = (workspace: PullRequestWorkspace, resolutions: Resolution
           )
           .toSorted((a, b) => byUrgency.indexOf(a.standing) - byUrgency.indexOf(b.standing))
       }),
-    [workspace, resolutions],
+    [workspace, replies, resolutions],
   )
 
   return useAtomValue(atom)
@@ -51,10 +59,11 @@ const useOwnComments = (workspace: PullRequestWorkspace, resolutions: Resolution
 
 export function OwnComments(props: {
   workspace: PullRequestWorkspace
+  replies: ReplyStore
   resolutions: Resolutions
   onShow: (comment: OwnComment) => void
 }) {
-  const own = useOwnComments(props.workspace, props.resolutions)
+  const own = useOwnComments(props.workspace, props.replies, props.resolutions)
   const [open, setOpen] = useState(false)
 
   if (own.length === 0) return null

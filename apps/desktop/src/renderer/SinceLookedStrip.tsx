@@ -11,6 +11,7 @@ import { type OwnComment, OwnComments } from "./OwnComments"
 import { plural } from "./plural"
 import type { SinceLook } from "./sinceLook"
 import { lookedWhen } from "./sinceLooked"
+import type { ReplyStore } from "./useReplies"
 import type { Resolutions } from "./workspaceFeedback"
 
 interface SinceLookedStripProps {
@@ -19,6 +20,7 @@ interface SinceLookedStripProps {
   narrowed: boolean
   inChanges: boolean
   workspace: PullRequestWorkspace
+  replies: ReplyStore
   resolutions: Resolutions
   onNarrow: (narrowed: boolean) => void
   onShowComment: (comment: OwnComment) => void
@@ -142,6 +144,7 @@ function ComparedStrip(
           <LineCounts {...lineCountsOf(look.files)} />
           <OwnComments
             workspace={workspace}
+            replies={props.replies}
             resolutions={props.resolutions}
             onShow={props.onShowComment}
           />

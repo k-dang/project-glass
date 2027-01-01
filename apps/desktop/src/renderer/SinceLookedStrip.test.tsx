@@ -185,17 +185,26 @@ it("lists your comments, unanswered first, and opens the one you pick", async ()
   })
   fake.addReviewThread({ path: "api.ts", line: 1, comments: [comment(VIEWER.login, "Why?")] })
   fake.addReviewThread({ path: "api.ts", line: 1, comments: [comment("hubot", "Not yours")] })
+  fake.addReviewThread({ path: "logo.ts", comments: [comment(VIEWER.login, "Too big")] })
   await user.click(screen.getByRole("button", { name: "Reload" }))
 
   await user.click(
-    await screen.findByRole("button", { name: "Your comments: 1 of 2 comments unanswered" }),
+    await screen.findByRole("button", { name: "Your comments: 2 of 3 comments unanswered" }),
   )
   const listed = within(screen.getByRole("dialog")).getAllByRole("listitem")
   expect(listed.map(({ textContent }) => textContent)).toEqual([
     "Why?No responseapi.ts",
+    "Too bigNo responselogo.ts",
     "Name thisReplied, same codeapi.ts",
   ])
 
   await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: /Why\?/ }))
   await waitFor(() => expect(fileOrder()).toEqual(["api.ts", "greet.ts", "logo.ts"]))
+
+  const [replyBox] = await within(changes()).findAllByPlaceholderText(/^Reply\./)
+
+  if (replyBox === undefined) throw new Error("No Reply box")
+
+  await user.type(replyBox, "Still unclear{Control>}{Enter}{/Control}")
+  await screen.findByRole("button", { name: "Your comments: 3 of 3 comments unanswered" })
 })

@@ -1157,11 +1157,10 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
 
   const compare = Effect.gen(function* () {
     const { owner, repo, range } = yield* Effect.orDie(HttpRouter.schemaParams(CompareParams))
-    const head = range.slice(range.lastIndexOf("...") + 3)
 
     const sha = pullRequests
-      .find((pr) => inRepo(owner, repo)(pr) && pr.mergeBases.has(head))
-      ?.mergeBases.get(head)
+      .find((pr) => inRepo(owner, repo)(pr) && pr.mergeBases.has(range))
+      ?.mergeBases.get(range)
 
     return sha === undefined
       ? HttpServerResponse.jsonUnsafe({ message: "Not Found" }, { status: 404 })

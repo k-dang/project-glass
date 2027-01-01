@@ -576,7 +576,7 @@ export class FakePullRequest {
     this.#head = published.head
     this.commits.set(published.base.sha, published.base)
     this.commits.set(published.head.sha, published.head)
-    this.mergeBases.set(published.head.sha, published.base.sha)
+    this.mergeBases.set(`${published.base.sha}...${published.head.sha}`, published.base.sha)
   }
 
   private publish(prefix: string, comment: FakeCommentSeed): FakeComment {

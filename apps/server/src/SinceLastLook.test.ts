@@ -169,6 +169,22 @@ it.live("compares with the newest Revision you looked at before this one", () =>
   }),
 )
 
+it.live("works out the merge base again when the base changes under the same head", () =>
+  Effect.gen(function* () {
+    const { github, client, look } = yield* fixture
+    const pr = github.seedPullRequest(before)
+    yield* look(pr)
+    pr.push({ head: commit({ ...before.head.files, "b.ts": "second\n" }) })
+    assert.isFalse((yield* compared(client, pr)).baseMoved)
+
+    pr.push({ base: commit({ ...before.base.files, "b.ts": "second\n" }) })
+
+    const since = yield* compared(client, pr)
+    assert.isTrue(since.baseMoved)
+    assert.lengthOf(since.files, 0)
+  }),
+)
+
 it.live("a refresh fetches what a PR you looked at needs, so opening it needs no git remote", () =>
   Effect.gen(function* () {
     const { github, home, client, look } = yield* fixture

@@ -142,7 +142,7 @@ const candidatesPage = (
       updatedAt: pr.updatedAt,
       headRefOid: pr.head.sha,
       headRefName: pr.headBranch,
-      baseRefName: pr.baseBranch,
+      baseRefOid: pr.base.sha,
       isCrossRepository: pr.isCrossRepository,
       isDraft: pr.isDraft,
       state: pr.state,
