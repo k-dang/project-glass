@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
-import { AgentMessage, isWaiting, SandboxPlace, type Turn } from "@glass/contracts"
+import { AgentMessage, SandboxPlace, type Turn } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
-import { readFileSync, rmSync, writeFileSync } from "node:fs"
+import { rmSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { demoSketch, readDemoSketch } from "../../test/demoImages"
 import {
@@ -18,7 +18,6 @@ import {
   settling,
   thisDevice,
 } from "../../test/threadsFixture"
-import { handoffTo } from "../../test/scriptedAdapter"
 import { StartedList } from "../StartedWork"
 
 const steering = (threadId: string, message: string, images: ReadonlyArray<string> = []) =>
@@ -221,123 +220,6 @@ describe("A Lead redirecting the Threads it started", () => {
         ),
       )
       assert.deepStrictEqual(stopped, done({ stopped: true, canceled: 0, stillQueued: 0 }))
-    }),
-  )
-})
-
-const switching = (
-  threadId: string,
-  change: {
-    readonly harness?: string
-    readonly model?: string
-    readonly effort?: string
-    readonly steer?: boolean
-  },
-) => glassCall("send_thread_message", { threadId, message: "Carry on", ...change })
-
-describe("A Lead changing what runs the Threads it started", () => {
-  it.live("stops a Thread and hands it to another harness, with its history", () =>
-    Effect.gen(function* () {
-      const { f, fromLead, thread } = yield* leadWithAThread()
-      yield* fromLead(switching(thread.id, { model: "scripted" }))
-      yield* f.transcript(thread.id, settled(2))
-      yield* hold(f, thread.id, "work")
-
-      yield* fromLead(stopping(thread.id))
-      const sent = yield* fromLead(switching(thread.id, { harness: "codex" }))
-      const turns = yield* f.transcript(thread.id, settled(4))
-      const taken = turns.at(-1)
-
-      assert.deepStrictEqual(sent, done({ delivery: "started" }))
-      assert.deepStrictEqual(
-        turns.slice(1).map(({ ranOn }) => ranOn),
-        [
-          { harness: "pi", model: "scripted" },
-          { harness: "pi", model: "scripted" },
-          { harness: "codex", model: null },
-        ],
-      )
-
-      const told = readFileSync(join(f.gates, handoffTo(taken?.id ?? "")), "utf8")
-      assert.include(told, "User: hold:work")
-      assert.include(told, "Ended: stopped")
-    }),
-  )
-
-  it.live("keeps the Effort until the model changes, and never moves a Thread in a Sandbox", () =>
-    Effect.gen(function* () {
-      const { f, fromLead } = yield* leadWithAThread(bypassing)
-
-      const { id } = createdBy(
-        yield* fromLead(
-          glassCall("create_thread", {
-            ...thisDevice("Say hi"),
-            place: SandboxPlace.make({ providerId: "fake" }),
-            harness: "claude-code",
-          }),
-        ),
-      )
-
-      const runs: Array<unknown> = []
-
-      for (const change of [{ effort: "high" }, { model: "default" }, { model: "sonnet" }]) {
-        yield* fromLead(switching(id, change))
-        const { model, effort } = (yield* f.threads).find((thread) => thread.id === id)!
-        runs.push([model, effort])
-      }
-
-      assert.deepStrictEqual(runs, [
-        [null, "high"],
-        [null, "high"],
-        ["sonnet", null],
-      ])
-
-      yield* f.transcript(id, settled(4))
-      yield* fromLead(settling(id))
-      const refusal = yield* fromLead(switching(id, { harness: "pi" }))
-      const { items } = decodeStarted(yield* fromLead(glassCall("list_started_work", {})))
-
-      assert.include(refusal.text, "stays on the Agent harness")
-      assert.isFalse(
-        items.some((item) => Predicate.isTagged(item, "Thread") && item.thread.id === id),
-      )
-    }),
-  )
-
-  it.live("switches nothing when the message is refused", () =>
-    Effect.gen(function* () {
-      const { f, fromLead, thread } = yield* leadWithAThread()
-      const other = yield* f.start()
-      const toCodex = { harness: "codex" }
-
-      const refusals = [
-        yield* fromLead(switching(thread.id, { ...toCodex, steer: true })),
-        yield* fromLead(switching(thread.id, { ...toCodex, model: "unknown" })),
-        yield* fromLead(switching(other.id, toCodex)),
-        yield* f.pastTheHost(other.id, "send_thread_message", {
-          threadId: thread.id,
-          message: "Carry on",
-          ...toCodex,
-        }),
-      ]
-
-      yield* f.send(thread.id, "ask a question")
-      yield* f.transcript(thread.id, (turns) => turns.at(-1)?.parts.some(isWaiting) === true)
-      refusals.push(yield* fromLead(switching(thread.id, toCodex)))
-
-      for (const [index, reason] of [
-        "Call stop_thread first",
-        'no model "unknown"',
-        "You didn't start that Thread",
-        "Only a Lead changes what runs",
-        "waiting for the user to answer",
-      ].entries()) {
-        assert.equal(refusals[index]?.status, "failed")
-        assert.include(refusals[index]?.text, reason)
-      }
-
-      assert.isTrue((yield* f.threads).every(({ harness }) => harness === "pi"))
-      assert.lengthOf(yield* f.transcript(thread.id, (turns) => turns.length > 1), 2)
     }),
   )
 })

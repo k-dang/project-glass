@@ -1,7 +1,7 @@
 # A Lead directs its Threads, but never grants permission
 
-**Decision.** On Threads it started, a Lead can answer a Question, Steer and stop a Turn, and, when the user
-asks for it, change what runs the next one. Permission requests stay the user's alone. The Lead's Threads are its only record of work. Beside them Glass saves only what waits for the
+**Decision.** On Threads it started, a Lead can answer a Question, Steer and stop a Turn. Permission requests stay the
+user's alone. The Lead's Threads are its only record of work. Beside them Glass saves only what waits for the
 user's answer, and reads the rest from the Thread and GitHub. What has to wait is in the Lead's Notes. The Lead does the
 asking, except that a Thread that wrote a Plan asks the user about it directly, and the Lead sleeps until the user
 approves it.
@@ -25,9 +25,7 @@ the Lead set on each Thread: it needed rules to keep it true, and only the quest
 - **A stop cancels only the Lead's own queued messages.** The user's never disappear.
 - **A Lead that loses a Turn with Glass or its host is woken to carry on**, a few times at most. Other Threads wait
   for the user or their Lead.
-- **A Lead that moves a Thread to another Agent harness never gives it a broader Permission mode**, so one that goes from
-  auto to pi asks about every command.
-- **On auto, a Lead starts pi Threads on bypass**, since pi has no auto and would ask about every command. A user who
+- **On auto, a Lead runs pi Threads on bypass**, since pi has no auto and would ask about every command. A user who
   wants to be asked puts the Lead on a stricter mode.
 
 ## Accepted costs

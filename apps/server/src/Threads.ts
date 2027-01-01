@@ -220,21 +220,18 @@ const reachOver = (from: Thread, to: Pick<Thread, "place" | "harness">): Permiss
     ? "bypassPermissions"
     : modeOf(from)
 
-const carriedMode = (thread: Thread, harness: AgentHarness, startedBy: Thread | undefined) => {
+const carriedMode = (thread: Thread, harness: AgentHarness, messagedBy: ReadonlyArray<Thread>) => {
   const mode = modeOf(thread)
 
-  const starterReaches =
-    startedBy !== undefined && !asksLessThan(mode, reachOver(startedBy, thread))
+  const narrowest = messagedBy.reduce((least, from) => {
+    const reach = reachOver(from, { place: thread.place, harness })
 
-  const starterMode = startedBy && reachOver(startedBy, { place: thread.place, harness })
+    return !asksLessThan(mode, reachOver(from, thread)) && asksLessThan(least, reach)
+      ? reach
+      : least
+  }, mode)
 
-  return startingPermissionMode(
-    thread.place,
-    harness,
-    starterReaches && starterMode !== undefined && asksLessThan(mode, starterMode)
-      ? starterMode
-      : mode,
-  )
+  return startingPermissionMode(thread.place, harness, narrowest)
 }
 
 const refuseReach = (
@@ -508,6 +505,7 @@ export class Threads extends Context.Service<
       sender: AgentSender,
       threadId: string,
       input: SentMessage,
+      choose?: (thread: Thread) => Effect.Effect<ThreadModelChoice, ThreadError>,
     ) => Effect.Effect<MessageDelivery, ThreadNotFound | RequestWaiting | ThreadError>
     readonly steer: (
       threadId: string,
@@ -518,12 +516,6 @@ export class Threads extends Context.Service<
       threadId: string,
       input: SentMessage,
     ) => Effect.Effect<SteerDelivery, ThreadNotFound | RequestWaiting | ThreadError>
-    readonly sendSwitching: <E>(
-      lead: Thread,
-      threadId: string,
-      input: SentMessage,
-      choose: (thread: Thread) => Effect.Effect<ThreadModelChoice, E>,
-    ) => Effect.Effect<MessageDelivery, E | ThreadNotFound | RequestWaiting | ThreadError>
     readonly cancelQueued: (
       threadId: string,
       queuedId: string,
@@ -1425,8 +1417,8 @@ export class Threads extends Context.Service<
 
       const starterOf = ({ startedBy }: Thread) =>
         startedBy === null
-          ? Effect.succeed(undefined)
-          : rowFor(startedBy).pipe(Effect.map((row) => row?.thread))
+          ? Effect.succeed([])
+          : rowFor(startedBy).pipe(Effect.map((row) => (row === undefined ? [] : [row.thread])))
 
       const settingsToCopy = Effect.fnUntraced(function* (thread: Thread) {
         const copied = yield* transcripts.lastSession(thread.id)
@@ -1451,7 +1443,7 @@ export class Threads extends Context.Service<
         if (settings.harness !== thread.harness)
           yield* update(thread.id, (current) => ({
             ...settings,
-            permissionMode: carriedMode(current, settings.harness, undefined),
+            permissionMode: carriedMode(current, settings.harness, []),
           }))
       })
 
@@ -1618,14 +1610,72 @@ export class Threads extends Context.Service<
           ),
         )
 
+      const refuseSwitch = Effect.fnUntraced(function* (
+        { thread, forReview }: ThreadRow,
+        harness: AgentHarness,
+      ) {
+        if (harness === thread.harness) return undefined
+
+        if (inSandbox(thread.place))
+          return yield* new ThreadError({
+            message: "A Thread in a Sandbox stays on the Agent harness it started with.",
+          })
+
+        if (thread.sideChat !== null || forReview)
+          return yield* new ThreadError({
+            message: "This Thread can't switch to another Agent harness.",
+          })
+
+        return yield* Effect.asVoid(usableModels(placementFor(thread.place), harness))
+      })
+
+      const saveChoice = Effect.fnUntraced(function* (
+        thread: Thread,
+        choice: ThreadModelChoice,
+        messagedBy: ReadonlyArray<Thread> = [],
+      ) {
+        const starter = yield* starterOf(thread)
+
+        return yield* update(thread.id, (current) =>
+          choice.harness === current.harness
+            ? choice
+            : {
+                ...choice,
+                permissionMode: carriedMode(current, choice.harness, [...starter, ...messagedBy]),
+              },
+        )
+      })
+
       const sendFrom = Effect.fn("Threads.sendFrom")(function* (
         source: AgentSender,
         threadId: string,
         input: SentMessage,
+        choose?: (thread: Thread) => Effect.Effect<ThreadModelChoice, ThreadError>,
       ) {
         const sender = "name" in source ? source : (yield* find(source.threadId)).thread
 
-        const deliver = () => turns.send(threadId, writtenByAgent(input, messageFrom(sender)))
+        if (isThread(sender) && sender.id === threadId)
+          return yield* new ThreadError({
+            message: "A Thread can't send a message to itself.",
+          })
+
+        const row = yield* find(threadId)
+        const target = row.thread
+
+        if (isThread(sender)) yield* refuseMessage(sender, target)
+
+        const choice = choose === undefined ? null : yield* choose(target)
+
+        if (choice !== null) yield* refuseSwitch(row, choice.harness)
+
+        const deliver = ({ thread }: ThreadRow) =>
+          turns.sendAfter(
+            threadId,
+            writtenByAgent(input, messageFrom(sender)),
+            choice === null
+              ? Effect.void
+              : saveChoice(thread, choice, isThread(sender) ? [sender] : []),
+          )
 
         const sendToGoing = writeTo(
           threadId,
@@ -1637,15 +1687,6 @@ export class Threads extends Context.Service<
           return yield* sender.outside
             ? sendToGoing
             : writeTo(threadId, findWritable(threadId), deliver)
-
-        if (sender.id === threadId)
-          return yield* new ThreadError({
-            message: "A Thread can't send a message to itself.",
-          })
-
-        const { thread: target } = yield* find(threadId)
-
-        yield* refuseMessage(sender, target)
 
         if (target.startedBy === sender.id && sender.lead !== null)
           return yield* settling.whileLeadGoes(sender.id, sendToGoing)
@@ -1895,35 +1936,6 @@ export class Threads extends Context.Service<
         return yield* withSandbox(saved)
       })
 
-      const refuseSwitch = Effect.fnUntraced(function* (
-        { thread, forReview }: ThreadRow,
-        harness: AgentHarness,
-      ) {
-        if (harness === thread.harness) return undefined
-
-        if (inSandbox(thread.place))
-          return yield* new ThreadError({
-            message: "A Thread in a Sandbox stays on the Agent harness it started with.",
-          })
-
-        if (thread.sideChat !== null || forReview)
-          return yield* new ThreadError({
-            message: "This Thread can't switch to another Agent harness.",
-          })
-
-        return yield* Effect.asVoid(usableModels(placementFor(thread.place), harness))
-      })
-
-      const saveChoice = Effect.fnUntraced(function* (thread: Thread, choice: ThreadModelChoice) {
-        const starter = yield* starterOf(thread)
-
-        return yield* update(thread.id, (current) =>
-          choice.harness === current.harness
-            ? choice
-            : { ...choice, permissionMode: carriedMode(current, choice.harness, starter) },
-        )
-      })
-
       const changeModel = Effect.fn("Threads.changeModel")(function* (
         threadId: string,
         choice: ThreadModelChoice,
@@ -1932,35 +1944,6 @@ export class Threads extends Context.Service<
         yield* refuseSwitch(row, choice.harness)
 
         return yield* saveChoice(row.thread, choice)
-      })
-
-      const sendSwitching = Effect.fn("Threads.sendSwitching")(function* <E>(
-        lead: Thread,
-        threadId: string,
-        input: SentMessage,
-        choose: (thread: Thread) => Effect.Effect<ThreadModelChoice, E>,
-      ) {
-        const target = yield* findStartedBy(
-          lead,
-          threadId,
-          "You didn't start that Thread, so you can't change what runs it. Send the message without harness, model and effort.",
-        )
-
-        yield* refuseMessage(lead, target.thread)
-
-        const choice = yield* choose(target.thread)
-        yield* refuseSwitch(target, choice.harness)
-
-        return yield* settling.whileLeadGoes(
-          lead.id,
-          writeTo(threadId, findWritable(threadId), ({ thread }) =>
-            turns.sendAfter(
-              threadId,
-              writtenByAgent(input, messageFrom(lead)),
-              saveChoice(thread, choice),
-            ),
-          ),
-        )
       })
 
       const readImages = Effect.fn("Threads.readImages")(function* (
@@ -2368,7 +2351,6 @@ export class Threads extends Context.Service<
           find(threadId).pipe(Effect.andThen(notes.remove(threadNotes(threadId), noteId))),
         steer,
         steerFrom,
-        sendSwitching,
         cancelQueued: (threadId, queuedId) =>
           find(threadId).pipe(
             Effect.andThen(
