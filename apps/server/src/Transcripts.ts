@@ -533,10 +533,9 @@ export class Transcripts extends Context.Service<
         )
       )`
 
-      const answered = sql`(
-        json_extract(t.ended, '$.ending._tag') IS 'Done'
-        OR EXISTS (SELECT 1 FROM thread_turn_part p WHERE p.turn_id = t.id)
-      )`
+      const replied = sql`EXISTS (SELECT 1 FROM thread_turn_part p WHERE p.turn_id = t.id)`
+
+      const answered = sql`(json_extract(t.ended, '$.ending._tag') IS 'Done' OR ${replied})`
 
       const lastTurnWhere = (threadId: string, condition: Statement.Fragment) => sql`
         SELECT t.rowid FROM thread_turn t
@@ -1478,7 +1477,7 @@ export class Transcripts extends Context.Service<
 
         const since = fresh
           ? sql`0`
-          : sql`COALESCE((${lastTurnWhere(threadId, sql`${earlier} AND t.harness = ${harness} AND ${answered}`)}), 0)`
+          : sql`COALESCE((${lastTurnWhere(threadId, sql`${earlier} AND t.harness = ${harness} AND ${replied}`)}), 0)`
 
         const [found] = yield* sql`
           SELECT ${since} AS since, COUNT(*) AS unseen,
