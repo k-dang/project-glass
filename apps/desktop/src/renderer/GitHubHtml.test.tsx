@@ -175,10 +175,13 @@ it("keeps a video in place when GitHub only signs its URLs again", () => {
   expect(container.querySelector("video")).toBe(video)
 })
 
-it("loads an image again from its new URL when the old one failed", () => {
+it.each([
+  { state: "failed", complete: true },
+  { state: "is still loading", complete: false },
+])("loads an image from its new URL when the old one $state", ({ complete }) => {
   const { rerender } = render(<GitHubHtml html={signedImage(1)} />)
   const image = screen.getByRole<HTMLImageElement>("img", { name: "Shot" })
-  Object.defineProperties(image, { complete: { value: true }, naturalWidth: { value: 0 } })
+  Object.defineProperties(image, { complete: { value: complete }, naturalWidth: { value: 0 } })
 
   rerender(<GitHubHtml html={signedImage(2)} />)
 
@@ -194,15 +197,15 @@ it("shows edited text even when the images stay the same", () => {
   expect(screen.queryByText("Before the merge")).toBeNull()
 })
 
-const pasted = (after: string) =>
-  `<code>https://private-user-images.githubusercontent.com/1/shot.png?jwt=x</code><p>${after}</p>`
+const pastedUrl = (read: number) =>
+  `<p>Link</p><code>https://private-user-images.githubusercontent.com/1/shot.png?jwt=read${read}</code>`
 
-it("shows an edit that follows a signed URL written as text", () => {
-  const { rerender } = render(<GitHubHtml html={pasted("Old")} />)
+it("shows an edit to a signed URL written as text", () => {
+  const { rerender } = render(<GitHubHtml html={pastedUrl(1)} />)
 
-  rerender(<GitHubHtml html={pasted("New")} />)
+  rerender(<GitHubHtml html={pastedUrl(2)} />)
 
-  expect(screen.getByText("New")).toBeTruthy()
+  expect(screen.getByText(/jwt=read2$/)).toBeTruthy()
 })
 
 const enrichmentSection = (type: string, source: string) => `

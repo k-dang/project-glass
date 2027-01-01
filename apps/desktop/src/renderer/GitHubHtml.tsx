@@ -32,10 +32,7 @@ const signedElements = (root: ParentNode) =>
   root.querySelectorAll(`[href^="${SIGNED_MEDIA}"], [src^="${SIGNED_MEDIA}"]`)
 
 const withoutSignatures = (html: string) =>
-  html.replace(
-    /(https:\/\/private-user-images\.githubusercontent\.com\/[^\s"<>?]*)\?[^\s"<>]*/g,
-    "$1",
-  )
+  html.replace(/(="https:\/\/private-user-images\.githubusercontent\.com\/[^"?]*)\?[^"]*/g, "$1")
 
 function prepareHtml(source: string) {
   const inertDocument = document.implementation.createHTMLDocument()
@@ -95,9 +92,9 @@ function prepareHtml(source: string) {
   return { html, key, images, diagrams }
 }
 
-const failedToLoad = (element: Element) =>
-  (element instanceof HTMLImageElement && element.complete && element.naturalWidth === 0) ||
-  (element instanceof HTMLVideoElement && element.error !== null)
+const showsNothing = (element: Element) =>
+  (element instanceof HTMLImageElement && element.naturalWidth === 0) ||
+  (element instanceof HTMLVideoElement && (element.readyState === 0 || element.error !== null))
 
 function renewSignatures(root: HTMLElement, html: string) {
   const template = document.createElement("template")
@@ -114,7 +111,7 @@ function renewSignatures(root: HTMLElement, html: string) {
 
     if (href !== null) element.setAttribute("href", href)
 
-    if (src !== null && failedToLoad(element)) element.setAttribute("src", src)
+    if (src !== null && showsNothing(element)) element.setAttribute("src", src)
   }
 }
 
