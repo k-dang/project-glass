@@ -191,6 +191,7 @@ export const toReviewThreadsAndTimeline = (
               ? "whole-file"
               : reviewThread.originalLine,
           diffHunk: published[0].diffHunk,
+          codeChanged: reviewThread.isOutdated,
           resolved,
           comments,
         }),

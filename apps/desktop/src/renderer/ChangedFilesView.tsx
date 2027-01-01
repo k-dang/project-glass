@@ -38,6 +38,8 @@ import {
   toItems,
 } from "./changesView"
 import { LowAttentionMark } from "./Hotspots"
+import { SinceLookedMark } from "./SinceLookedStrip"
+import type { SinceLook } from "./sinceLook"
 import { LineCounts } from "./LineCounts"
 import { TourText } from "./TourText"
 import { cn } from "cn"
@@ -383,19 +385,28 @@ export interface ChangedFilesViewProps extends Omit<
   onViewedChange: (paths: ReadonlyArray<string>, viewed: boolean) => void
   loadDiffFiles: FileDiffContentsLoader
   lowAttention: ReadonlySet<string>
+  since?: { readonly look: SinceLook; readonly narrowed: boolean }
 }
+
+const everyLine: SinceLook["isPullRequestLine"] = () => true
 
 export function ChangedFilesView(props: ChangedFilesViewProps) {
   const { reviewThreads, drafts, asks, replies, resolutions, reactions, ...rest } = props
-  const { onReload, viewedFiles, onViewedChange, lowAttention, ...diff } = rest
+  const { onReload, viewedFiles, onViewedChange, lowAttention, since, ...diff } = rest
   const draftPlaces = useLineDraftPlaces(drafts)
   const askPlaces = useLineAskPlaces(asks)
 
-  const annotationsFor = lineNoteAnnotations({
-    reviewThreads,
-    drafts: draftPlaces,
-    asks: askPlaces,
-  } satisfies LineNotes)
+  const holdsNotes = since?.narrowed === true ? since.look.isPullRequestLine : everyLine
+
+  const annotationsFor = useMemo(
+    () =>
+      lineNoteAnnotations({
+        reviewThreads: reviewThreads.filter(holdsNotes),
+        drafts: draftPlaces.filter(holdsNotes),
+        asks: askPlaces.filter(holdsNotes),
+      } satisfies LineNotes),
+    [reviewThreads, draftPlaces, askPlaces, holdsNotes],
+  )
 
   const renderGutterUtility = (
     getHoveredLine: () => HoveredLine | undefined,
@@ -412,7 +423,10 @@ export function ChangedFilesView(props: ChangedFilesViewProps) {
 
         const side = sideOf(hovered.side)
 
-        if (inHunk(item.fileDiff, side, hovered.lineNumber)) {
+        if (
+          inHunk(item.fileDiff, side, hovered.lineNumber) &&
+          holdsNotes({ path: item.id, side, line: hovered.lineNumber })
+        ) {
           drafts.start(item.id, side, hovered.lineNumber)
         }
       }}
@@ -436,8 +450,11 @@ export function ChangedFilesView(props: ChangedFilesViewProps) {
 
   const renderFileActions = (path: string) => (
     <>
+      {since !== undefined && <SinceLookedMark {...since} path={path} />}
       {lowAttention.has(path) && <LowAttentionMark />}
-      <ViewedCheckbox path={path} store={viewedFiles} onChange={viewFile} />
+      {since?.look.noLongerChanged.has(path) !== true && (
+        <ViewedCheckbox path={path} store={viewedFiles} onChange={viewFile} />
+      )}
     </>
   )
 

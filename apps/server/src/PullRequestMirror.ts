@@ -65,6 +65,7 @@ const MirroredPullRequest = Schema.Struct({
   headBranch: Schema.NullOr(Schema.String).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
   ),
+  base: Schema.NullOr(Schema.String).pipe(Schema.withDecodingDefaultKey(Effect.succeed(null))),
   checks: Checks,
   checksReadFailed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   detailsReadFailed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
@@ -115,6 +116,9 @@ const mirrorFile = Schema.fromJsonString(Mirror)
 const decodeMirror = Schema.decodeUnknownEffect(mirrorFile)
 
 const encodeMirror = Schema.encodeEffect(mirrorFile)
+
+export const pullRequestsOf = (mirror: Mirror) =>
+  mirror.repositories.flatMap(({ pullRequests }) => pullRequests)
 
 export const mirrorOf = (mirror: Mirror, repository: FollowedRepository) =>
   mirror.repositories.find(

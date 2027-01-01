@@ -73,6 +73,12 @@ _Avoid_: PR view, session
 The base and head commit pair a PR workspace is pinned to.
 _Avoid_: Version, snapshot, latest
 
+**Last look**:
+The newest Revision, other than the one on screen, in which the user viewed a file or submitted a
+review. "Since you looked" means what the PR's author changed after it, without what came from the
+base branch.
+_Avoid_: Last visit, last read, baseline
+
 **Tour**:
 An agent-written reading order for one Revision of a PR: why the change exists, then Chapters
 ordered from the part that matters most to the glue.

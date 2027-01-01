@@ -67,7 +67,7 @@ export function CollapseAllButton(props: {
 export function ChangesToolbar(props: {
   filePanelToggle: ReactNode
   fileCount: number | "loading"
-  viewedCount: number | null
+  viewed: { readonly count: number; readonly of: number } | null
   display: Display
   onDisplayChange: (display: Display) => void
   all: CollapseChoices["all"]
@@ -92,7 +92,7 @@ export function ChangesToolbar(props: {
     <div className="flex flex-wrap items-center gap-1 px-2 py-2 text-xs whitespace-nowrap text-muted-foreground @lg/changes:px-6 @lg/changes:text-sm">
       {props.filePanelToggle}
       <span
-        className={props.viewedCount === null ? undefined : "@max-xl/changes:sr-only"}
+        className={props.viewed === null ? undefined : "@max-xl/changes:sr-only"}
         aria-busy={props.fileCount === "loading"}
       >
         {props.fileCount === "loading"
@@ -101,9 +101,9 @@ export function ChangesToolbar(props: {
       </span>
       <span className="flex-1" />
       {props.agentWork}
-      {props.viewedCount !== null && (
+      {props.viewed !== null && (
         <span className="tabular-nums @lg/changes:mr-2" aria-live="polite">
-          {props.viewedCount}/{props.fileCount} viewed
+          {props.viewed.count}/{props.viewed.of} viewed
         </span>
       )}
       {expand !== null && (

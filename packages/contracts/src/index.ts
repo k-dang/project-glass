@@ -58,6 +58,8 @@ export * from "./description"
 
 export * from "./pullRequest"
 
+export * from "./sinceLooked"
+
 export * from "./pullRequestList"
 
 export * from "./update"

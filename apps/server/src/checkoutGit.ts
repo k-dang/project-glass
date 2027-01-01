@@ -1,7 +1,8 @@
 import { ThreadError } from "@glass/contracts"
-import { Effect, Option } from "effect"
+import { Effect, type FileSystem, Option, Redacted } from "effect"
 import { realpath } from "node:fs/promises"
 import { basename, dirname, join, relative } from "node:path"
+import { gitBasicAuthorization } from "./gitEnv"
 import { type Git, type GitFailed, previousBranchOf } from "./git"
 import { WriteLock } from "./writeLock"
 import { warn } from "./diagnosticLog"
@@ -176,3 +177,54 @@ export const fetchIntoBareClone = (
       ),
     )
 }
+
+export const removeStaleLockFiles = Effect.fnUntraced(function* (
+  fs: FileSystem.FileSystem,
+  clone: string,
+) {
+  const top = yield* fs.readDirectory(clone)
+  const refs = yield* fs.readDirectory(join(clone, "refs"), { recursive: true })
+  const paths = [...top, ...refs.map((path) => join("refs", path))]
+
+  for (const lockFile of paths.filter((path) => path.endsWith(".lock"))) {
+    yield* fs.remove(join(clone, lockFile))
+  }
+})
+
+export const fetchCommits = Effect.fnUntraced(function* (
+  git: Git["Service"],
+  fs: FileSystem.FileSystem,
+  store: string,
+  url: string,
+  refs: ReadonlyArray<string>,
+  env: Record<string, string>,
+) {
+  yield* git.isolated(["init", "--quiet", "--bare", "--template=", store], env)
+  yield* removeStaleLockFiles(fs, store)
+  yield* git.isolated(["--git-dir", store, "config", "remote.origin.url", url], env)
+
+  yield* git.isolated(
+    [
+      "--git-dir",
+      store,
+      "fetch",
+      "--quiet",
+      "--atomic",
+      "--no-tags",
+      "--depth=1",
+      "--filter=blob:none",
+      "origin",
+      ...refs,
+    ],
+    env,
+  )
+})
+
+export const authenticatedEnv = (token: Redacted.Redacted) => ({
+  GIT_TERMINAL_PROMPT: "0",
+  GIT_CONFIG_COUNT: "2",
+  GIT_CONFIG_KEY_0: "credential.helper",
+  GIT_CONFIG_VALUE_0: "",
+  GIT_CONFIG_KEY_1: "http.extraHeader",
+  GIT_CONFIG_VALUE_1: `Authorization: ${gitBasicAuthorization(Redacted.value(token))}`,
+})

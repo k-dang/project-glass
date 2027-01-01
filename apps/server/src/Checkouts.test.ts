@@ -239,7 +239,7 @@ it.live("checks out one repository at a time and different repositories at once"
 
     yield* Deferred.fail(
       release,
-      new GitFailed({ args: ["clone"], code: 128, stderr: "Could not resolve host" }),
+      new GitFailed({ args: ["clone"], code: 128, stdout: "", stderr: "Could not resolve host" }),
     )
 
     for (const error of yield* Fiber.join(checkingOut)) assertFailure(error, "unreachable")

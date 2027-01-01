@@ -56,6 +56,7 @@ export class OutdatedReviewThread extends Schema.Class<OutdatedReviewThread>(
   path: Schema.String,
   originalLine: OriginalLine,
   diffHunk: Schema.String,
+  codeChanged: Schema.Boolean,
   resolved: Schema.Boolean,
   comments: Schema.NonEmptyArray(PublishedComment),
 }) {}
