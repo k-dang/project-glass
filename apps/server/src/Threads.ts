@@ -131,7 +131,7 @@ import {
 } from "./threadRows"
 import { threadRemovals } from "./threadRemoval"
 import { threadSettling } from "./threadSettling"
-import { type ClaimedThread, ThreadTurns } from "./ThreadTurns"
+import { onlyDuringItsTurn, type ClaimedThread, ThreadTurns } from "./ThreadTurns"
 import { LeadNotes } from "./LeadNotes"
 import { threadNotes, FeedbackNotes } from "./FeedbackNotes"
 import {
@@ -252,7 +252,7 @@ const refuseReach = (
 const messageFrom = ({ id, name }: { readonly id?: string; readonly name: string }) =>
   AgentMessage.make({ sender: name, ...(id !== undefined && { threadId: id }) })
 
-const messageFromEarlierAgent = ({ id, harness }: Thread) =>
+const messageFromEarlierAgent = (id: string, harness: AgentHarness) =>
   messageFrom({ id, name: `${harnessDefinitions[harness].name} in this Thread` })
 
 const isThread = Schema.is(Thread)
@@ -566,9 +566,10 @@ export class Threads extends Context.Service<
     readonly saveNewThreadUnsent: (unsent: SentMessage) => Effect.Effect<void, ThreadError>
     readonly handOff: (
       threadId: string,
+      turnId: string | null,
       choice: ThreadModelChoice,
       input: SentMessage,
-    ) => Effect.Effect<MessageDelivery, ThreadNotFound | RequestWaiting | ThreadError>
+    ) => Effect.Effect<void, ThreadNotFound | RequestWaiting | ThreadError>
     readonly changeModel: (
       threadId: string,
       choice: ThreadModelChoice,
@@ -1921,23 +1922,27 @@ export class Threads extends Context.Service<
       ) {
         const starter = yield* starterOf(thread)
 
-        return yield* update(thread.id, (current) => ({
-          ...choice,
-          permissionMode: carriedMode(current, choice.harness, starter),
-        }))
+        return yield* update(thread.id, (current) =>
+          choice.harness === current.harness
+            ? choice
+            : { ...choice, permissionMode: carriedMode(current, choice.harness, starter) },
+        )
       })
 
       const handOff = Effect.fn("Threads.handOff")(function* (
         threadId: string,
+        turnId: string | null,
         { harness, model, effort }: ThreadModelChoice,
         input: SentMessage,
       ) {
         const row = yield* find(threadId)
-        const { thread } = row
+        const running = yield* transcripts.runningSession(threadId)
 
-        if (harness === thread.harness)
+        if (running === null || turnId === null) return yield* onlyDuringItsTurn()
+
+        if (harness === running.harness)
           return yield* new ThreadError({
-            message: `This Thread is already on ${harnessDefinitions[harness].name}. The user can change its model and Effort in the Thread.`,
+            message: `You already run on ${harnessDefinitions[harness].name}. The user can change the model and Effort in the Thread.`,
           })
 
         const models = yield* modelsToSwitchTo(row, harness)
@@ -1948,8 +1953,9 @@ export class Threads extends Context.Service<
         return yield* writeTo(threadId, findWritable(threadId), () =>
           turns.handOff(
             threadId,
-            writtenByAgent(input, messageFromEarlierAgent(thread)),
-            switchHarness(thread, choice),
+            turnId,
+            writtenByAgent(input, messageFromEarlierAgent(threadId, running.harness)),
+            switchHarness(row.thread, choice),
           ),
         )
       })
@@ -1960,9 +1966,7 @@ export class Threads extends Context.Service<
       ) {
         const row = yield* find(threadId)
 
-        if (choice.harness === row.thread.harness) return yield* update(threadId, () => choice)
-
-        yield* modelsToSwitchTo(row, choice.harness)
+        if (choice.harness !== row.thread.harness) yield* modelsToSwitchTo(row, choice.harness)
 
         return yield* switchHarness(row.thread, choice)
       })

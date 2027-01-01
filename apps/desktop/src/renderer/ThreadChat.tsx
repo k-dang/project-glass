@@ -9,6 +9,7 @@ import {
   asksPermission,
   goneExplanation,
   harnessDefinitions,
+  isHandoffMessage,
   isGone,
   isNothingUnsent,
   holdsTurn,
@@ -506,6 +507,7 @@ function Composer(props: { thread: Thread; dock: ReactNode; beam: boolean }) {
 
   return (
     <ThreadComposerView
+      threadId={thread.id}
       running={state.running}
       waiting={state.waiting}
       queued={state.queued}
@@ -591,6 +593,7 @@ function DeliveryNotice(props: { online: boolean }) {
 }
 
 function ThreadComposerView(props: {
+  threadId?: string
   running: boolean
   waiting: TranscriptModel["waiting"]
   queued: ReadonlyArray<QueuedMessage>
@@ -633,7 +636,10 @@ function ThreadComposerView(props: {
 
   const canSendNow = (message: QueuedMessage) =>
     !running ||
-    (waiting === undefined && message.feedback.length === 0 && !isArriving(message, running))
+    (waiting === undefined &&
+      message.feedback.length === 0 &&
+      !isArriving(message, running) &&
+      !isHandoffMessage(message, props.threadId))
 
   const { editing, ...feedback } = useComposerFeedback(
     props.feedback,

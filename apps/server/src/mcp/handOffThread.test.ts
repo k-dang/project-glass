@@ -1,5 +1,5 @@
 import { assert, it } from "@effect/vitest"
-import { AgentMessage, localPlace, SandboxPlace } from "@glass/contracts"
+import { AgentMessage, localPlace, SandboxPlace, type Turn } from "@glass/contracts"
 import { Effect, Predicate, type Schema } from "effect"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
@@ -35,7 +35,10 @@ it.live("hands the Thread over once its Turn ends, with its history and the mess
     yield* f.send(id, glassCall("hand_off_thread", handingOff()))
     const [, asking, taken] = yield* f.transcript(id, settled(3))
 
-    assert.deepStrictEqual(calledBy(asking), { status: "done", text: '{"delivery":"queued"}' })
+    assert.deepStrictEqual(calledBy(asking), {
+      status: "done",
+      text: '{"startsAfterThisTurn":true}',
+    })
     assert.equal(asking?.ranOn?.harness, "pi")
     assert.equal(taken?.ranOn?.harness, "codex")
     assert.equal(taken?.message, "Add the tests")
@@ -50,57 +53,125 @@ it.live("hands the Thread over once its Turn ends, with its history and the mess
   }),
 )
 
-it.live("runs the handoff's message before those already Queued", () =>
+const holdingTurn = Effect.fnUntraced(function* (f: Fixture) {
+  const { id } = yield* f.start("hold:first")
+  const [turn] = yield* f.transcript(id, holding)
+
+  return {
+    id,
+    handOff: (change?: Parameters<typeof handingOff>[0]) =>
+      f.pastTheHost(id, "hand_off_thread", handingOff(change), turn?.id),
+  }
+})
+
+const runs = (turns: ReadonlyArray<Turn>) =>
+  turns.map(({ message, ranOn }) => [message, ranOn?.harness])
+
+it.live("runs the last handoff's message before those already Queued, and only that one", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
-    const { id } = yield* f.start("hold:first")
-    yield* f.transcript(id, holding)
+    const { id, handOff } = yield* holdingTurn(f)
     yield* f.send(id, "Then the docs")
-    yield* f.pastTheHost(id, "hand_off_thread", handingOff())
+    yield* handOff({ harness: "claude-code" })
+    yield* handOff({ message: "Add two tests" })
     yield* f.release("first")
 
-    const turns = yield* f.transcript(id, settled(3))
-    assert.deepStrictEqual(
-      turns.map(({ message, ranOn }) => [message, ranOn?.harness]),
-      [
-        ["hold:first", "pi"],
-        ["Add the tests", "codex"],
-        ["Then the docs", "codex"],
-      ],
-    )
+    assert.deepStrictEqual(runs(yield* f.transcript(id, settled(3))), [
+      ["hold:first", "pi"],
+      ["Add two tests", "codex"],
+      ["Then the docs", "codex"],
+    ])
+  }),
+)
+
+it.live("names who wrote the message, even when the user had picked another harness", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const { id, handOff } = yield* holdingTurn(f)
+    yield* f.client.ChangeThreadModel({
+      threadId: id,
+      harness: "codex",
+      model: null,
+      effort: null,
+    })
+    const sent = yield* handOff()
+    yield* f.release("first")
+
+    const taken = (yield* f.transcript(id, settled(2))).at(-1)
+    assert.equal(sent.status, "done", sent.text)
+    assert.equal(taken?.ranOn?.harness, "codex")
+    assert.deepInclude(taken?.context, { sender: "pi in this Thread" })
+  }),
+)
+
+it.live("doesn't Steer the handoff's message into the Turn that wrote it", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const { id, handOff } = yield* holdingTurn(f)
+    yield* handOff()
+    const { queued } = yield* f.watch(id, (transcript) => transcript.queued.length === 1)
+
+    const refusal = yield* f.client
+      .SendQueuedMessage({ threadId: id, queuedMessageId: queued[0]?.id ?? "" })
+      .pipe(Effect.flip)
+
+    assert.equal(refusal._tag, "ThreadBusy")
+    yield* f.release("first")
+    assert.deepStrictEqual(runs(yield* f.transcript(id, settled(2))).at(-1), [
+      "Add the tests",
+      "codex",
+    ])
   }),
 )
 
 it.live("keeps the message Queued when the user stops the Turn that handed over", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
-    const { id } = yield* f.start("hold:first")
-    yield* f.transcript(id, holding)
-    yield* f.pastTheHost(id, "hand_off_thread", handingOff())
+    const { id, handOff } = yield* holdingTurn(f)
+    yield* handOff()
     yield* f.client.StopTurn({ threadId: id })
 
     const [stopped] = yield* f.transcript(id, settled(1))
     assert.equal(stopped?.ended?.ending._tag, "Stopped")
 
     yield* f.send(id, "Carry on")
-    const turns = yield* f.transcript(id, settled(3))
-    assert.deepStrictEqual(
-      turns.map(({ message, ranOn }) => [message, ranOn?.harness]),
-      [
-        ["hold:first", "pi"],
-        ["Carry on", "codex"],
-        ["Add the tests", "codex"],
-      ],
-    )
+    assert.deepStrictEqual(runs(yield* f.transcript(id, settled(3))), [
+      ["hold:first", "pi"],
+      ["Carry on", "codex"],
+      ["Add the tests", "codex"],
+    ])
+  }),
+)
+
+it.live("hands nothing over for a Turn that was stopped first", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const { id, handOff } = yield* holdingTurn(f)
+    yield* f.client.StopTurn({ threadId: id })
+    yield* f.transcript(id, settled(1))
+
+    assert.include((yield* handOff()).text, "it has ended")
+    yield* f.send(id, "hold:second")
+    yield* f.transcript(id, (turns) => turns.length === 2 && holding(turns))
+    assert.include((yield* handOff()).text, "it has ended")
+    yield* f.release("second")
+
+    assert.deepStrictEqual(runs(yield* f.transcript(id, settled(2))), [
+      ["hold:first", "pi"],
+      ["hold:second", "pi"],
+    ])
   }),
 )
 
 it.live("saves nothing when it can't hand the Thread over", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
-    const thread = yield* f.start("Say hello")
-    yield* f.transcript(thread.id, settled(1))
-    const side = yield* f.client.OpenSideChat({ threadId: thread.id })
+    const { id: source } = yield* f.start("Say hello")
+    yield* f.transcript(source, settled(1))
+    const side = yield* f.client.OpenSideChat({ threadId: source })
+    yield* f.send(side.id, "hold:side")
+    const [asking] = yield* f.transcript(side.id, holding)
+    const { id, handOff } = yield* holdingTurn(f)
     const before = yield* f.threads
     const saved = yield* f.client.GetHarnessSettings()
 
@@ -112,20 +183,26 @@ it.live("saves nothing when it can't hand the Thread over", () =>
       Predicate.isTagged(all["claude-code"], "Off"),
     )
 
-    for (const [threadId, change, reason] of [
-      [thread.id, { harness: "pi" }, "already on pi"],
-      [thread.id, { model: "unknown" }, 'no model "unknown"'],
-      [thread.id, { effort: "unknown" }, 'no Effort "unknown"'],
-      [thread.id, { harness: "claude-code" }, "turned off in Settings"],
-      [side.id, {}, "can't switch to another Agent harness"],
+    for (const [refused, reason] of [
+      [handOff({ harness: "pi" }), "already run on pi"],
+      [handOff({ harness: "claude-code" }), "turned off in Settings"],
+      [handOff({ model: "unknown" }), 'no model "unknown"'],
+      [handOff({ effort: "unknown" }), 'no Effort "unknown"'],
+      [
+        f.pastTheHost(side.id, "hand_off_thread", handingOff(), asking?.id),
+        "can't switch to another Agent harness",
+      ],
     ] as const) {
-      const refusal = yield* f.pastTheHost(threadId, "hand_off_thread", handingOff(change))
-      assert.equal(refusal.status, "failed")
-      assert.include(refusal.text, reason)
+      const { status, text } = yield* refused
+      assert.equal(status, "failed")
+      assert.include(text, reason)
     }
 
     assert.deepStrictEqual(yield* f.threads, before)
-    assert.lengthOf(yield* f.transcript(thread.id, settled(1)), 1)
+    yield* f.release("first")
+    yield* f.release("side")
+    assert.lengthOf(yield* f.transcript(id, settled(1)), 1)
+    assert.lengthOf(yield* f.transcript(side.id, settled(1)), 1)
   }),
 )
 

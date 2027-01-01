@@ -428,6 +428,7 @@ export class Transcripts extends Context.Service<
       turnId: string,
       session: { readonly harness: AgentHarness; readonly fresh: boolean },
     ) => Effect.Effect<UnseenTurns | null, ThreadError>
+    readonly runningSession: (threadId: string) => Effect.Effect<RanOn | null, ThreadError>
     readonly lastSession: (threadId: string) => Effect.Effect<RanOn | null, ThreadError>
     readonly startedTurn: (threadId: string, turnId: string) => Effect.Effect<Turn, ThreadError>
     readonly loadEarlier: (threadId: string, before: string) => Effect.Effect<void, ThreadError>
@@ -483,10 +484,11 @@ export class Transcripts extends Context.Service<
       feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
       messageId?: string,
     ) => Effect.Effect<MessageDelivery, ThreadError>
-    readonly startOrQueueNext: (
+    readonly queueHandoff: (
       threadId: string,
+      turnId: string,
       input: MessageWithContext,
-    ) => Effect.Effect<MessageDelivery, ThreadError>
+    ) => Effect.Effect<boolean, ThreadError>
     readonly answerAsync: (
       threadId: string,
       requestId: string,
@@ -1796,6 +1798,12 @@ export class Transcripts extends Context.Service<
           stored("read the Turns an agent hasn't seen")(
             withThread(threadId, unseenTurns(threadId, turnId, session)),
           ),
+        runningSession: (threadId) =>
+          stored("read what runs a Thread's Turn")(
+            lastRanOn(threadId, sql`t.ended IS NULL`).pipe(
+              Effect.map((running) => running?.ranOn ?? null),
+            ),
+          ),
         lastSession: (threadId) =>
           stored("read what ran a Thread's last Turn")(
             lastRanOn(threadId, sql`t.ended IS NOT NULL AND ${replied}`).pipe(
@@ -2028,15 +2036,17 @@ export class Transcripts extends Context.Service<
               }),
             ),
           ),
-        startOrQueueNext: (threadId, sent) =>
-          stored("send a message")(
+        queueHandoff: (threadId, turnId, sent) =>
+          stored("hand a Thread over")(
             changeWith(
               threadId,
-              step(threadId, { type: "sendNext", message: queuedAgain(sent) }).pipe(
-                Effect.map(
-                  ({ outcome, updates }) =>
-                    [outcome.type === "started" ? "started" : "queued", updates] as const,
-                ),
+              step(threadId, {
+                type: "handOff",
+                message: queuedAgain(sent),
+                threadId,
+                turnId,
+              }).pipe(
+                Effect.map(({ outcome, updates }) => [outcome.type === "queued", updates] as const),
               ),
             ),
           ),
@@ -2142,7 +2152,7 @@ export class Transcripts extends Context.Service<
             changeWith(
               threadId,
               Effect.flatMap(
-                step(threadId, { type: "sendQueued", queuedId }),
+                step(threadId, { type: "sendQueued", queuedId, threadId }),
                 ({ outcome, updates }) =>
                   outcome.type === "busy"
                     ? Effect.fail(new ThreadBusy())

@@ -43,11 +43,10 @@ import {
   ThreadPlace,
   localPlace,
   isListed,
-  MessageDelivery,
   CREATE_THREAD_TOOL,
   SEND_THREAD_MESSAGE_TOOL,
 } from "@glass/contracts"
-import { Context, DateTime, Effect, Match, Option, Schema, Stream } from "effect"
+import { Context, DateTime, Effect, Match, Option, Predicate, Schema, Stream } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { ActivityLog } from "../ActivityLog"
 import { AgentReviews } from "../AgentReviews"
@@ -338,7 +337,7 @@ const CreateThread = Tool.make(CREATE_THREAD_TOOL, {
 
 const HandOffThread = Tool.make("hand_off_thread", {
   description:
-    'Hands this Thread, the one you work in, over to another Agent harness, as when the user says "hand this over to Codex". Use it only when the user asks. Once your Turn ends, the next one runs there with the Thread\'s history and your message, before any Queued messages. So end your Turn right after this call.',
+    'Hands this Thread, the one you work in, over to another Agent harness, as when the user says "hand this over to Codex". Use it only when the user asks. Once your Turn ends, the next one runs there with the Thread\'s history and your message, before any Queued messages, and background tasks stop. So end your Turn right after this call.',
   parameters: Schema.Struct({
     harness: AgentHarness.annotate({ description: "The Agent harness that takes over." }),
     model: Schema.optionalKey(
@@ -359,9 +358,7 @@ const HandOffThread = Tool.make("hand_off_thread", {
     }),
   }),
   success: Schema.Struct({
-    delivery: MessageDelivery.annotate({
-      description: '"queued" until your Turn ends.',
-    }),
+    startsAfterThisTurn: Schema.Boolean,
   }),
   failure: GlassToolFailure,
 }).annotateMerge(acting.pipe(Context.merge(forThreads)))
@@ -787,14 +784,17 @@ export const GlassToolHandlers = GlassTools.toLayer(
         }).pipe(Effect.mapError(explained)),
       hand_off_thread: ({ harness, model = null, effort = null, message }) =>
         Effect.gen(function* () {
-          const threadId = yield* callingThread(notAThread)
+          const caller = yield* McpCaller.current
+
+          if (!Predicate.isTagged(caller, "Thread")) return yield* notAThread
+
           const choice = { harness, model, effort }
 
-          const delivery = yield* threads
-            .handOff(threadId, choice, { message, images: [] })
+          yield* threads
+            .handOff(caller.threadId, caller.turnId, choice, { message, images: [] })
             .pipe(Effect.mapError(explained))
 
-          return { delivery }
+          return { startsAfterThisTurn: true }
         }),
       [SEND_THREAD_MESSAGE_TOOL]: ({ threadId, message, images, steer }) =>
         Effect.gen(function* () {
