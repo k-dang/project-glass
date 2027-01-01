@@ -136,6 +136,24 @@ it.live("starts the next Turn with an answer the running one never took in", () 
   }),
 )
 
+it.live("starts the new harness once with an answer that was queued before the switch", () =>
+  Effect.gen(function* () {
+    const { f, id, end } = yield* asked
+    yield* f.threads.answer(id, question.requestId, main)
+    yield* f.threads.changeModel(id, { harness: "codex", model: null, effort: null })
+
+    yield* end()
+
+    const next = yield* f.started
+    assert.equal(next.input.message, answerMessage.message)
+    yield* end([], next)
+    const done = yield* f.transcript(id, ({ turns }) => turns[1]?.ended?.ending._tag === "Done")
+    assert.deepStrictEqual(sentIn(done), ["Start", answerMessage.message])
+    assert.equal(done.turns[1]?.ranOn?.harness, "codex")
+    assert.deepStrictEqual(done.queued, [])
+  }),
+)
+
 it.live("queues an answer once when the host hands it back", () =>
   Effect.gen(function* () {
     const { f, id, end } = yield* asked

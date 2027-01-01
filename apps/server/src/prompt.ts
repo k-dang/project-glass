@@ -309,8 +309,8 @@ const contextBlock = (context: TurnContext) =>
     QuestionAnswered: ({ lead }) =>
       block("glass_context", [
         lead === undefined
-          ? "This message is the user's answer to the Question you asked and worked on without."
-          : `This message is your Lead ${withoutBlockTags(lead)}'s answer to the Question you asked and worked on without. It didn't come from the user.`,
+          ? "This message is the user's answer to a Question this Thread's agent asked and worked on without."
+          : `This message is your Lead ${withoutBlockTags(lead)}'s answer to a Question this Thread's agent asked and worked on without. It didn't come from the user.`,
       ]),
     AgentMessage: ({ sender }) =>
       block("glass_context", [
