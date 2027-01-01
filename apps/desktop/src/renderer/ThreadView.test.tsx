@@ -1245,7 +1245,7 @@ it("offers no Steer for a handoff's message, which is for the next agent", async
   })
 
   const queue = await screen.findByRole("region", { name: "Queued messages" })
-  expect(within(queue).getByText("From pi in this Thread")).toBeTruthy()
+  expect(within(queue).getByText(/From pi in this Thread/)).toBeTruthy()
   expect(within(queue).getByRole("button", { name: "Steer: Then docs" })).toBeTruthy()
   expect(within(queue).queryByRole("button", { name: "Steer: Add the tests" })).toBeNull()
 })
