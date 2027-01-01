@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process"
 import { createWriteStream, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs"
 import { join } from "node:path"
+import { tmpdir } from "node:os"
 import { createInterface } from "node:readline"
 import { finished } from "node:stream/promises"
 import { setTimeout as sleep } from "node:timers/promises"
@@ -296,8 +297,9 @@ export const openDevBaseline = async (options: {
   readonly id: string
   readonly scale: string | undefined
   readonly waitForExitMs?: number
+  readonly sharesSnapshots?: boolean
 }) => {
-  const { checkout, id, scale, waitForExitMs = 0 } = options
+  const { checkout, id, scale, waitForExitMs = 0, sharesSnapshots = false } = options
   const deadline = Date.now() + waitForExitMs
 
   for (;;) {
@@ -314,7 +316,8 @@ export const openDevBaseline = async (options: {
 
   const runDir = join(checkout, ".verify", id)
   const tmp = join(runDir, "tmp")
-  const snapshots = join(tmp, "glass-demo-snapshots")
+  const snapshotRoot = sharesSnapshots ? tmpdir() : tmp
+  const snapshots = join(snapshotRoot, "glass-demo-snapshots")
   mkdirSync(tmp, { recursive: true })
   const log = createWriteStream(join(runDir, "dev-baseline.log"), { flags: "a" })
 
@@ -326,6 +329,7 @@ export const openDevBaseline = async (options: {
       TEMP: tmp,
       TMP: tmp,
       TMPDIR: tmp,
+      GLASS_DEMO_TEMP_ROOT: snapshotRoot,
     }
 
     if (scale !== undefined && scenario === "everyday") env["GLASS_FAKE_SCALE"] = scale
@@ -373,7 +377,8 @@ export const openDevBaseline = async (options: {
     cold: (round: number, { reset }: { readonly reset: boolean }) => {
       for (const app of appsIn(checkout))
         rmSync(devBuildDist(app), { recursive: true, force: true })
-      rmSync(snapshots, { recursive: true, force: true })
+
+      if (!sharesSnapshots) rmSync(snapshots, { recursive: true, force: true })
 
       return session(round, "cold", "everyday", reset)
     },

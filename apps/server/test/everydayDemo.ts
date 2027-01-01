@@ -4,9 +4,10 @@ import { Cause, Console, ConfigProvider, Duration, Effect, Layer, Redacted } fro
 import { FetchHttpClient } from "effect/http"
 import { SqlClient } from "effect/sql"
 import { createHash, randomUUID } from "node:crypto"
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs"
-import { basename, dirname, join } from "node:path"
+import { existsSync, mkdirSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
+import { DEMO_INPUTS } from "../../../scripts/demoInputs"
 import { DatabaseLive, databaseFile } from "../src/Database"
 import { EventLoopStalls } from "../src/eventLoopStalls"
 import { GlassRpcs, TOKEN_PARAM, InputPending } from "@glass/contracts"
@@ -49,7 +50,7 @@ import { startDemoServices } from "./demoServices"
 import { fakeAgentRunners } from "./fakeAgentRunners"
 import { decodeEndpoint } from "./demoEndpoint"
 import { DEMO_WAIT_MINUTES, type followLauncher, markDemoFailed, markDemoSeeded } from "./demoHome"
-import { type FakeScale, fakeScale, seedScaledThreads } from "./demoScale"
+import { type FakeScale, fakeScale, noScale, seedScaledThreads } from "./demoScale"
 import {
   demoSnapshotKey,
   hasDemoSnapshot,
@@ -95,25 +96,15 @@ const databaseOf = (provider: ReturnType<typeof providerOf>) =>
     Layer.provide(provider),
   )
 
-const demoSnapshot = (scale: FakeScale, agentHost: string) => {
-  const builds = new Set([import.meta.dirname, dirname(agentHost)])
-
-  const modules = [...builds].flatMap((dir) =>
-    readdirSync(dir)
-      .filter((name) => name.endsWith(".mjs"))
-      .map((name) => join(dir, name)),
-  )
-
-  const inputs = modules.toSorted((a, b) => basename(a).localeCompare(basename(b)))
+const demoSnapshot = () => {
+  const inputs = [join(import.meta.dirname, DEMO_INPUTS)]
 
   if (galleryReplay) inputs.push(galleryReplay.recordings)
 
-  return demoSnapshotKey(inputs, scale)
+  return demoSnapshotKey(inputs)
 }
 
-const startFakes = Effect.fnUntraced(function* (dataDirectory: string) {
-  const scale = yield* fakeScale
-
+const startFakes = Effect.fnUntraced(function* (dataDirectory: string, scale: FakeScale) {
   const { github, reviewed, showcase, environment, waitForReplies } = yield* startDemoServices(
     dirname(dataDirectory),
   )
@@ -147,7 +138,6 @@ const startFakes = Effect.fnUntraced(function* (dataDirectory: string) {
 
   return {
     environment: { ...environment, ...providers.environment },
-    scale,
     github,
     reviewed,
     showcase,
@@ -166,7 +156,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   dataDirectory: string,
   base: Record<string, string | undefined>,
 ) {
-  const { scale, reviewed, environment, showcase, threadNames } = yield* startFakes(dataDirectory)
+  const { reviewed, environment, showcase, threadNames } = yield* startFakes(dataDirectory, noScale)
 
   const [gitTime, checkout] = yield* Effect.timed(
     Effect.sync(() => demoCheckout(join(dataDirectory, "demo", "repositories"))),
@@ -183,14 +173,11 @@ const seedSettledDemo = Effect.fnUntraced(function* (
 
   const database = databaseOf(configured)
 
-  yield* Effect.gen(function* () {
-    if (galleryReplay) yield* seedReplayedThreads(galleryReplay.transcripts, checkout)
-
-    yield* seedScaledThreads(scale, checkout)
-  }).pipe(
-    Effect.provide(Transcripts.layer.pipe(Layer.provideMerge(database))),
-    Effect.provideService(NewId, idOf),
-  )
+  if (galleryReplay)
+    yield* seedReplayedThreads(galleryReplay.transcripts, checkout).pipe(
+      Effect.provide(Transcripts.layer.pipe(Layer.provideMerge(database))),
+      Effect.provideService(NewId, idOf),
+    )
 
   const { port } = config
   const token = Redacted.value(config.token)
@@ -245,7 +232,7 @@ const seedSettledDemo = Effect.fnUntraced(function* (
   return `cold seed, Git checkout ${ms(gitTime)}, Agent review ${ms(reviewTime)} alongside history ${ms(seeded.historyTime)} and Leads ${ms(seeded.leadTime)}, ${outcome}`
 })
 
-const prepareDemo = Effect.gen(function* () {
+const prepareDemo = Effect.fnUntraced(function* (scale: FakeScale) {
   const base = {
     ...process.env,
     GLASS_PORT: String(yield* Effect.promise(freePort)),
@@ -254,7 +241,7 @@ const prepareDemo = Effect.gen(function* () {
 
   const local = providerOf(base)
 
-  const { dataDirectory, agentHostBundle } = yield* ServerConfig.pipe(
+  const { dataDirectory } = yield* ServerConfig.pipe(
     Effect.provide(ServerConfig.layer),
     Effect.provide(local),
   )
@@ -262,17 +249,30 @@ const prepareDemo = Effect.gen(function* () {
   if (existsSync(databaseFile(dataDirectory)))
     return yield* Effect.die(new Error("Everyday setup requires a fresh Glass home"))
 
-  const [lookupTime, snapshot] = yield* Effect.timed(
-    Effect.map(fakeScale, (scale) => demoSnapshot(scale, agentHostBundle)),
+  const [lookupTime, snapshot] = yield* Effect.timed(Effect.sync(demoSnapshot))
+
+  const fresh = process.env["GLASS_DEMO_FRESH"] === "1"
+
+  const summary =
+    !fresh && hasDemoSnapshot(snapshot)
+      ? yield* Effect.timed(restoreDemoSnapshot(snapshot, dataDirectory, databaseOf(local))).pipe(
+          Effect.map(([time]) => `snapshot restored in ${ms(time)}`),
+        )
+      : yield* seedSettledDemo(snapshot, dataDirectory, base)
+
+  const [scaleTime] = yield* seedScaledThreads(
+    scale,
+    join(dataDirectory, "demo", "repositories", DEMO_REPOSITORY.repo),
+  ).pipe(
+    Effect.provide(Transcripts.layer.pipe(Layer.provideMerge(databaseOf(local)))),
+    Effect.provideService(NewId, idOf),
+    Effect.timed,
   )
 
-  const summary = hasDemoSnapshot(snapshot)
-    ? yield* Effect.timed(restoreDemoSnapshot(snapshot, dataDirectory, databaseOf(local))).pipe(
-        Effect.map(([time]) => `snapshot restored in ${ms(time)}`),
-      )
-    : yield* seedSettledDemo(snapshot, dataDirectory, base)
-
-  return { dataDirectory, summary: `${summary}, snapshot key ${ms(lookupTime)}` }
+  return {
+    dataDirectory,
+    summary: `${summary}, scaled Threads ${ms(scaleTime)}, snapshot key ${ms(lookupTime)}`,
+  }
 })
 
 const seedOutsideQuestions = Effect.fnUntraced(function* (address: string) {
@@ -304,10 +304,11 @@ const everydayDemo = Effect.fnUntraced(function* ({
   announce,
   incoming,
 }: ReturnType<typeof followLauncher>) {
-  const { dataDirectory, summary } = yield* Effect.scoped(prepareDemo)
+  const scale = yield* fakeScale
+  const { dataDirectory, summary } = yield* Effect.scoped(prepareDemo(scale))
 
-  const [servicesTime, { scale, github, showcase, threadNames, holdGlobalChat, environment }] =
-    yield* Effect.timed(startFakes(dataDirectory))
+  const [servicesTime, { github, showcase, threadNames, holdGlobalChat, environment }] =
+    yield* Effect.timed(startFakes(dataDirectory, scale))
 
   scriptDocsChoices(showcase)
 

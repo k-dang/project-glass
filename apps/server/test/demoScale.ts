@@ -27,7 +27,7 @@ type ScaleKey = (typeof scaleKeys)[number]
 
 export type FakeScale = Readonly<Record<ScaleKey, number>>
 
-const noScale: FakeScale = {
+export const noScale: FakeScale = {
   threads: 0,
   turns: 1,
   prs: 0,
