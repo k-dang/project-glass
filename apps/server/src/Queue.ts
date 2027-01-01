@@ -413,7 +413,7 @@ export class Queue extends Context.Service<
       const poll = Effect.gen(function* () {
         if ((yield* SubscriptionRef.get(latest)).problem !== null) yield* Effect.ignore(refresh())
 
-        yield* Effect.forever(
+        return yield* Effect.forever(
           Effect.gen(function* () {
             const { due } = yield* SubscriptionRef.get(latest)
             const remaining = due - (yield* Clock.currentTimeMillis)

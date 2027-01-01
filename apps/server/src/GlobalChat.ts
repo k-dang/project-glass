@@ -315,7 +315,7 @@ export class GlobalChat extends Context.Service<
           `.pipe(Effect.flatMap(decodeIds)),
         )
 
-        if (found === undefined) yield* new GlobalChatSessionNotFound({ id: sessionId })
+        if (found === undefined) return yield* new GlobalChatSessionNotFound({ id: sessionId })
       })
 
       return GlobalChat.of({

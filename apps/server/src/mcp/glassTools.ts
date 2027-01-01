@@ -571,14 +571,14 @@ export const checkOffered = Effect.fnUntraced(function* (
       : models.find(({ id }) => id === model)
 
   if (model !== null && !chosen)
-    yield* new ThreadError({
+    return yield* new ThreadError({
       message: `That place has no model "${model}". ${offered(models.map(({ id }) => id))}`,
     })
 
   const efforts = chosen?.efforts ?? []
 
   if (effort !== null && !efforts.includes(effort))
-    yield* new ThreadError({
+    return yield* new ThreadError({
       message: `That model has no Effort "${effort}". ${offered(efforts)}`,
     })
 })

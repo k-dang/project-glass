@@ -125,6 +125,7 @@ export class WorkspaceFeedback {
     proceed: Effect.Effect<void, E, R>,
   ): Effect.Effect<boolean, E, R> {
     return Effect.acquireUseRelease(
+      // oxlint-disable-next-line effecttsgo/lazy-promise-in-effect-sync -- Acquire can't be interrupted, so it only starts the locks; use awaits them, where it can be.
       Effect.sync(() => Promise.all(holds.map((hold) => hold.lock()))),
       (drained) =>
         Effect.gen({ self: this }, function* () {

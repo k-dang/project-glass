@@ -1158,7 +1158,7 @@ export class GitHubClient extends Context.Service<
         id: string,
         body: string,
       ) {
-        if ((yield* draftState(id)) !== "PENDING") yield* new DraftNotFound({ id })
+        if ((yield* draftState(id)) !== "PENDING") return yield* new DraftNotFound({ id })
         yield* graphql({
           name: "UpdatePullRequestReviewComment",
           query: UPDATE_DRAFT_MUTATION,

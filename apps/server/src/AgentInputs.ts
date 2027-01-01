@@ -115,7 +115,7 @@ export class AgentInputs extends Context.Service<
           )
 
           if (Option.isNone(answered) || !(yield* waits.resolve(id, answered.value)))
-            yield* new AgentInputNotWaiting()
+            return yield* new AgentInputNotWaiting()
         }),
         watch: () => waits.watch().pipe(Stream.map((items) => items.map(({ request }) => request))),
         close: waits.close,

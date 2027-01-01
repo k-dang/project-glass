@@ -217,7 +217,7 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
       Effect.map(Option.getOrUndefined),
     )
 
-    if (failed !== undefined) yield* new ThreadError({ message: failed.reason })
+    if (failed !== undefined) return yield* new ThreadError({ message: failed.reason })
   })
 
   return {

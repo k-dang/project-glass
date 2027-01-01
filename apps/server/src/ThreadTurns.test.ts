@@ -620,7 +620,7 @@ it.effect("tells the host to stop when StartTurn times out so the next message c
               yield* Deferred.succeed(outcome, stopped ? "accepted" : "working")
 
               if (!stopped)
-                yield* new HostThreadError({
+                return yield* new HostThreadError({
                   message: "The Thread is still working on a Turn.",
                 })
             }),
@@ -699,7 +699,7 @@ it.effect("does not stop the next Turn when an earlier StartTurn answers late", 
               yield* Deferred.await(gate)
 
               if (running.id !== null)
-                yield* new HostThreadError({
+                return yield* new HostThreadError({
                   message: "The Thread is still working on a Turn.",
                 })
             }
@@ -761,7 +761,8 @@ it.effect("does not stop the next Turn when an earlier StartTurn times out", () 
 
               if (calls === 1) {
                 yield* Deferred.succeed(entered, undefined)
-                yield* Effect.never
+
+                return yield* Effect.never
               }
 
               running.id = turnId
@@ -816,7 +817,8 @@ it.effect("fails a Steer the host never acknowledges instead of sending it again
           steer: () =>
             Effect.gen(function* () {
               yield* Deferred.succeed(steerEntered, undefined)
-              yield* Effect.never
+
+              return yield* Effect.never
             }),
         },
       })

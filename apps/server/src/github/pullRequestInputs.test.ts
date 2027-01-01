@@ -196,7 +196,7 @@ describe("Reading Tour and Agent review inputs", () => {
   it.live("a stale PR fails without waiting for the changed files", () =>
     Effect.gen(function* () {
       const { client, pr, ref, revision, hold } = yield* startRelay
-      hold(FILES)
+      void hold(FILES)
       pr.push({ head: { sha: "h2", files: { "greet.ts": "hello again\n" } } })
 
       assert.instanceOf(yield* Effect.flip(client.tourInput(ref, revision)), StaleRevision)

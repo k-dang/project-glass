@@ -20,7 +20,7 @@ export const scriptedCheckouts = (pr?: FakePullRequest) =>
           pr && referenceKey(ref) === referenceKey(new PullRequestRef(pr)) ? pr : undefined
 
         if (seeded && (revision.base !== seeded.base.sha || revision.head !== seeded.head.sha))
-          yield* new StaleRevision()
+          return yield* new StaleRevision()
 
         yield* fs.makeDirectory(folder, { recursive: true }).pipe(Effect.orDie)
 

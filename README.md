@@ -24,6 +24,7 @@ A desktop work hub for reviewing GitHub pull requests and working with coding ag
 Node 24.11+ and pnpm 11, pinned in [`mise.toml`](mise.toml): run `mise install`.
 
 Tooling is [Vite+](https://viteplus.dev) (`vp`), configured in each package's `vite.config.ts`.
+`pnpm check` and `pnpm fix` run it through [`effect-tsgo`](https://github.com/Effect-TS/tsgo), which adds Effect's type-aware lint rules; plain `vp check` doesn't know them and fails.
 
 Glass signs in to GitHub with `GH_TOKEN`, `GITHUB_TOKEN`, or your GitHub CLI login (`gh auth login`).
 

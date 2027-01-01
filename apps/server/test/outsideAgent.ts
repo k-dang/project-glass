@@ -86,7 +86,7 @@ export const askUser = (
       items.some((item) => Predicate.isTagged(item, "AgentInput") && item.title === question),
     )
 
-    return Fiber.join(asking)
+    return { answered: Fiber.join(asking) }
   })
 
 const checkInsFrom = (items: InboxItems, folder: string) =>

@@ -105,7 +105,8 @@ it.live("forgets a Thread while a message is being saved to its transcript", () 
 
       if (current === "parked" && !(yield* Deferred.isDone(removeEntered))) {
         yield* Deferred.succeed(connectionBeforeRemove, undefined)
-        yield* Effect.never
+
+        return yield* Effect.never
       }
     })
 
