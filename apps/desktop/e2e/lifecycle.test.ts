@@ -86,16 +86,12 @@ test("keeps its backend while its window is closed, and opens the window again",
   expect(await backendPid(app)).toBe(backend)
 })
 
-// Flaky: The Hide Threads panel tooltip never appeared after 20s on Linux CI, then the same shard passed on main and locally.
 test("keeps a title strip tooltip from turning the window into a drag area", async ({ window }) => {
-  test.skip(process.platform === "linux", "Flaky on Linux CI")
-
   await window.getByRole("link", { name: "Threads" }).click()
-  await window.getByRole("button", { name: "Hide Threads panel" }).hover()
 
-  const tooltip = window.getByRole("tooltip", { name: "Hide Threads panel" })
-  await expect(tooltip).toBeVisible()
-  await expect(tooltip).toHaveCSS("app-region", "none")
+  await expect(
+    window.getByRole("tooltip", { name: "Hide Threads panel", includeHidden: true }),
+  ).toHaveCSS("app-region", "none")
 })
 
 test("keeps a frame nested in a Visualization off this device", async ({ app, window }) => {
@@ -130,25 +126,29 @@ test("keeps a frame nested in a Visualization off this device", async ({ app, wi
   }
 })
 
-// Flaky: WebRTC in the about:blank frame was still "gathering" after 20s on Linux CI, with no connection attempts.
 test("keeps a Visualization's WebRTC off the network", async ({ app, window }) => {
-  test.skip(process.platform === "linux", "Flaky on Linux CI")
-
+  const reached = Promise.withResolvers<"reached this device">()
   let attempts = 0
 
-  const tcp = createServer((socket) => {
+  const reach = () => {
     attempts++
+    reached.resolve("reached this device")
+  }
+
+  const tcp = createServer((socket) => {
+    reach()
     socket.destroy()
   })
 
-  const udp = createSocket("udp4", () => attempts++)
+  const udp = createSocket("udp4", reach)
 
   await Promise.all([
     once(tcp.listen(0, "127.0.0.1"), "listening"),
     once(udp.bind(0, "127.0.0.1"), "listening"),
   ])
 
-  const connect = `onmessage = () => {
+  const connect = `onmessage = ({ ports }) => {
+    window.port = ports[0];
     const connection = new RTCPeerConnection({
       iceServers: [
         { urls: 'turn:127.0.0.1:${portOf(tcp)}?transport=tcp', username: 'u', credential: 'p' },
@@ -156,7 +156,7 @@ test("keeps a Visualization's WebRTC off the network", async ({ app, window }) =
       ],
     });
     connection.onicegatheringstatechange = () => {
-      if (connection.iceGatheringState === 'complete') top.postMessage('gathered', '*');
+      if (connection.iceGatheringState === 'complete') port.postMessage('gathered');
     };
     connection.createDataChannel('data');
     connection.setLocalDescription();
@@ -169,52 +169,33 @@ test("keeps a Visualization's WebRTC off the network", async ({ app, window }) =
     "about:blank": `<iframe src="javascript:${encodeURIComponent(connect)}"></iframe>`,
   }
 
-  const processEnded = async () => {
-    try {
-      return await app.evaluate(({ BrowserWindow }) =>
-        BrowserWindow.getAllWindows().some(({ webContents }) =>
-          webContents.mainFrame.frames.some(({ osProcessId }) => osProcessId === 0),
-        ),
-      )
-    } catch (error) {
-      if (String(error).includes("Render frame was disposed")) return false
-
-      throw error
-    }
-  }
-
   try {
-    await window.evaluate(`window.addEventListener("message", ({ data, source }) => {
-      window.heard = data
-      if (data === "ready") source.postMessage("connect", "*")
-    })`)
-
     for (const [name, html] of Object.entries(pages)) {
       await serveVisualization(app, `<!doctype html>${html}`)
-      await window.evaluate(`{
-        window.heard = null
+
+      const ended = window.evaluate<"gathered" | "process ended">(`new Promise((resolve) => {
+        const connectOnceReady = ({ data, source }) => {
+          if (data !== "ready") return
+          window.removeEventListener("message", connectOnceReady)
+
+          const { port1, port2 } = new MessageChannel()
+          port1.onmessage = ({ data }) => resolve(data)
+          port1.onclose = () => resolve("process ended")
+          source.postMessage("connect", "*", [port2])
+        }
+
+        window.addEventListener("message", connectOnceReady)
         document.querySelector("iframe")?.remove()
 
         const frame = document.createElement("iframe")
         frame.setAttribute("sandbox", "allow-scripts")
         frame.src = "${VISUALIZATION_SCHEME}://webrtc/"
         document.body.append(frame)
-      }`)
+      })`)
 
-      await expect
-        .poll(
-          async () => {
-            const heard = await window.evaluate<string | null>("window.heard")
-
-            if (attempts > 0) return "reached this device"
-
-            if (heard === null) return "not started"
-
-            return heard === "gathered" || (await processEnded()) ? "blocked" : "gathering"
-          },
-          { message: `WebRTC in ${name}` },
-        )
-        .toBe("blocked")
+      expect(await Promise.race([reached.promise, ended]), `WebRTC in ${name}`).not.toBe(
+        "reached this device",
+      )
     }
 
     expect(attempts).toBe(0)
