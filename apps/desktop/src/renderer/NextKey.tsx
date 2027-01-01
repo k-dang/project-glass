@@ -15,7 +15,6 @@ import { ArrowRight, Check, CornerDownRight } from "lucide-react"
 import { useContext, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
-import { TooltipHint } from "@/components/ui/tooltip"
 import { useActions } from "./actions"
 import { artifactViewAtom } from "./artifactView"
 import { commandMenuOpenAtom } from "./CommandMenu"
@@ -242,9 +241,8 @@ const viewedKeyAtom = Atom.family((path: string) =>
 )
 
 const VARIATIONS = [
-  { id: "key", name: "A · Just the key" },
-  { id: "control", name: "B · Next control" },
-  { id: "hint", name: "C · Hint after an answer" },
+  { id: "fixed", name: "Hint in one place" },
+  { id: "follow", name: "Hint by your answer" },
 ] as const
 
 type Variation = (typeof VARIATIONS)[number]["id"]
@@ -253,7 +251,7 @@ const VARIATION_KEY = "glass.nextKeyVariation"
 
 const variationAtom = Atom.writable(
   (): Variation =>
-    VARIATIONS.find(({ id }) => id === localStorage.getItem(VARIATION_KEY))?.id ?? "key",
+    VARIATIONS.find(({ id }) => id === localStorage.getItem(VARIATION_KEY))?.id ?? "fixed",
   (ctx, next: Variation) => {
     localStorage.setItem(VARIATION_KEY, next)
     ctx.setSelf(next)
@@ -486,7 +484,7 @@ export function useNextKey() {
     const stayed = was.path === path
 
     if (left !== undefined && stayed) {
-      if (registry.get(variationAtom) === "hint" && !left.clearsWhenSeen && !isQueued(left))
+      if (!left.clearsWhenSeen && !isQueued(left))
         registry.set(hintAtom, { text: "Nothing else waiting on you", next: true, lasts: 6000 })
     } else if (viewed !== was.viewed || !stayed) {
       const justArrived = stayed && !was.items.some(({ key }) => key === viewed)
@@ -549,45 +547,7 @@ const nameOf = ({ title, from, place }: NextItem) =>
     ? `Queue: ${referenceText(place.ref)} ${title}`
     : [from, title].filter((part) => part !== null).join(": ")
 
-export function NextControl() {
-  const goNext = useGoNext()
-  const variation = useAtomValue(variationAtom)
-  const items = useAtomValue(nextItemsAtom)
-  const upcoming = useAtomValue(upcomingAtom)
-
-  if (variation !== "control") return null
-
-  const asking = items.filter((item) => !isQueued(item)).length
-  const waiting = asking > 0 ? asking : items.length > 0 ? "Queue" : null
-
-  return (
-    <TooltipHint
-      content={upcoming === undefined ? "Nothing waiting on you" : nameOf(upcoming)}
-      shortcut={shortcutLabel(".")}
-      side="bottom"
-    >
-      <Button
-        variant="ghost"
-        size="sm"
-        aria-keyshortcuts="Meta+. Control+."
-        disabled={upcoming === undefined}
-        focusableWhenDisabled
-        className="ml-1 shrink-0 gap-1 px-2 text-xs text-muted-foreground tabular-nums hover:text-foreground"
-        onClick={() => void goNext()}
-      >
-        Next
-        {waiting !== null && (
-          <>
-            <span aria-hidden>·</span>
-            <span className={cn(asking > 0 && "text-foreground")}>{waiting}</span>
-          </>
-        )}
-      </Button>
-    </TooltipHint>
-  )
-}
-
-const useHintPlace = (hint: Hint | null) => {
+const useAnswerPlace = (hint: Hint | null) => {
   const [place, setPlace] = useState({ left: 0, bottom: 0 })
 
   useLayoutEffect(() => {
@@ -619,7 +579,8 @@ export function NextHint() {
   const hint = useAtomValue(hintAtom)
   const items = useAtomValue(nextItemsAtom)
   const upcoming = useAtomValue(upcomingAtom)
-  const place = useHintPlace(hint)
+  const fixed = useAtomValue(variationAtom) === "fixed"
+  const byAnswer = useAnswerPlace(hint)
   const [last, setLast] = useState(hint)
 
   if (hint !== null && hint !== last) setLast(hint)
@@ -639,8 +600,11 @@ export function NextHint() {
     <output
       data-shown={hint !== null || undefined}
       inert={hint === null}
-      style={place}
-      className="pointer-events-none fixed z-60 -translate-x-1/2 translate-y-1 opacity-0 transition-[opacity,translate] duration-120 ease-out data-shown:translate-y-0 data-shown:opacity-100 data-shown:duration-180 motion-reduce:translate-y-0"
+      style={fixed ? { left: "50%", top: 8 } : byAnswer}
+      className={cn(
+        "pointer-events-none fixed z-60 -translate-x-1/2 opacity-0 transition-[opacity,translate] duration-120 ease-out data-shown:translate-y-0 data-shown:opacity-100 data-shown:duration-180 motion-reduce:translate-y-0",
+        fixed ? "-translate-y-1" : "translate-y-1",
+      )}
     >
       {next === undefined ? (
         <p className="flex items-center gap-1.5 rounded-full border bg-popover px-3 py-1.5 text-xs text-muted-foreground shadow-md">
@@ -650,7 +614,7 @@ export function NextHint() {
       ) : (
         <Button
           variant="bare"
-          className="pointer-events-auto flex max-w-md items-center gap-2 rounded-full border bg-popover py-1 pr-1.5 pl-3 text-xs text-muted-foreground shadow-md transition-[scale,color] duration-120 ease-out outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
+          className="pointer-events-auto [app-region:no-drag] flex max-w-md items-center gap-2 rounded-full border bg-popover py-1 pr-1.5 pl-3 text-xs text-muted-foreground shadow-md transition-[scale,color] duration-120 ease-out outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
           onClick={() => void goNext()}
         >
           <ArrowRight aria-hidden className="size-3.5 shrink-0" />

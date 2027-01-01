@@ -41,7 +41,7 @@ import { HistoryNav } from "./HistoryNav"
 import { InboxBadge } from "./InboxCount"
 import { inboxCountAtom } from "./inboxArea"
 import { globalChatWaitingAtom, threadsNeedYouAtom } from "./needsYou"
-import { NextControl, NextHint, useNextKey } from "./NextKey"
+import { NextHint, useNextKey } from "./NextKey"
 import {
   confirmLeave,
   discardPromptAtom,
@@ -231,7 +231,6 @@ function Frame(props: { rail: ReactNode }) {
       <div className="flex min-w-0 flex-1 flex-col">
         <div className="title-strip title-strip-clear-controls flex shrink-0 items-center pl-[max(0px,calc(env(titlebar-area-x,0px)-3.5rem))]">
           <HistoryNav />
-          <NextControl />
           <div ref={attachTitleSlot} className="contents" />
         </div>
         <div
