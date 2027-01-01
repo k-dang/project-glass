@@ -31,7 +31,7 @@ import { Threads } from "./Threads"
 import { ThreadStandings } from "./ThreadStandings"
 import { isTelling, pendingFor } from "./updateDelivery"
 import { type EndedUpdate, Transcripts } from "./Transcripts"
-import { withoutLongEnd } from "./turnActivity"
+import { cutMiddle, MAX_LAST_MESSAGE_CHARS, withoutLongEnd } from "./turnActivity"
 import { warn } from "./diagnosticLog"
 
 const failureOf = (ending: TurnEnding) =>
@@ -177,16 +177,14 @@ export const GlassSource = Layer.effectDiscard(
       }),
     )
 
-    const lastFinishOf = (threadId: string) =>
+    const finishesOf = (threadId: string) =>
       eventLog
         .after([{ source: "glass", subject: threadId, after: 0 }])
         .pipe(
           Effect.map((found) =>
-            found
-              .flatMap(({ logged: { id, event } }) =>
-                Predicate.isTagged(event, "ThreadFinished") ? [{ id, event }] : [],
-              )
-              .at(-1),
+            found.flatMap(({ logged: { id, event } }) =>
+              Predicate.isTagged(event, "ThreadFinished") ? [{ id, event }] : [],
+            ),
           ),
         )
 
@@ -239,7 +237,8 @@ export const GlassSource = Layer.effectDiscard(
 
       const forLead = isStartedByLead(thread, listed)
 
-      const last = yield* lastFinishOf(turn.threadId)
+      const finishes = yield* finishesOf(turn.threadId)
+      const last = finishes.at(-1)
 
       const promptedBy =
         last === undefined
@@ -280,12 +279,26 @@ export const GlassSource = Layer.effectDiscard(
 
       const lastMessage = yield* transcripts.lastMessageOf(turn.threadId, turn.endedAt)
 
+      const lastHeard = finishes.findLast(({ event }) => event.planFor === undefined)
+
+      const userWrote =
+        forLead && planFor === null
+          ? yield* transcripts.userWroteBetween(
+              turn.threadId,
+              lastHeard?.event.endedAt ?? DateTime.subtractDuration(turn.endedAt, KEPT_FOR),
+              turn.endedAt,
+            )
+          : []
+
       return {
         subject: turn.threadId,
         once: toldBefore ? `${once}:after:${last.id}` : once,
         event: ThreadFinishedEvent.make({
           ...turn,
           ...(lastMessage !== null && { lastMessage: withoutLongEnd(lastMessage) }),
+          ...(userWrote.length > 0 && {
+            userWrote: cutMiddle(userWrote.join("\n\n"), MAX_LAST_MESSAGE_CHARS),
+          }),
           ...(openPullRequests.length > 0 && { openPullRequests }),
           ...(planFor !== null && { planFor }),
         }),

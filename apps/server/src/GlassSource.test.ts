@@ -54,6 +54,7 @@ import {
 import { threadItem } from "../test/needsYouWhen"
 import { until } from "../test/until"
 import { checksToTell, toldIn } from "./GlassSource"
+import { prompt, promptText } from "./prompt"
 
 const hiddenFromScriptedAskUser = (json: string) => json.replaceAll("ask", "\\u0061sk")
 
@@ -452,6 +453,57 @@ it.live(
       const reported = yield* f.transcript(thread.id, settled(3))
       assert.deepStrictEqual(yield* told(3), endedAt(reported, [0, 1, 2]))
     }),
+)
+
+const updateTelling = (turns: ReadonlyArray<Turn>, threadId: string, at: string) => {
+  const turn = turns.find((one) => finishTimes([one], threadId).includes(at))
+  assert.isDefined(turn)
+
+  return promptText(prompt(turn.message, [], { threadId: "lead", context: turn.context }))
+}
+
+it.live("tells a Lead once what the user wrote to its Thread, and not what the Lead wrote", () =>
+  Effect.gen(function* () {
+    const { f, lead, fromLead, thread } = yield* leadWithAThread()
+
+    const updateAfter = Effect.fnUntraced(function* (count: number) {
+      const ended = yield* f.transcript(thread.id, settled(count))
+      const [at] = endedAt(ended, [count - 1])
+
+      const told = yield* f.transcript(lead.id, (turns) =>
+        finishTimes(turns, thread.id).includes(at!),
+      )
+
+      return updateTelling(told, thread.id, at!)
+    })
+
+    assert.notInclude(yield* updateAfter(1), "<user_wrote>")
+
+    yield* fromLead(
+      glassCall("send_thread_message", { threadId: thread.id, message: "Redo it\nhold:redo" }),
+    )
+    yield* f.transcript(thread.id, (turns) => turns.length === 2 && holding(turns))
+    yield* f.client.Steer({
+      threadId: thread.id,
+      message: "Leave the signup page alone",
+      images: [],
+    })
+    yield* f.release("redo")
+
+    assert.include(
+      yield* updateAfter(2),
+      "<user_wrote>\nLeave the signup page alone\n</user_wrote>",
+    )
+
+    yield* f.send(thread.id, "Use a blue button")
+
+    assert.include(yield* updateAfter(3), "<user_wrote>\nUse a blue button\n</user_wrote>")
+
+    yield* fromLead(
+      glassCall("send_thread_message", { threadId: thread.id, message: "Anything left?" }),
+    )
+    assert.notInclude(yield* updateAfter(4), "<user_wrote>")
+  }),
 )
 
 const takeEveryUpdateSlot = Effect.fnUntraced(function* (f: Fixture) {
@@ -884,6 +936,11 @@ it.live(
       assert.sameOrderedMembers(
         (yield* finished).map(({ planFor }) => planFor ?? null),
         [null, lead.id, lead.id, null, null],
+      )
+
+      assert.sameOrderedMembers(
+        (yield* finished).map(({ userWrote }) => userWrote?.includes("Why bonjour?") ?? null),
+        [true, null, null, false, null],
       )
 
       const heard = (turns: Parameters<typeof threadEventsTold>[0]) =>

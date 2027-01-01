@@ -22,7 +22,7 @@ export const withoutLongMiddle = (text: string) => cutMiddle(text, MAX_TEXT_CHAR
 
 export const hasCutMiddle = (text: string) => text.includes(CUT_MIDDLE)
 
-const MAX_LAST_MESSAGE_CHARS = 10_000
+export const MAX_LAST_MESSAGE_CHARS = 10_000
 
 const CUT_SHORT = "… (cut short)"
 
