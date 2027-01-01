@@ -34,6 +34,7 @@ const createIn = (place: ThreadPlace, message: string) =>
     model: null,
     effort: null,
     message,
+    tellMeWhenDone: true,
   })
 
 const decodeStarted = decodeCall(Schema.Struct({ items: Schema.Array(StartedItem) }))
