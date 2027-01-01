@@ -4,9 +4,12 @@ import { Link } from "@tanstack/react-router"
 import { TabsIndicator, TabsList, TabsTab } from "@ui-sdk/react/tabs"
 import { cn } from "cn"
 import { Check, Undo2 } from "lucide-react"
+import { Atom } from "effect/reactivity"
 import { type MouseEvent, type ReactNode, useContext, useState } from "react"
 import { Button } from "@/components/ui/button"
+import { Collapsible, CollapsibleContent } from "@/components/ui/collapsible"
 import { Tabs, TabsContent } from "@/components/ui/tabs"
+import { FoldedSectionTrigger } from "./FoldedSectionTrigger"
 import { Age } from "./age"
 import {
   type GroupedThread,
@@ -64,15 +67,26 @@ function PullRequestLine(props: { pullRequest: LeadPullRequest; name: string }) 
   )
 }
 
-function Group(props: { label: string; count: number; children: ReactNode }) {
+const groupOpenAtom = Atom.family((_key: string) => Atom.make(true).pipe(Atom.keepAlive))
+
+function Group(props: { leadId: string; label: string; count: number; children: ReactNode }) {
+  const [open, setOpen] = useAtom(groupOpenAtom(`${props.leadId}:${props.label}`))
+
   return (
-    <section aria-label={props.label} className="flex flex-col gap-1">
-      <div className="flex min-h-7 items-center gap-2 rounded-md bg-muted px-2 text-sm">
-        <h3 className="font-medium">{props.label}</h3>
-        <span className="text-muted-foreground tabular-nums">{props.count}</span>
-      </div>
-      <ul className="flex flex-col">{props.children}</ul>
-    </section>
+    <Collapsible
+      open={open}
+      onOpenChange={setOpen}
+      render={<section />}
+      aria-label={props.label}
+      className="flex flex-col gap-1"
+    >
+      <h3 className="group/section">
+        <FoldedSectionTrigger name={props.label} count={props.count} />
+      </h3>
+      <CollapsibleContent render={<ul />} className="flex flex-col">
+        {props.children}
+      </CollapsibleContent>
+    </Collapsible>
   )
 }
 
@@ -121,7 +135,7 @@ function NeedsYou({ lead }: LeadWork) {
   ]
 
   return (
-    <Group label="Needs you" count={asks.length}>
+    <Group leadId={lead.id} label="Needs you" count={asks.length}>
       {rows.map(({ key, label, title, about, show }) => (
         <li key={key}>
           <Button
@@ -187,7 +201,7 @@ function ThreadsPage(props: LeadWork) {
 
         return (
           listed.length > 0 && (
-            <Group key={group} label={group} count={listed.length}>
+            <Group key={group} leadId={lead.id} label={group} count={listed.length}>
               {listed.map((row) => (
                 <li key={row.thread.id}>
                   <ThreadRow {...row} />
