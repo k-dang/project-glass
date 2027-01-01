@@ -4306,9 +4306,10 @@ it("offers skills after a $, or a / inside the message, and names them with a $"
   await user.type(composer, "Please $gr")
   expect(await optionsIn("Skills")).toEqual(["$greetGreets the user by name."])
   await user.keyboard("{Enter}")
-  expect((await within(composer).findByTitle("Greets the user by name.")).textContent).toBe(
-    "$greet",
-  )
+  const [sigil, name] = await within(composer).findAllByTitle("Greets the user by name.")
+  expect(sigil?.textContent).toBe("$")
+  expect(sigil?.classList).toContain("text-transparent")
+  expect(name?.textContent).toBe("greet")
 
   await user.type(composer, "then /gr")
   expect(await optionsIn("Skills")).toEqual(["$greetGreets the user by name."])
