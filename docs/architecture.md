@@ -49,6 +49,10 @@ Glass can read it even after that host dies; a Sandbox's is in memory.
 agent is told again. A Sandbox's host is matched by protocol version instead of by bundle, and its provider replaces it
 when the version differs.
 
+**An async Question** outlives its Turn and a restart of either side. Answering it closes the Question and queues the
+answer in one transaction. While a Turn runs, the answer is also Steered, and it leaves the queue only once the transcript
+shows the agent took it in, so it is neither lost nor sent twice.
+
 **A side chat** copies its Thread's session up to the last finished Turn, when its first message is sent. The host
 says which running Turn the copy left out, and Glass puts a summary of that Turn in the first message the side chat's
 agent takes. The side chat works in its Thread's folder and is removed with it.

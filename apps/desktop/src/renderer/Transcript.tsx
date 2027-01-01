@@ -1,7 +1,9 @@
 import { useAtomValue } from "@effect/atom-react"
 import {
   isFromAgent,
-  isWaiting,
+  holdsTurn,
+  isAsync,
+  isRequestPart,
   type SetupRun,
   startedOnItsOwn,
   type Turn,
@@ -356,7 +358,10 @@ const splitWork = (turns: Chain, isShown: (part: TurnPart) => boolean) => {
   const lastStep = last.parts.findLastIndex(isStep)
 
   const inReply = (turn: Turn, part: TurnPart, index: number) =>
-    isShown(part) || inBackgroundReply.has(part) || (turn === last && index > lastStep)
+    isShown(part) ||
+    (isRequestPart(part) && isAsync(part)) ||
+    inBackgroundReply.has(part) ||
+    (turn === last && index > lastStep)
 
   return {
     work: turns.map((turn) => ({
@@ -386,6 +391,7 @@ const turnLabel = (turn: Turn) =>
         AgentMessage: () => messageLabel(turn),
         StartedByLead: () => messageLabel(turn),
         DecisionAnswered: answeredText,
+        QuestionAnswered: () => messageLabel(turn),
         Update: ({ subscriptions, cutOff }) =>
           subscriptions.length === 0
             ? cutOff
@@ -405,7 +411,7 @@ const replyOf = (parts: ReadonlyArray<TurnPart>) => {
   return reply === undefined || reply === "" ? null : reply
 }
 
-const awaitingInput = (turn: Turn) => turn.ended === null && turn.parts.some(isWaiting)
+const awaitingInput = (turn: Turn) => turn.ended === null && turn.parts.some(holdsTurn)
 
 const railEndingOf = (
   sentAt: DateTime.Utc,

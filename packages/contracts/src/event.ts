@@ -138,6 +138,7 @@ export const ThreadAskedEvent = Schema.TaggedStruct("ThreadAsked", {
   name: Schema.String,
   requestId: Schema.String,
   questions: Schema.Array(AskedQuestion),
+  async: Schema.optionalKey(Schema.Literal(true)),
 })
 
 export const AgentReviewFinishedEvent = Schema.TaggedStruct("AgentReviewFinished", {

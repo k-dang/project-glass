@@ -701,9 +701,9 @@
    instead. Naming each level keeps `:has()` off the parents, where it would make Chromium restyle
    the whole page each time any element is inserted. */
 @utility clear-beside-dock {
-  & > :not(:has([data-slot="lead-dock"])),
-  & > [data-slot="message-box"] > * > :not(:has([data-slot="lead-dock"])),
-  & [data-slot="lead-dock"] ~ * {
+  & > :not(:has([data-slot$="-dock"])),
+  & > [data-slot="message-box"] > * > :not(:has([data-slot$="-dock"])),
+  & [data-slot$="-dock"] ~ * {
     border-radius: var(--radius-2xl);
     background-color: var(--background);
     /* Fills the gap below each part, so no line of chat shows between it and the dock. */

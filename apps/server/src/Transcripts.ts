@@ -2,18 +2,25 @@ import {
   Thread,
   ThreadError,
   type AgentEvent,
+  answerMessage,
+  answerRequest,
   type BackgroundTask,
   endTurnEvents,
   AgentStatusesChanged,
   FeedbackNote,
   type BackgroundActivity,
   backgroundActivityOf,
+  type HostAnswer,
+  isAsync,
   isFromAgent,
   isRequestPart,
   isWaiting,
   Image,
   type MessageDelivery,
   PartAppended,
+  PartSet,
+  QuestionAnswered,
+  RequestNotWaiting,
   ThreadBusy,
   QueuedMessagesChanged,
   QueuedMessage,
@@ -69,6 +76,7 @@ import {
   type ThreadState,
   type ThreadWrite,
   type StartingTurn,
+  toRequeue,
   stepThread,
 } from "./threadState"
 import type { HostEvent } from "./agentHost/protocol"
@@ -165,6 +173,8 @@ const decodeWaiting = Schema.decodeUnknownEffect(
   Schema.Array(
     Schema.Struct({
       threadId: Schema.String,
+      turnId: Schema.String,
+      position: Schema.Int,
       sentAt: Turn.fields.sentAt,
       part: Schema.fromJsonString(TurnPart),
     }),
@@ -227,6 +237,7 @@ const messageContextTags: ReadonlyArray<MessageContext["_tag"]> = [
   "StartedByLead",
   "AgentMessage",
   "DecisionAnswered",
+  "QuestionAnswered",
 ]
 
 const decodeContexts = Schema.decodeUnknownEffect(
@@ -308,6 +319,13 @@ const joinConsecutiveAppends = (events: ReadonlyArray<SavedEvent>) => {
 
 const changesRequest = (update: TranscriptUpdate) =>
   Predicate.isTagged(update, "PartSet") && isRequestPart(update.part)
+
+const answerTakenIn = (event: TranscriptUpdate) =>
+  Predicate.isTagged(event, "PartSet") &&
+  Predicate.isTagged(event.part, "Steer") &&
+  Predicate.isTagged(event.part.context, "QuestionAnswered")
+    ? event.part.context.requestId
+    : null
 
 const sameEnd = Schema.toEquivalence(TurnEnd)
 
@@ -438,6 +456,16 @@ export class Transcripts extends Context.Service<
       feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
       messageId?: string,
     ) => Effect.Effect<MessageDelivery, ThreadError>
+    readonly answerAsync: (
+      threadId: string,
+      requestId: string,
+      answer: HostAnswer,
+    ) => Effect.Effect<QueuedMessage | null, RequestNotWaiting | ThreadError>
+    readonly dismissQuestion: (
+      threadId: string,
+      requestId: string,
+    ) => Effect.Effect<void, RequestNotWaiting | ThreadError>
+    readonly dismissQuestions: (threadId: string) => Effect.Effect<void, ThreadError>
     readonly cancelQueued: (
       threadId: string,
       queuedId: string,
@@ -465,6 +493,10 @@ export class Transcripts extends Context.Service<
     readonly waiting: Stream.Stream<WaitingByThread>
     readonly waitingNow: Effect.Effect<WaitingByThread>
     readonly isWaiting: (threadId: string) => Effect.Effect<boolean>
+    readonly waitingRequest: (
+      threadId: string,
+      requestId: string,
+    ) => Effect.Effect<RequestPart | undefined>
     readonly unseen: Stream.Stream<UnseenByThread>
     readonly ended: Stream.Stream<ReadonlyMap<string, TurnEnd>>
     readonly running: Stream.Stream<ReadonlySet<string>>
@@ -555,12 +587,18 @@ export class Transcripts extends Context.Service<
 
       const waitingParts = (threadId?: string) =>
         sql`
-          SELECT t.thread_id AS threadId, t.sent_at AS sentAt, p.part AS part
+          SELECT t.thread_id AS threadId, p.turn_id AS turnId, p.position AS position,
+            t.sent_at AS sentAt, p.part AS part
           FROM thread_turn_part p JOIN thread_turn t ON t.id = p.turn_id
           WHERE ${sql.and([
             ...(threadId === undefined ? [] : [sql`t.thread_id = ${threadId}`]),
-            "t.ended IS NULL",
-            "p.turn_id IN (SELECT id FROM thread_turn WHERE ended IS NULL)",
+            `p.rowid IN (
+              SELECT rowid FROM thread_turn_part
+              WHERE turn_id IN (SELECT id FROM thread_turn WHERE ended IS NULL)
+              UNION ALL
+              SELECT rowid FROM thread_turn_part
+              WHERE json_extract(part, '$.async') = 1 AND json_extract(part, '$.status') = 'waiting'
+            )`,
             sql`json_extract(p.part, '$._tag') IN ${sql.in(requestPartTags)}`,
             "json_extract(p.part, '$.status') = 'waiting'",
           ])}
@@ -568,9 +606,7 @@ export class Transcripts extends Context.Service<
         `.pipe(
           Effect.flatMap(decodeWaiting),
           Effect.map((rows) =>
-            rows.flatMap(({ threadId: owner, sentAt, part }) =>
-              isWaiting(part) ? [{ threadId: owner, sentAt, part }] : [],
-            ),
+            rows.flatMap(({ part, ...row }) => (isWaiting(part) ? [{ ...row, part }] : [])),
           ),
         )
 
@@ -839,6 +875,16 @@ export class Transcripts extends Context.Service<
           ),
         )
 
+      const dequeueAnswer = (threadId: string, requestId: string) =>
+        writing(
+          sql`
+            DELETE FROM thread_queued_message
+            WHERE thread_id = ${threadId}
+              AND json_extract(context, '$._tag') = 'QuestionAnswered'
+              AND json_extract(context, '$.requestId') = ${requestId}
+          `,
+        )
+
       const toolCallPart = (toolCallId: string) => sql`
         json_extract(part, '$._tag') = 'ToolCall'
           AND json_extract(part, '$.toolCallId') = ${toolCallId}
@@ -865,12 +911,20 @@ export class Transcripts extends Context.Service<
 
                 return [...(displaced?.events ?? []), started]
               }),
-            PartSet: ({ turnId, index, part }) =>
-              whenTakesParts(
+            PartSet: (set) => {
+              const answered = answerTakenIn(set)
+
+              return whenTakesParts(
                 threadId,
-                turnId,
-                setPart(turnId, index, part).pipe(Effect.as([event])),
-              ),
+                set.turnId,
+                setPart(set.turnId, set.index, set.part).pipe(
+                  Effect.andThen(
+                    answered === null ? Effect.void : dequeueAnswer(threadId, answered),
+                  ),
+                  Effect.as([event]),
+                ),
+              )
+            },
             PartAppended: ({ turnId, index, text }) =>
               writing(
                 sql`
@@ -1259,12 +1313,18 @@ export class Transcripts extends Context.Service<
               { concurrency: 1 },
             )
 
+            const missing = toRequeue(handedBack)
+
             const requeued =
-              handedBack.length === 0
+              missing.length === 0
                 ? []
                 : yield* execute(threadId, [
-                    { type: "prepend", messages: handedBack.map(queuedAgain) },
+                    { type: "prepend", messages: missing.map(queuedAgain) },
                   ])
+
+            const tookAnswer = written.some((event) => answerTakenIn(event) !== null)
+              ? [yield* queuedChanged(threadId)]
+              : []
 
             const reported = written.map((event) =>
               Predicate.isTagged(event, "TurnEnded")
@@ -1272,7 +1332,11 @@ export class Transcripts extends Context.Service<
                 : event,
             )
 
-            const nextUpdates = [...next.flatMap(({ updates }) => updates), ...requeued]
+            const nextUpdates = [
+              ...tookAnswer,
+              ...next.flatMap(({ updates }) => updates),
+              ...requeued,
+            ]
 
             return [[decided, ended] as const, nextUpdates, reported] as const
           }),
@@ -1337,6 +1401,33 @@ export class Transcripts extends Context.Service<
             Effect.map((written) => ({ decided: written, written: written?.events ?? [] })),
           ),
         ).pipe(Effect.map((written) => written?.change ?? null))
+
+      const openQuestions = (threadId: string) =>
+        waitingParts(threadId).pipe(
+          Effect.map((rows) =>
+            rows.flatMap(({ turnId, position, part }) =>
+              Predicate.isTagged(part, "Question") && isAsync(part)
+                ? [{ turnId, position, part }]
+                : [],
+            ),
+          ),
+        )
+
+      const openQuestion = (threadId: string, requestId: string) =>
+        openQuestions(threadId).pipe(
+          Effect.flatMap((open) =>
+            Effect.fromNullishOr(open.find(({ part }) => part.requestId === requestId)),
+          ),
+          Effect.catchTag("NoSuchElementError", () => new RequestNotWaiting()),
+        )
+
+      const closeQuestion = (
+        { turnId, position }: { readonly turnId: string; readonly position: number },
+        part: RequestPart,
+      ) =>
+        setPart(turnId, position, part).pipe(
+          Effect.as(PartSet.make({ turnId, index: position, part })),
+        )
 
       const pagedTurns = sql`
         SELECT rowid AS position, id, message, images, context, feedback, sent_at AS sentAt, ended
@@ -1455,6 +1546,9 @@ export class Transcripts extends Context.Service<
 
         return TranscriptSnapshot.make({
           ...(yield* pageOf(threadId, turns)),
+          waiting: ((yield* SubscriptionRef.get(waiting)).get(threadId) ?? []).map(
+            ({ part }) => part,
+          ),
           queued: yield* queued(threadId),
           status: statuses.get(threadId) ?? null,
           setup: runningSetups.get(threadId) ?? (yield* savedSetup(threadId))?.run ?? null,
@@ -1798,6 +1892,63 @@ export class Transcripts extends Context.Service<
               }),
             ),
           ),
+        answerAsync: (threadId, requestId, given) =>
+          stored("answer a Question")(
+            changeWith(
+              threadId,
+              Effect.gen(function* () {
+                const open = yield* openQuestion(threadId, requestId)
+                const answered = answerRequest(open.part, given)
+
+                if (!Predicate.isTagged(answered, "Question") || answered.answers === null)
+                  return yield* new ThreadError({
+                    message: "That answer doesn't fit the Question.",
+                  })
+
+                const closed = yield* closeQuestion(open, answered)
+
+                const message: QueuedMessage = {
+                  id: randomUUID(),
+                  message: answerMessage(answered.questions, answered.answers),
+                  images: [],
+                  feedback: [],
+                  context: QuestionAnswered.make({
+                    requestId,
+                    ...(answered.answeredBy !== undefined && { lead: answered.answeredBy }),
+                  }),
+                }
+
+                const { outcome, updates } = yield* step(threadId, { type: "send", message })
+
+                return [outcome.type === "queued" ? message : null, [closed, ...updates]] as const
+              }),
+            ),
+          ),
+        dismissQuestion: (threadId, requestId) =>
+          stored("dismiss a Question")(
+            change(
+              threadId,
+              Effect.gen(function* () {
+                const open = yield* openQuestion(threadId, requestId)
+
+                return [yield* closeQuestion(open, { ...open.part, status: "dismissed" })]
+              }),
+            ),
+          ),
+        dismissQuestions: (threadId) =>
+          stored("dismiss Questions")(
+            change(
+              threadId,
+              openQuestions(threadId).pipe(
+                Effect.flatMap(
+                  Effect.forEach(
+                    (open) => closeQuestion(open, { ...open.part, status: "dismissed" }),
+                    { concurrency: 1 },
+                  ),
+                ),
+              ),
+            ),
+          ),
         cancelQueued: (threadId, queuedId, restore = () => Effect.void) =>
           stored("cancel a Queued message")(
             change(
@@ -1921,6 +2072,13 @@ export class Transcripts extends Context.Service<
         waitingNow: SubscriptionRef.get(waiting),
         isWaiting: (threadId) =>
           SubscriptionRef.get(waiting).pipe(Effect.map((current) => current.has(threadId))),
+        waitingRequest: (threadId, requestId) =>
+          SubscriptionRef.get(waiting).pipe(
+            Effect.map(
+              (current) =>
+                current.get(threadId)?.find(({ part }) => part.requestId === requestId)?.part,
+            ),
+          ),
         unseen: SubscriptionRef.changes(unseen),
         ended: SubscriptionRef.changes(lastEnded),
         running: SubscriptionRef.changes(runningThreads),

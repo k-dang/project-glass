@@ -94,6 +94,8 @@ export const threadSettling = Effect.fnUntraced(function* <Row extends PlacedThr
           ),
       { concurrency: STOPS_AT_ONCE, discard: true },
     )
+
+    yield* transcripts.dismissQuestions(thread.id)
   })
 
   const stopIfPutAway = (threadId: string) =>
@@ -178,20 +180,21 @@ export const threadSettling = Effect.fnUntraced(function* <Row extends PlacedThr
     yield* saveAndStop.pipe(Effect.forkIn(scope), Effect.flatMap(Fiber.join))
   })
 
-  const stopPutAwayWork = Stream.zipLatest(
+  const stopPutAwayWork = Stream.zipLatestAll(
     transcripts.running,
     transcripts.backgroundActivity,
+    transcripts.waiting,
   ).pipe(
-    Stream.mapEffect(([running, backgroundActivity]) =>
+    Stream.mapEffect(([running, backgroundActivity, waiting]) =>
       Effect.map(putAwayNow, (putAway) =>
-        [...new Set([...running, ...backgroundActivity.keys()])].filter(putAway).toSorted(),
+        [...running, ...backgroundActivity.keys(), ...waiting.keys()].filter(putAway).toSorted(),
       ),
     ),
     Stream.changesWith(sameIds),
     Stream.buffer({ capacity: 1, strategy: "sliding" }),
     Stream.runForEach((ids) =>
       Effect.forEach(
-        ids,
+        new Set(ids),
         (id) =>
           find(id).pipe(
             Effect.flatMap((row) => hostingOf(row).hostIfPrepared(row)),

@@ -43,6 +43,7 @@ import type { WrittenSkills } from "../src/agentHost/sentSkills"
 import { MCP_PATH } from "../src/mcp/mcpHttp"
 import { filesIn } from "./filesIn"
 import { connectMcp, initialize, mcpPost } from "./mcpClient"
+import { asyncQuestion } from "../src/agentHost/codex/codexRequests"
 import { settleWith } from "../src/agentHost/requests"
 import { SUBMIT_REVIEW_TOOL, submitReview, suggestDraft } from "../src/agentHost/reviewTools"
 import { whenExists } from "./whenExists"
@@ -424,6 +425,14 @@ export const scriptedAdapter = (gates: string): PiHarnessAdapter => {
               }),
             )
           }
+
+          if (/ask and work on/i.test(script))
+            yield* part(
+              turnId,
+              asyncQuestion(randomUUID(), [
+                { title: "Which files should change?", options: ["Only source files"] },
+              ]),
+            )
 
           const background = /start a background (?<kind>task|subagent)/i.exec(script)
 
