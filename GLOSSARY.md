@@ -398,8 +398,8 @@ _Avoid_: Run, execution, exchange
 
 **Agent status**:
 A short line about what a Thread's agent has going besides its Turn, such as a background
-subagent or command, which the user can stop from that line. Two or more of those fold into one line
-that counts and names them, and opens to show each.
+subagent or command, which the user can stop from that line. It sits at the end of the transcript. Two
+or more of those fold into one line that counts and names them, and opens to show each.
 _Avoid_: Extension status, widget, banner
 
 **Artifact**:

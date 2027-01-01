@@ -152,6 +152,7 @@ export interface Details {
   usersFolder: LocalFolder | null
   branch: string | undefined
   pullRequests: ReadonlyArray<ThreadPullRequest>
+  subagents: ReactNode
   subscriptions: ReactNode
   changesAction: ReactNode
   actions: ReactNode
@@ -392,6 +393,7 @@ function ThreadDetails(props: Details) {
         )}
         {!props.isLead && props.changesAction}
       </DetailsSection>
+      <DetailsSection>{props.subagents}</DetailsSection>
       <DetailsSection>{props.subscriptions}</DetailsSection>
       <DetailsSection>{props.actions}</DetailsSection>
     </>
