@@ -227,7 +227,12 @@ describe("A Lead redirecting the Threads it started", () => {
 
 const switching = (
   threadId: string,
-  change: { readonly harness?: string; readonly model?: string; readonly steer?: boolean },
+  change: {
+    readonly harness?: string
+    readonly model?: string
+    readonly effort?: string
+    readonly steer?: boolean
+  },
 ) => glassCall("send_thread_message", { threadId, message: "Carry on", ...change })
 
 describe("A Lead changing what runs the Threads it started", () => {
@@ -256,6 +261,46 @@ describe("A Lead changing what runs the Threads it started", () => {
       const told = readFileSync(join(f.gates, handoffTo(taken?.id ?? "")), "utf8")
       assert.include(told, "User: hold:work")
       assert.include(told, "Ended: stopped")
+    }),
+  )
+
+  it.live("keeps the Effort until the model changes, and never moves a Thread in a Sandbox", () =>
+    Effect.gen(function* () {
+      const { f, fromLead } = yield* leadWithAThread(bypassing)
+
+      const { id } = createdBy(
+        yield* fromLead(
+          glassCall("create_thread", {
+            ...thisDevice("Say hi"),
+            place: SandboxPlace.make({ providerId: "fake" }),
+            harness: "claude-code",
+          }),
+        ),
+      )
+
+      const runs: Array<unknown> = []
+
+      for (const change of [{ effort: "high" }, { model: "default" }, { model: "sonnet" }]) {
+        yield* fromLead(switching(id, change))
+        const { model, effort } = (yield* f.threads).find((thread) => thread.id === id)!
+        runs.push([model, effort])
+      }
+
+      assert.deepStrictEqual(runs, [
+        [null, "high"],
+        [null, "high"],
+        ["sonnet", null],
+      ])
+
+      yield* f.transcript(id, settled(4))
+      yield* fromLead(settling(id))
+      const refusal = yield* fromLead(switching(id, { harness: "pi" }))
+      const { items } = decodeStarted(yield* fromLead(glassCall("list_started_work", {})))
+
+      assert.include(refusal.text, "stays on the Agent harness")
+      assert.isFalse(
+        items.some((item) => Predicate.isTagged(item, "Thread") && item.thread.id === id),
+      )
     }),
   )
 

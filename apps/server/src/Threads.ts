@@ -57,7 +57,7 @@ import {
   type QueuedMessageStarted,
   type RequestAnswer,
   RequestNotWaiting,
-  RequestWaiting,
+  type RequestWaiting,
   PullRequestRef,
   Revision,
   localPlace,
@@ -1894,13 +1894,11 @@ export class Threads extends Context.Service<
         return yield* withSandbox(saved)
       })
 
-      const changeModel = Effect.fn("Threads.changeModel")(function* (
-        threadId: string,
-        choice: ThreadModelChoice,
+      const refuseSwitch = Effect.fnUntraced(function* (
+        { thread, forReview }: ThreadRow,
+        harness: AgentHarness,
       ) {
-        const { thread, forReview } = yield* find(threadId)
-
-        if (choice.harness === thread.harness) return yield* update(threadId, () => choice)
+        if (harness === thread.harness) return undefined
 
         if (inSandbox(thread.place))
           return yield* new ThreadError({
@@ -1912,21 +1910,31 @@ export class Threads extends Context.Service<
             message: "This Thread can't switch to another Agent harness.",
           })
 
-        yield* usableModels(placementFor(thread.place), choice.harness)
+        return yield* Effect.asVoid(usableModels(placementFor(thread.place), harness))
+      })
 
+      const saveChoice = Effect.fnUntraced(function* (thread: Thread, choice: ThreadModelChoice) {
         const starter = yield* starterOf(thread)
 
-        return yield* update(threadId, (current) => ({
-          ...choice,
-          permissionMode: carriedMode(current, choice.harness, starter),
-        }))
+        return yield* update(thread.id, (current) =>
+          choice.harness === current.harness
+            ? choice
+            : { ...choice, permissionMode: carriedMode(current, choice.harness, starter) },
+        )
       })
 
-      const findUnasked = Effect.fnUntraced(function* (threadId: string) {
-        if (yield* transcripts.isWaiting(threadId)) return yield* new RequestWaiting()
+      const changeModel = Effect.fn("Threads.changeModel")(function* (
+        threadId: string,
+        choice: ThreadModelChoice,
+      ) {
+        const row = yield* find(threadId)
+        yield* refuseSwitch(row, choice.harness)
 
-        return yield* findWritable(threadId)
+        return yield* saveChoice(row.thread, choice)
       })
+
+      const findUnasked = (threadId: string) =>
+        turns.refuseWhileWaiting(threadId).pipe(Effect.andThen(findWritable(threadId)))
 
       const sendSwitching = Effect.fn("Threads.sendSwitching")(function* <E>(
         lead: Thread,
@@ -1934,20 +1942,21 @@ export class Threads extends Context.Service<
         input: SentMessage,
         choose: (thread: Thread) => Effect.Effect<ThreadModelChoice, E>,
       ) {
-        const { thread: target } = yield* findStartedBy(
+        const target = yield* findStartedBy(
           lead,
           threadId,
           "You didn't start that Thread, so you can't change what runs it. Send the message without harness, model and effort.",
         )
 
-        yield* refuseMessage(lead, target)
+        yield* refuseMessage(lead, target.thread)
 
-        const choice = yield* choose(target)
+        const choice = yield* choose(target.thread)
+        yield* refuseSwitch(target, choice.harness)
 
         return yield* settling.whileLeadGoes(
           lead.id,
-          writeTo(threadId, findUnasked(threadId), () =>
-            changeModel(threadId, choice).pipe(
+          writeTo(threadId, findUnasked(threadId), ({ thread }) =>
+            saveChoice(thread, choice).pipe(
               Effect.andThen(turns.send(threadId, writtenByAgent(input, messageFrom(lead)))),
             ),
           ),

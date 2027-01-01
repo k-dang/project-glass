@@ -349,7 +349,7 @@ const SendThreadMessage = Tool.make(SEND_THREAD_MESSAGE_TOOL, {
     harness: Schema.optionalKey(
       AgentHarness.annotate({
         description:
-          "For a Lead, on a Thread it started: the Agent harness that takes the Thread over from the next Turn, one that list_thread_places lists for its place. Its agent is given the Thread's history. Leave it out to keep the harness.",
+          "For a Lead, on a Thread it started: the Agent harness that takes the Thread over from the next Turn, one that list_thread_places lists for its place. Its agent is given the Thread's history. Leave it out to keep the harness, as a Thread in a Sandbox must.",
       }),
     ),
     model: Schema.optionalKey(
@@ -658,16 +658,21 @@ export const GlassToolHandlers = GlassTools.toLayer(
     ) {
       const harness = change.harness ?? thread.harness
       const kept = harness === thread.harness ? thread : { model: null, effort: null }
-      const model = change.model === undefined ? kept.model : change.model
+      const models = yield* threads.models(harness, thread.place)
+
+      const model =
+        change.model === undefined
+          ? kept.model
+          : change.model === models.defaultModel?.id
+            ? null
+            : change.model
 
       const effort =
         change.effort === undefined ? (model === kept.model ? kept.effort : null) : change.effort
 
-      return {
-        harness,
-        model: yield* modelFor({ harness, place: thread.place, model, effort }),
-        effort,
-      }
+      yield* checkOffered(models, { model, effort })
+
+      return { harness, model, effort }
     })
 
     return GlassTools.of({
@@ -814,23 +819,25 @@ export const GlassToolHandlers = GlassTools.toLayer(
         }).pipe(Effect.mapError(explained)),
       [SEND_THREAD_MESSAGE_TOOL]: ({ threadId, message, images, steer, ...change }) =>
         Effect.gen(function* () {
-          const switches = Object.values(change).some((value) => value !== undefined)
+          const switches = Object.keys(change).length > 0
 
           if (switches && steer === true) return yield* switchesNoSteer
-
-          const lead = switches ? yield* callingLead(threads, cannotSwitch) : null
 
           const input = {
             message,
             images: yield* attached(images).pipe(Effect.mapError(explained)),
           }
 
-          const sending =
-            lead !== null
-              ? threads.sendSwitching(lead, threadId, input, (thread) => choiceFor(thread, change))
-              : steer === true
-                ? threads.steerFrom(yield* callingLead(threads, cannotSteer), threadId, input)
-                : threads.sendFrom(senderOf(yield* McpCaller.current), threadId, input)
+          const sending = switches
+            ? threads.sendSwitching(
+                yield* callingLead(threads, cannotSwitch),
+                threadId,
+                input,
+                (thread) => choiceFor(thread, change),
+              )
+            : steer === true
+              ? threads.steerFrom(yield* callingLead(threads, cannotSteer), threadId, input)
+              : threads.sendFrom(senderOf(yield* McpCaller.current), threadId, input)
 
           const delivery = yield* recordedFor(sending, (starter, since) =>
             startedWork.linkThread(starter, threadId, since),
