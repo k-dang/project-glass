@@ -3,7 +3,7 @@ import type { AgentHarness, Turn } from "@glass/contracts"
 import { Effect } from "effect"
 import { existsSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import { handoffTo, REFUSED_MESSAGE } from "../test/scriptedAdapter"
+import { handoffTo, REFUSED_MESSAGE, SILENT_MESSAGE } from "../test/scriptedAdapter"
 import { type Fixture, holding, settled, threadsFixture } from "../test/threadsFixture"
 
 const switchTo = (f: Fixture, threadId: string, harness: AgentHarness) =>
@@ -79,6 +79,19 @@ it.live("hands the history over again until the new agent takes a message", () =
     const taken = handoffIn(f, yield* sentAndSettled(f, id, "Carry on", 3))
     assert.include(taken, "User: Remember heron")
     assert.include(taken, "Ended: failed: Refused")
+  }),
+)
+
+it.live("hands the history over again after a Turn that said nothing, such as /compact", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const { id } = yield* f.start("Remember heron")
+    yield* f.transcript(id, settled(1))
+    yield* switchTo(f, id, "codex")
+    yield* sentAndSettled(f, id, SILENT_MESSAGE, 2)
+
+    const taken = handoffIn(f, yield* sentAndSettled(f, id, "Carry on", 3))
+    assert.include(taken, "User: Remember heron")
   }),
 )
 

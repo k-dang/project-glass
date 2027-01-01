@@ -131,6 +131,8 @@ export const handoffTo = (turnId: string) => `handoff-${turnId}`
 
 export const REFUSED_MESSAGE = "refuse this"
 
+export const SILENT_MESSAGE = "/compact"
+
 const stubbornTask = "stubborn"
 
 export const scriptedAdapter = (gates: string, harness: AgentHarness): PiHarnessAdapter => {
@@ -489,6 +491,9 @@ export const scriptedAdapter = (gates: string, harness: AgentHarness): PiHarness
             )
 
           writeFileSync(saved, "")
+
+          if (message.message === SILENT_MESSAGE)
+            return begin(turnId, end(turnId, TurnDone.make({}))).pipe(Effect.as("taken" as const))
 
           return begin(
             turnId,
