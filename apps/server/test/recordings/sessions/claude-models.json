@@ -20,7 +20,7 @@
       "frames": [
         {
           "out": {
-            "request_id": "zscxmksud7",
+            "request_id": "6ppj8ky5f0g",
             "type": "control_request",
             "request": {
               "subtype": "initialize"
@@ -32,7 +32,7 @@
             "type": "control_response",
             "response": {
               "subtype": "success",
-              "request_id": "zscxmksud7",
+              "request_id": "6ppj8ky5f0g",
               "response": {
                 "commands": [
                   {

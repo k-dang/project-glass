@@ -296,7 +296,7 @@ const ImagePaths = Schema.optionalKey(
 const TellMeWhenDone = Schema.optionalKey(
   Schema.Boolean.annotate({
     description:
-      "true sends you an Update when the Thread next finishes or fails, and when it waits on the user before that, then no more. Set it only when your own task goes on with the result, or the user asked you to report back: the user already sees every Thread in Glass. A Lead always hears from the Threads it starts or messages, though from another Lead only once. The Global chat, a side chat and outside agents never do, and nobody hears from the Thread that started them.",
+      "true sends you an Update when the Thread next finishes or fails, and when it waits on the user before that, then no more. Set it only when your own task goes on with the result, or the user asked you to report back: the user already sees every Thread in Glass. To wait for the Update, end your Turn rather than sleeping or polling. A Lead always hears from the Threads it starts or messages, though from another Lead only once. The Global chat, a side chat and outside agents never do, and nobody hears from the Thread that started them.",
   }),
 )
 
