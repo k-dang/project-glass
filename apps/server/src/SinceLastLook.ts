@@ -180,9 +180,16 @@ export class SinceLastLook extends Context.Service<
 
           const files = yield* Effect.fromResult(readDiff(diff))
 
+          const unclearPaths = new Set([
+            ...conflicted,
+            ...files.flatMap(({ path, previousPath }) =>
+              previousPath !== null && conflicted.has(previousPath) ? [path] : [],
+            ),
+          ])
+
           return {
-            files: files.filter(({ path }) => !conflicted.has(path)),
-            unclearPaths: [...conflicted],
+            files: files.filter(({ path }) => !unclearPaths.has(path)),
+            unclearPaths: [...unclearPaths],
             baseMoved: seenBase !== base,
           }
         },

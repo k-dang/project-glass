@@ -41,12 +41,12 @@ const readComparison = (
 ) => {
   const unclearPathSet = new Set(unclearPaths)
   const unclear = whole.filter(({ path }) => unclearPathSet.has(path))
-  const lines = linesIn(compared)
+  const wholeLines = linesIn(whole)
 
   return {
     files: [...compared, ...unclear],
     unclear: new Set(unclear.map(({ path }) => path)),
-    rewritten: lines > 0 && lines >= linesIn(whole),
+    rewritten: wholeLines > 0 && linesIn(compared) >= wholeLines,
   }
 }
 
@@ -72,6 +72,7 @@ interface LinePlace {
 export interface SinceLook extends ReturnType<typeof readComparison> {
   readonly baseMoved: boolean
   readonly layout: ChangesLayout
+  readonly paths: ReadonlySet<string>
   readonly noLongerChanged: ReadonlySet<string>
   readonly unchanged: ReadonlyArray<string>
   readonly isPullRequestLine: (place: LinePlace) => boolean
@@ -90,6 +91,7 @@ const sinceLook = (
   return {
     ...comparison,
     baseMoved: compared.baseMoved,
+    paths,
     layout: layOut(
       files,
       `since:${pullRequestCacheScope(workspace.pullRequest.ref, workspace.revision)}`,

@@ -185,7 +185,7 @@ export function SinceLookedMark(props: { look: SinceLook; narrowed: boolean; pat
       </FileMark>
     )
 
-  if (narrowed || look.layout.diffOf(path) === null) return null
+  if (narrowed || !look.paths.has(path)) return null
 
   return (
     <FileMark icon={History} className="text-info">

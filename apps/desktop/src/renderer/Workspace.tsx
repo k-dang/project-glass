@@ -299,7 +299,7 @@ export function Workspace(props: {
     })
 
   const showFile = (path: string, behavior: "instant" | "smooth" = "smooth") => {
-    const leavesNarrowed = narrowed !== null && narrowed.layout.diffOf(path) === null
+    const leavesNarrowed = narrowed !== null && !narrowed.paths.has(path)
 
     openInChanges(path, leavesNarrowed ? "path" : chosenChanges)
 
@@ -503,7 +503,7 @@ export function Workspace(props: {
                 </FilePanelTabTrigger>
               </FilePanelTabsList>
               <TabsContent value="tree" keepMounted className="flex min-h-0 flex-col">
-                {files.length === 0 ? (
+                {scoped.files.length === 0 ? (
                   <p className="px-4 py-6 text-sm text-muted-foreground">No files changed.</p>
                 ) : (
                   <ChangedFilesTree
@@ -646,7 +646,7 @@ export function Workspace(props: {
                     onCurrentPathChange={setCurrentPath}
                   />
                 ) : (
-                  files.length > 0 && (
+                  scoped.files.length > 0 && (
                     <ChangedFilesView
                       key={shownKey}
                       initialPath={currentPath}

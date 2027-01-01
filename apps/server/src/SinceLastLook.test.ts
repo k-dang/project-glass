@@ -106,6 +106,14 @@ describe("what changed since you looked", () => {
       baseMoved: true,
     },
     {
+      name: "a rebase that renamed a file with a conflict",
+      base: { "a.ts": lines({ 3: "main's" }), "b.ts": "b\n" },
+      head: { "renamed.ts": lines({ 3: "both" }), "b.ts": "b\n" },
+      changed: {},
+      unclear: ["a.ts", "renamed.ts"],
+      baseMoved: true,
+    },
+    {
       name: "a change the author took back",
       head: { "a.ts": lines(), "b.ts": "b changed\n" },
       changed: { "a.ts": ["-theirs", "+line 3"], "b.ts": ["-b", "+b changed"] },

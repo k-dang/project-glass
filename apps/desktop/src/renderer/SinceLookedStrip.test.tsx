@@ -1,5 +1,12 @@
 // @vitest-environment happy-dom
-import { Compared, CompareFailed, Comparing, NeverLooked, type SinceLooked } from "@glass/contracts"
+import {
+  Compared,
+  CompareFailed,
+  Comparing,
+  NeverLooked,
+  NoTextChanges,
+  type SinceLooked,
+} from "@glass/contracts"
 import { screen, waitFor, within } from "@testing-library/react"
 import { DateTime, Queue, Stream } from "effect"
 import { afterEach, expect, it } from "vite-plus/test"
@@ -61,6 +68,31 @@ it("shows the full diff of a file it can't compare, and no Viewed for one that l
   expect(within(changes()).getByText("Full diff, can't compare")).toBeDefined()
   expect(within(changes()).getByText("No longer in this PR")).toBeDefined()
   expect(screen.getByText("0/1 viewed")).toBeDefined()
+})
+
+it("stays on what changed when you pick a file with no lines to show", async () => {
+  const { user } = mount(compared({ files: [changedFile("logo.ts", NoTextChanges.make({}))] }))
+
+  const row = await waitFor(() => {
+    const tree = screen
+      .getByRole("tabpanel", { name: "Tree" })
+      .querySelector("file-tree-container")
+      ?.shadowRoot?.querySelector<HTMLElement>('[role="tree"]')
+
+    if (tree == null) throw new Error("The file tree hasn't rendered")
+
+    return within(tree).getByRole("treeitem", { name: "logo.ts" })
+  })
+
+  await user.click(row)
+
+  expect((await strip()).textContent).toContain("Showing only what changed")
+})
+
+it("shows what the author took back when the PR has no changes left", async () => {
+  mount(compared({ files: [changedFile("gone.ts")] }), { files: [] })
+
+  expect(await screen.findByText("No longer in this PR")).toBeDefined()
 })
 
 it("keeps you where you are when the comparison arrives late, and offers it", async () => {
