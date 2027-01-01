@@ -477,7 +477,7 @@ function useHarnessSwitch(thread: Thread, lastHarness: AgentHarness | undefined)
     ),
     onChange: (harness: AgentHarness) => changeModel({ harness, model: null, effort: null }),
     notice: switching
-      ? `${harnessDefinitions[thread.harness].name} takes over with your next message.${
+      ? `${harnessDefinitions[thread.harness].name} takes over with the next message.${
           backgroundTasks.length > 0 ? " Background tasks will stop." : ""
         }`
       : undefined,

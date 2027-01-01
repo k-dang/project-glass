@@ -256,7 +256,7 @@ it.live("delivers a Turn that starts while Glass resumes its agent hosts", () =>
   }).pipe(Effect.provide(layer)),
 )
 
-it.live("fails a Turn whose harness won't start, then starts the next queued message", () =>
+it.live("holds the queued messages when a harness won't start, then starts the one sent", () =>
   Effect.gen(function* () {
     let starts = 0
 
@@ -269,6 +269,15 @@ it.live("fails a Turn whose harness won't start, then starts the next queued mes
     yield* h.turns.send("agent-1", sent("First"))
     yield* h.turns.send("agent-1", sent("Second"))
 
+    assert.deepStrictEqual(yield* h.delivered(1), ["failed"])
+
+    const { queued } = yield* h.transcript
+    assert.deepStrictEqual(
+      queued.map(({ message }) => message),
+      ["Second"],
+    )
+
+    yield* h.turns.sendQueued(h.thread, queued[0]?.id ?? "")
     assert.deepStrictEqual(yield* h.delivered(2), ["failed", "dispatched"])
     assert.lengthOf(h.dispatched, 1)
 
@@ -439,6 +448,7 @@ it.effect(
 
         const desk = yield* scripted({
           "agent-a": {
+            started: secondAccepted,
             startTurn: () =>
               Effect.gen(function* () {
                 calls += 1
@@ -451,7 +461,6 @@ it.effect(
 
                 const { turns } = yield* transcripts.read("agent-a").pipe(Effect.orDie)
                 assert.deepStrictEqual(turns[0]?.ended?.ending, failedToAnswer)
-                yield* Deferred.succeed(secondAccepted, undefined)
               }),
           },
         })
@@ -466,7 +475,13 @@ it.effect(
         })
 
         assert.equal(yield* Fiber.join(second), "queued")
+        const before = yield* transcripts.read("agent-a")
         yield* TestClock.adjust(HOST_CONTROL_DEADLINE)
+        yield* transcripts.turnOver("agent-a", before.turns[0]?.id ?? "")
+
+        const thread = desk.threads.get("agent-a")
+        assert.isDefined(thread)
+        yield* desk.turns.sendQueued(thread, before.queued[0]?.id ?? "")
         yield* Deferred.await(secondAccepted)
 
         const { turns } = yield* desk.transcripts.read("agent-a")
@@ -1012,26 +1027,26 @@ const steerAsTurnEnds = (
     }
   })
 
-for (const ending of [TurnDone.make({}), TurnFailed.make({ reason: "boom" })])
-  it.effect(`starts a Queued message whose Turn ends ${ending._tag} while it's Steered`, () =>
-    Effect.gen(function* () {
-      assert.deepStrictEqual(yield* steerAsTurnEnds(ending), {
-        told: false,
-        turns: ["Build it", "Use tabs"],
-        queued: [],
-      })
-    }).pipe(Effect.provide(layer)),
-  )
-
-it.effect("leaves a Queued message waiting when the Turn stops while it's being Steered", () =>
+it.effect("starts a Queued message whose Turn ends Done while it's Steered", () =>
   Effect.gen(function* () {
-    assert.deepStrictEqual(yield* steerAsTurnEnds(TurnStopped.make({})), {
+    assert.deepStrictEqual(yield* steerAsTurnEnds(TurnDone.make({})), {
       told: false,
-      turns: ["Build it"],
-      queued: ["Use tabs"],
+      turns: ["Build it", "Use tabs"],
+      queued: [],
     })
   }).pipe(Effect.provide(layer)),
 )
+
+for (const ending of [TurnStopped.make({}), TurnFailed.make({ reason: "boom" })])
+  it.effect(`leaves a Queued message waiting when its Turn ends ${ending._tag} as it Steers`, () =>
+    Effect.gen(function* () {
+      assert.deepStrictEqual(yield* steerAsTurnEnds(ending), {
+        told: false,
+        turns: ["Build it"],
+        queued: ["Use tabs"],
+      })
+    }).pipe(Effect.provide(layer)),
+  )
 
 it.effect("leaves a Steered message waiting when the Turn you stopped still ends Done", () =>
   Effect.gen(function* () {

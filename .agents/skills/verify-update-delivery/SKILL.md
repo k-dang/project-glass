@@ -54,7 +54,7 @@ Expect `Result: ok` from each: every rule holds and every mutant is caught. On f
 
 ## Coverage
 
-Synced with the code at commit `bd3b0ba7`. Before you trust a result, run `git diff bd3b0ba7 -- <files below>`. If a covered function changed, compare it with its actions first. The rows about `owedWork`, `owedSubscribers` and a Settled Lead, and `Undelivered.tla`, were checked later, with the changes that added them.
+Synced with the code at commit `bd3b0ba7`. Before you trust a result, run `git diff bd3b0ba7 -- <files below>`. If a covered function changed, compare it with its actions first. The rows about `owedWork`, `owedSubscribers`, `TurnFails` and a Settled Lead, and `Undelivered.tla`, were checked later, with the changes that added them.
 
 | Model | Code |
 | --- | --- |
@@ -71,7 +71,7 @@ Synced with the code at commit `bd3b0ba7`. Before you trust a result, run `git d
 | `StartUpdate` in both | `startIfIdle` in `Transcripts.ts`, with `deliver` in the same transaction; a `deliver` whose Subscription is already gone rolls the Turn back |
 | `wake` in `StartUpdate` | `due` from `owedWork` in `apps/server/src/cutOffTurns.ts`, which `sendUpdate` reads. The model lets it happen at any idle moment. For a Settled Thread, `heardWhenSettled` in `updateDelivery.ts` first drops what isn't its PR's end |
 | `afterNewMessage`, `MessageReaches` | `lastMessageTurn` in `Transcripts.ts`, which reads the Turns a message started (no context or a viewing context, and not `unprompted`) and the Turns with a Steer, against `after_message` |
-| `SendMessage`, `QueueMessage`, `QueuedMessageStarts`, `TurnEnds`, `StoppedQueueStarts` | `stepThread` in `apps/server/src/threadState.ts` |
+| `SendMessage`, `QueueMessage`, `QueuedMessageStarts`, `TurnEnds`, `StoppedQueueStarts`, and `TurnFinishes` and `TurnFails` in `LeadWakes.tla` | `stepThread` in `apps/server/src/threadState.ts` |
 | `Steer` | The Steer part the Agent harness reports, which `lastMessageTurn` reads |
 | `HarnessStartsTurn` | `TurnStarted` from the Agent harness in `writeApplied` in `Transcripts.ts`, saved with `unprompted = 1` |
 | `GlassRestarts` in `Updates.tla` | Nothing but the wait order lives in memory (`waiting` in `Updates.ts`). A Turn whose agent host Glass didn't keep ends in `serve` in `ThreadTurns.ts`; a Turn on a kept host keeps running |

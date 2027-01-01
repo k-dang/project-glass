@@ -154,7 +154,7 @@ SendQueued ==
 
 Ended(end) == [turns EXCEPT ![Last].end = end]
 
-\* stepThread in threadState.ts: only Done and Failed start the next Queued message.
+\* stepThread in threadState.ts: a Turn that ends Done starts the next Queued message.
 TurnFinishes ==
     /\ ~Idle
     /\ queued => CanStart
@@ -164,16 +164,21 @@ TurnFinishes ==
     /\ streak' = 0
     /\ UNCHANGED <<logged, cursor, restarts, restartedAt, neededNoWake, saidNothing>>
 
-\* The agent is busy with a Turn of its own, so the running one ends Failed, and Glass starts the
-\* next Queued message as after any failure.
+\* A failed Turn leaves the Queued message waiting. A Turn that fails after the Lead moved to another
+\* Agent harness starts it, as TurnFinishes does.
+TurnFails ==
+    /\ ~Idle
+    /\ queued
+    /\ turns' = Ended("finished")
+    /\ streak' = 0
+    /\ UNCHANGED <<logged, cursor, queued, restarts, restartedAt, neededNoWake, saidNothing>>
+
+\* The agent is busy with a Turn of its own, so the running one ends Failed, and the Queued message
+\* waits as after any failure.
 AgentTurnsAway ==
     /\ ~Idle
-    /\ queued => CanStart
-    /\ turns' = IF queued THEN Append(Ended("undelivered"), Turn("user", {}, {}, 0))
-                ELSE Ended("undelivered")
-    /\ queued' = FALSE
-    /\ streak' = IF queued THEN 0 ELSE streak
-    /\ UNCHANGED <<logged, cursor, restarts, restartedAt, neededNoWake, saidNothing>>
+    /\ turns' = Ended("undelivered")
+    /\ UNCHANGED <<logged, cursor, queued, restarts, restartedAt, neededNoWake, streak, saidNothing>>
 
 \* The Turn the agent started by itself, once Glass saves it.
 AgentStartsTurn ==
@@ -212,6 +217,7 @@ Next ==
     \/ MessageSent("agent")
     \/ SendQueued
     \/ TurnFinishes
+    \/ TurnFails
     \/ AgentTurnsAway
     \/ AgentStartsTurn
     \/ YouStop

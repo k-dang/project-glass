@@ -29,14 +29,14 @@ Expect `Result: ok`: every rule holds and every mutant is caught. The full check
 
 ## Coverage
 
-Synced with the code at commit `0d92f003`. Before you trust a result, run `git diff 0d92f003 -- <files below>`. If a covered function changed, compare it with its actions first. `busy`, `displaced` and the agent's own Turn were checked later, with the change that added them, and so were `stepTurn` once no Turn was delivered again and `GlassRestartsWithoutHost`.
+Synced with the code at commit `0d92f003`. Before you trust a result, run `git diff 0d92f003 -- <files below>`. If a covered function changed, compare it with its actions first. `busy`, `displaced` and the agent's own Turn were checked later, with the change that added them, and so were `StartsNext` and `stepTurn` once no Turn was delivered again and `GlassRestartsWithoutHost`.
 
 The model follows a Turn through the host reply. The overlap test in `apps/server/src/Sandboxes.test.ts` covers removal waiting for all deliveries, including a stopped Turn whose startup outlasts the next Turn.
 
 | Model | Code |
 | --- | --- |
 | `Step`, `TakesParts` | `stepTurn` (its state) and `takesParts` in `apps/server/src/turnState.ts` |
-| `YouSend`, `YouSendQueued`, `StartTurn`, `Settle` | `stepThread` in `apps/server/src/threadState.ts`; `execute`, `insertTurn` and `settle` in `apps/server/src/Transcripts.ts`; `startIfIdle`, which `apps/server/src/Updates.ts` calls. An Update starts like `YouSend`, and the one that wakes a Lead after a lost Turn can start ahead of a Queued message. The `verify-update-delivery` skill checks when |
+| `YouSend`, `YouSendQueued`, `StartTurn`, `StartsNext`, `Settle` | `stepThread` and `startsNext` in `apps/server/src/threadState.ts`; `execute`, `insertTurn`, `switchedHarnessSince` and `settle` in `apps/server/src/Transcripts.ts`; `startIfIdle`, which `apps/server/src/Updates.ts` calls. An Update starts like `YouSend`, and the one that wakes a Lead after a lost Turn can start ahead of a Queued message. The `verify-update-delivery` skill checks when |
 | `PrepareFails`, `HandOver`, `HostRefuses`, `GlassGetsReply`, `DeliveryTimesOut`, `Refuse` | `deliver`, `dispatch`, `settleUndelivered` in `apps/server/src/ThreadTurns.ts` and `ensureStarted` in `Threads.ts` (the startup deadline also takes `PrepareFails`); `advance` and `writeStep` in `Transcripts.ts`; `begin` in `apps/server/src/agentHost/turnLoop.ts` |
 | `HostAccepts`, `HostRefuses` | `begin` in `turnLoop.ts`, which refuses with `agentBusy` while another Turn runs, and `startTurn` in `apps/server/src/agentHost/HostThreads.ts`, which refuses a Turn whose harness is turned off (`adapter` in `apps/server/src/agentHost/HostHarnesses.ts`) |
 | `GlassSavesJournal` | `save` and `writeApplied` in `Transcripts.ts`, where a `TurnStarted` from the host displaces the running Turn |

@@ -444,9 +444,11 @@ and `localhost` in its Browser pane is its Sandbox, never this device.
 _Avoid_: Preview, webview, browser tab
 
 **Queued message**:
-A message sent while a Turn runs, waiting to start the next Turn. The user can Steer it into the
-running Turn instead. An async Question's answer is Steered at once, and stays Queued until the agent
-takes it in.
+A message sent while a Turn runs, waiting to start the next Turn. Queued messages start in order, each
+once the Turn before it succeeds. After a Turn that fails, is stopped or is lost they wait until the
+user sends one or a later Turn succeeds, unless the failed Turn ran on an Agent harness the Thread has
+since left. The user can Steer one into the running Turn instead. An async Question's answer is Steered
+at once, and stays Queued until the agent takes it in.
 
 **Mention**:
 A To-do, file or model the user points at from a message to a Thread by typing `@` and picking it. A

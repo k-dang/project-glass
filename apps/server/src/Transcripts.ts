@@ -872,6 +872,15 @@ export class Transcripts extends Context.Service<
           Effect.map(([last]) => last && ranOnOf(last)),
         )
 
+      const switchedHarnessSince = (turnId: string) =>
+        sql`
+          SELECT t.id FROM thread_turn t JOIN thread a ON a.id = t.thread_id
+          WHERE t.id = ${turnId} AND t.harness <> a.harness
+        `.pipe(
+          Effect.flatMap(decodeTurnIds),
+          Effect.map((rows) => rows.length > 0),
+        )
+
       const sessionRunsOn = (threadId: string) =>
         lastRanOn(threadId, agentAnswered).pipe(
           Effect.flatMap((last) =>
@@ -1421,12 +1430,15 @@ export class Transcripts extends Context.Service<
             const next = yield* Effect.forEach(
               ended,
               ({ turnId, ended: { ending }, steersNotTakenIn = [] }) =>
-                step(threadId, {
-                  type: "turnEnded",
-                  ending,
-                  requeued: steersNotTakenIn.map(queuedAgain),
-                  whileStopping: endedWhileStopping.includes(turnId),
-                }),
+                Effect.flatMap(switchedHarnessSince(turnId), (switchedHarness) =>
+                  step(threadId, {
+                    type: "turnEnded",
+                    ending,
+                    requeued: steersNotTakenIn.map(queuedAgain),
+                    whileStopping: endedWhileStopping.includes(turnId),
+                    switchedHarness,
+                  }),
+                ),
               { concurrency: 1 },
             )
 
