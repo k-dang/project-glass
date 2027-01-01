@@ -1,17 +1,16 @@
-import { RegistryContext, useAtomValue } from "@effect/atom-react"
+import { RegistryContext } from "@effect/atom-react"
 import { mentionLink, type Quote } from "@glass/contracts"
 import { MessagesSquare, Quote as QuoteIcon } from "lucide-react"
 import { type ReactNode, use, useEffect, useEffectEvent, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent } from "@/components/ui/popover"
-import { addToUnsent, mountedComposersAtom } from "./composer"
+import { mountedComposersAtom } from "./composer"
 import { InBackground } from "./inBackground"
 import { keepHighlighted } from "./citedHighlight"
 import { QuoteComment } from "./QuoteComment"
 import { type Passage, surroundingsOf } from "./replySelection"
 import { type OfferedPassage, useReplySelection } from "./useReplySelection"
 import { useShortcuts } from "./useShortcuts"
-import { threadAtoms } from "./thread"
 
 type Source = ReturnType<typeof surroundingsOf>
 
@@ -46,8 +45,6 @@ export function CiteReply(props: {
 }) {
   const { onAskInSideChat } = props
   const registry = use(RegistryContext)
-  const atoms = threadAtoms(props.threadId)
-  const showsMessage = useAtomValue(mountedComposersAtom(props.threadId)).length > 0
   const background = use(InBackground)
   const root = useRef<HTMLDivElement>(null)
   const popup = useRef<HTMLDivElement>(null)
@@ -127,15 +124,12 @@ export function CiteReply(props: {
   const messageBox = () => registry.get(mountedComposersAtom(props.threadId)).at(-1)
 
   const cite = (text: string) => {
-    if (citing?.step.tag !== "commenting") return undefined
-
     const composer = messageBox()
+
+    if (composer === undefined || citing?.step.tag !== "commenting") return undefined
+
     const quote = quoteOf(props.threadId, citing.passage, citing.step.source, text)
-    const link = mentionLink({ kind: "quote", ...quote })
-
-    if (composer === undefined) void addToUnsent(registry, atoms, link)
-    else composer.insert(link)
-
+    composer.insert(mentionLink({ kind: "quote", ...quote }))
     close()
 
     return composer
@@ -198,7 +192,7 @@ export function CiteReply(props: {
                 draft={citing.step.draft}
                 onDraftChange={comment}
                 onSave={cite}
-                onSend={showsMessage ? (text) => cite(text)?.send() : null}
+                onSend={(text) => cite(text)?.send()}
                 onCancel={close}
               />
             )}

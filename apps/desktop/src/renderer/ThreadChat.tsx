@@ -53,12 +53,12 @@ import { outbox, pendingReply, replyProblem, refusedReplies } from "./outbox"
 import { usePersistedComposer } from "./composer"
 import { useActiveTranscriptAtom, useThreadCommands, useThreadAtoms } from "./thread"
 import { readableText } from "./Mentions"
-import { type ComposerSuggestion, MessageBox, type Writing } from "./MessageBox"
+import { type ComposerSuggestion, MessageBox } from "./MessageBox"
 import { SideChatIntro } from "./SideChatIntro"
 import { ModelPicker } from "./ModelPicker"
 import { PermissionModePicker } from "./PermissionModePicker"
 import { ProblemAlert } from "./ProblemAlert"
-import { questionsIn, useQuestionDock } from "./QuestionDock"
+import { QuestionDock, questionsIn } from "./QuestionDock"
 import { isArriving, QueuedMessages } from "./QueuedMessages"
 import { type Problem, problemText, settledProblem, streamProblem } from "./problems"
 import { justSentAtom, placeJustSent } from "./sentMessages"
@@ -571,7 +571,6 @@ function ThreadComposerView(props: {
   const waiting = props.waiting.find(holdsTurn)
   const atoms = useThreadAtoms()
   const [composed, setComposed] = usePersistedComposer(atoms)
-  const question = useQuestionDock(props.waiting, composed)
   const commands = useThreadCommands(atoms.commands, composed.message)
   const registry = useContext(RegistryContext)
   const online = useAtomValue(backendReachableAtom)
@@ -605,23 +604,6 @@ function ThreadComposerView(props: {
   const hasFeedback = (props.feedback?.notes.length ?? 0) > 0
   const next = hasFeedback ? undefined : queued.find(canSendNow)
 
-  const message: Writing = {
-    composerKey: atoms.composerKey,
-    composed,
-    setComposed,
-    send: feedback.send,
-    steer: feedback.steer,
-    sendNextQueued: next === undefined || sentNow.waiting ? undefined : () => sendQueued(next.id),
-    recall: props.recall,
-    commands,
-    suggestions: props.suggestions ?? [],
-    attachment: feedback.attachment,
-    textOnly: props.textOnly ?? false,
-    allowEmpty: feedback.allowEmpty ?? false,
-    blocked: inFlight || waiting !== undefined || editing,
-    placeholder: composerPlaceholder(running, waiting, hasFeedback, props.idlePlaceholder),
-  }
-
   return (
     <>
       {recoverable.map((reply) => (
@@ -650,8 +632,13 @@ function ThreadComposerView(props: {
         />
       )}
       <MessageBox
-        {...(question?.box ?? message)}
+        composerKey={atoms.composerKey}
+        composed={composed}
+        setComposed={setComposed}
         label={props.label ?? "Message"}
+        textOnly={props.textOnly ?? false}
+        placeholder={composerPlaceholder(running, waiting, hasFeedback, props.idlePlaceholder)}
+        blocked={inFlight || waiting !== undefined || editing}
         problem={
           settledProblem(sent) ??
           refused ??
@@ -659,25 +646,31 @@ function ThreadComposerView(props: {
           settledProblem(stopped) ??
           settledProblem(canceled) ??
           settledProblem(sentNow) ??
-          question?.problem ??
           props.problem ??
           null
         }
+        {...feedback}
         dock={
           <>
             {props.dock}
-            {question?.dock}
+            <QuestionDock waiting={props.waiting} />
           </>
         }
-        focusOnOpen={(props.focusOnOpen ?? false) || (question?.focusMessage ?? false)}
+        sendNextQueued={
+          next === undefined || sentNow.waiting ? undefined : () => sendQueued(next.id)
+        }
+        focusOnOpen={props.focusOnOpen ?? false}
+        recall={props.recall}
         onStop={running ? () => stop() : null}
         beam={props.beam ?? false}
         notice={
           Predicate.isTagged(waiting, "PermissionRequest") && <WaitingNotice waiting={waiting} />
         }
+        commands={commands}
         fileSource={atoms.fileSource}
         place={props.place}
         pickers={props.pickers}
+        suggestions={props.suggestions ?? []}
       />
     </>
   )

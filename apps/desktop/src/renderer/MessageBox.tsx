@@ -189,7 +189,7 @@ const showMessage = (editor: Editor, message: string) => {
 }
 
 type MessageBoxProps = {
-  composerKey?: string | undefined
+  composerKey?: string
   composed: SentMessage
   setComposed: (update: (current: SentMessage) => SentMessage) => void
   label: string
@@ -215,26 +215,6 @@ type MessageBoxProps = {
   suggestions?: ReadonlyArray<ComposerSuggestion>
   children?: ReactNode
 }
-
-export type Writing = Required<
-  Pick<
-    MessageBoxProps,
-    | "composerKey"
-    | "composed"
-    | "setComposed"
-    | "send"
-    | "steer"
-    | "sendNextQueued"
-    | "recall"
-    | "commands"
-    | "suggestions"
-    | "attachment"
-    | "textOnly"
-    | "allowEmpty"
-    | "blocked"
-    | "placeholder"
-  >
->
 
 export function MessageBox(props: MessageBoxProps) {
   const { setComposed } = props

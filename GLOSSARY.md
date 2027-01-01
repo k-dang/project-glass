@@ -481,7 +481,7 @@ How much the agent in a local Thread may do without asking: default, accept edit
 bypass. pi has no auto.
 
 **Question**:
-An agent asking the user to choose between options or answer in their own words, in the message box
+An agent asking the user to choose between options or answer in their own words, docked on the message box
 of its Thread. When the Thread asking was started by a Lead, the Lead can answer it instead, and
 whoever answers first wins. The agent waits for the answer, and the Question expires with its Turn.
 An **async Question**, which only Codex asks, is one the agent works on without: it stays open after

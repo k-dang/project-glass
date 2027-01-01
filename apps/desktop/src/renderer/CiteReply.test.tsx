@@ -3,16 +3,13 @@ import {
   fileMention,
   mentionLink,
   mentionsIn,
-  QuestionPart,
   TextPart,
   Thread,
   toDoMention,
-  TranscriptSnapshot,
-  Turn,
   TurnDone,
 } from "@glass/contracts"
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react"
-import { DateTime, Effect, Stream } from "effect"
+import { DateTime, Effect } from "effect"
 import { afterEach, beforeEach, expect, it, vi } from "vite-plus/test"
 import { otherThread, thread, threadFields, turnEvents } from "../../test/thread"
 import { seedThreads, seedTranscript } from "../../test/testBackend"
@@ -114,62 +111,6 @@ it("saves the quote and sends the message with Ctrl+Enter", async () => {
   await waitFor(() => expect(sent).toHaveLength(1))
   expect(mentionsIn(sent[0]!)).toEqual([cited("")])
   expect(within(box).queryByRole("button")).toBeNull()
-})
-
-it("only saves a quote while an open Question holds the message box", async () => {
-  const { user } = mount({
-    handlers: {
-      WatchTranscript: () =>
-        Stream.make(
-          TranscriptSnapshot.make({
-            turns: [
-              Turn.make({
-                id: "turn-1",
-                message: "Build it",
-                images: [],
-                feedback: [],
-                context: null,
-                sentAt,
-                parts: [TextPart.make({ text: "Retries wait 2 s." })],
-                ended: { at: sentAt, ending: TurnDone.make({}) },
-              }),
-            ],
-            earlierTurns: 0,
-            waiting: [
-              QuestionPart.make({
-                requestId: "ask-1",
-                questions: [
-                  {
-                    header: null,
-                    question: "Which branch?",
-                    detail: null,
-                    options: [],
-                    multiSelect: false,
-                    freeText: true,
-                  },
-                ],
-                status: "waiting",
-                answers: null,
-                async: true,
-              }),
-            ],
-            queued: [],
-            status: null,
-          }),
-        ),
-    },
-  })
-
-  selectTextOf(await screen.findByText("Retries wait 2 s."))
-  await screen.findByRole("group", { name: "Which branch?" })
-  await user.click(await screen.findByRole("button", { name: "Cite" }))
-  const comment = await screen.findByRole("textbox", COMMENT)
-  const popup = screen.getByRole("dialog", { name: "Selected reply text" })
-  expect(within(popup).queryByRole("button", { name: "Send" })).toBeNull()
-  await user.type(comment, "{Enter}")
-
-  await within(messageBox()).findByRole("button", { name: "Quote: Retries wait 2 s." })
-  expect(screen.getByRole("button", { name: "Show the question" })).toBeTruthy()
 })
 
 it("edits a quote's comment from its chip", async () => {

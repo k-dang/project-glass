@@ -15,10 +15,9 @@ export function QuoteComment(props: {
   draft: string
   onDraftChange: (draft: string) => void
   onSave: (comment: string) => void
-  onSend: ((comment: string) => void) | null
+  onSend: (comment: string) => void
   onCancel: () => void
 }) {
-  const { onSend } = props
   const comment = props.draft.trim()
 
   const onKeyDown = (event: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -26,7 +25,7 @@ export function QuoteComment(props: {
 
     event.preventDefault()
 
-    if (onSend !== null && (event.metaKey || event.ctrlKey)) onSend(comment)
+    if (event.metaKey || event.ctrlKey) props.onSend(comment)
     else props.onSave(comment)
   }
 
@@ -68,19 +67,17 @@ export function QuoteComment(props: {
             ↵
           </Kbd>
         </Button>
-        {onSend !== null && (
-          <Button
-            variant="outline"
-            size="sm"
-            aria-keyshortcuts="Control+Enter Meta+Enter"
-            onClick={() => onSend(comment)}
-          >
-            Send
-            <Kbd aria-hidden className={KEY_HINT}>
-              {shortcutLabel("↵")}
-            </Kbd>
-          </Button>
-        )}
+        <Button
+          variant="outline"
+          size="sm"
+          aria-keyshortcuts="Control+Enter Meta+Enter"
+          onClick={() => props.onSend(comment)}
+        >
+          Send
+          <Kbd aria-hidden className={KEY_HINT}>
+            {shortcutLabel("↵")}
+          </Kbd>
+        </Button>
       </div>
     </div>
   )

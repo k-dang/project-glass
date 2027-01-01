@@ -133,8 +133,7 @@ import { BROWSER_PARTITION, PAGE_EVENT_CHANNEL } from "@glass/contracts/desktop"
 import { loadHighlighter } from "./lib/highlighter"
 import { backendConnectedAtom } from "./backend"
 import { steerAtom } from "./threadsArea"
-import { threadAtoms, useThreadCommands } from "./thread"
-import { addToUnsent } from "./composer"
+import { useThreadCommands } from "./thread"
 import { InBackground } from "./inBackground"
 import { threadFileAddress } from "./browserAddress"
 import { foundFilesAtom, NamedPathsKey } from "./ThreadFiles"
@@ -3245,7 +3244,10 @@ it("answers a Question with an option for one and the user's own words for anoth
   await user.click(within(dock).getByRole("radio", { name: "Spaces" }))
   await user.click(within(dock).getByRole("button", { name: "Next" }))
   expect(within(dock).getByRole("group", { name: "Which folders?" })).toBeTruthy()
-  await user.type(screen.getByRole("textbox", { name: "Message" }), "Only the README{Enter}")
+  await user.type(
+    screen.getByRole("textbox", { name: "Or answer in your own words" }),
+    "Only the README{Enter}",
+  )
 
   await waitFor(() =>
     expect(answers).toEqual([
@@ -3310,17 +3312,13 @@ it("answers a Question an ended Turn left open, without touching the message bei
   asked.resolve()
 
   const dock = await screen.findByRole("region", { name: "Question" })
-  expect(box.textContent).toBe("Look at the README too")
-  await user.click(within(dock).getByRole("button", { name: "Show the question" }))
-  await waitFor(() => expect(box.textContent).toBe(""))
   await user.click(within(dock).getByRole("radio", { name: "main" }))
   await user.click(within(dock).getByRole("button", { name: "Answer" }))
 
   await waitFor(() =>
     expect(answers).toEqual([AnswerQuestion.make({ answers: [{ chosen: ["main"], text: null }] })]),
   )
-  await user.click(within(dock).getByRole("button", { name: "Hide the question" }))
-  await waitFor(() => expect(box.textContent).toBe("Look at the README too"))
+  expect(box.textContent).toBe("Look at the README too")
 })
 
 it("keeps the user's words when an answer fails, and sends them on a retry", async () => {
@@ -3339,10 +3337,10 @@ it("keeps the user's words when an answer fails, and sends them on a retry", asy
   })
 
   await user.click(await screen.findByRole("radio", { name: "main" }))
-  const box = screen.getByRole("textbox", { name: "Message" })
+  const box = screen.getByRole("textbox", { name: "Or answer in your own words" })
   await user.type(box, "but tag it first{Enter}")
   expect(await screen.findByText("The host is away.")).toBeTruthy()
-  await waitFor(() => expect(box.textContent).toBe("but tag it first"))
+  expect(box).toHaveProperty("value", "but tag it first")
 
   await user.type(box, "{Enter}")
 
@@ -3353,7 +3351,7 @@ it("keeps the user's words when an answer fails, and sends them on a retry", asy
   await waitFor(() => expect(answers).toEqual([answer, answer]))
 })
 
-it("keeps a half-written answer in the box when the agent asks something it waits on", async () => {
+it("keeps a half-written answer in place when the agent asks something it waits on", async () => {
   const asked = Promise.withResolvers<void>()
   const { async: _, ...fields } = asyncQuestion
 
@@ -3383,46 +3381,16 @@ it("keeps a half-written answer in the box when the agent asks something it wait
   })
 
   const dock = await screen.findByRole("region", { name: "Question" })
-  const box = screen.getByRole("textbox", { name: "Message" })
+  const box = screen.getByRole("textbox", { name: "Or answer in your own words" })
   await user.type(box, "The release br")
   asked.resolve()
 
   await within(dock).findByText(/waits for your answer to another question/)
   await user.type(box, "anch")
-  expect(box.textContent).toBe("The release branch")
+  expect(box).toHaveProperty("value", "The release branch")
 
   await user.click(within(dock).getByRole("button", { name: "Hide the question" }))
   expect(await within(dock).findByRole("group", { name: "Push now?" })).toBeTruthy()
-})
-
-it("shows the message again when something is added to it while a Question is open", async () => {
-  const { user, registry } = mount({
-    handlers: { WatchTranscript: () => Stream.make(askedInEarlierTurn) },
-  })
-
-  await user.click(await screen.findByRole("radio", { name: "main" }))
-  await addToUnsent(registry, threadAtoms(thread.id), "See the README")
-
-  const box = screen.getByRole("textbox", { name: "Message" })
-  await waitFor(() => expect(box.textContent).toBe("See the README "))
-  await waitFor(() => expect(document.activeElement).toBe(box))
-  expect(screen.getByRole("button", { name: "Show the question" })).toBeTruthy()
-})
-
-it("leaves a message saved before a restart in the box when the agent asks", async () => {
-  mount({
-    handlers: {
-      WatchTranscript: () => Stream.make(askedInEarlierTurn),
-      GetUnsentMessage: () => Effect.succeed({ message: "Look at the README too", images: [] }),
-    },
-  })
-
-  expect(await screen.findByRole("button", { name: "Show the question" })).toBeTruthy()
-  await waitFor(() =>
-    expect(screen.getByRole("textbox", { name: "Message" }).textContent).toBe(
-      "Look at the README too",
-    ),
-  )
 })
 
 it("dismisses a Question the agent works on without", async () => {
