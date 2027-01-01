@@ -67,24 +67,27 @@ export function QueuedMessages(props: {
                     <Button
                       type="button"
                       variant="ghost"
-                      size="xs"
+                      size="sm"
+                      className="gap-1.5 has-data-[slot=kbd]:pr-[3px]"
                       aria-label={`${sendLabel}: ${readable}`}
                       disabled={sending}
                       onClick={() => sendNow(queued.id)}
                     >
-                      <ArrowUp />
+                      <ArrowUp className="size-3" />
                       {sendLabel}
-                      {queued === props.shortcutFor && <Kbd>{shortcutLabel("↵")}</Kbd>}
+                      {queued === props.shortcutFor && (
+                        <Kbd className="ml-0.5 px-1.25">{shortcutLabel("↵")}</Kbd>
+                      )}
                     </Button>
                   )}
                   <Button
                     type="button"
                     variant="ghost"
-                    size="icon-xs"
+                    size="icon-sm"
                     aria-label={`Cancel: ${readable}`}
                     onClick={() => cancel(queued.id)}
                   >
-                    <X />
+                    <X className="size-3" />
                   </Button>
                 </div>
               )}
