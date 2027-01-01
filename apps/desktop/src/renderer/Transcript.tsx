@@ -47,6 +47,7 @@ import {
   BackgroundToolCalls,
   callStatus,
   emptyBackgroundToolCallsAtom,
+  failedSubagents,
   toolCallsOf,
   useAnyToolCallInBackground,
 } from "./toolCalls"
@@ -70,10 +71,10 @@ import {
 } from "./LeadUpdates"
 import { TurnHighlights } from "./HighlightCards"
 import { UpdateMessage, subjectText } from "./UpdateMessage"
-import { plural } from "./plural"
 import { elapsed } from "./turnDuration"
 import { InBackground } from "./inBackground"
 import { type RailTurn, TurnRail } from "./TurnRail"
+import { FailedCount } from "./FailedCount"
 import { FailedLine } from "./FailedLine"
 import { firstLine } from "./firstLine"
 import { readableText } from "./Mentions"
@@ -114,9 +115,9 @@ export function Transcript(props: {
   earlierTurns: number
   onShowEarlier: (before: string) => void
   status: string | null
-  backgroundTaskCount?: number
   setup?: SetupRun | null
   above?: ReactNode
+  below?: ReactNode
   lead?: ThreadWithLead | null
   narrow?: boolean
   justSent?: ReadonlyArray<JustSent>
@@ -128,7 +129,6 @@ export function Transcript(props: {
     props.lead ? backgroundCallsAtom : emptyBackgroundToolCallsAtom,
   )
 
-  const { backgroundTaskCount = 0 } = props
   const isShown = useIsShown()
   const sent = placeJustSent(props.justSent ?? [], props.turns.at(-1)?.ended === null)
   const sentTurn = sent.turn
@@ -217,7 +217,6 @@ export function Transcript(props: {
                         latest={latest}
                         justSent={row.chain[0] === sentTurn}
                         status={latest ? props.status : null}
-                        backgroundTaskCount={latest ? backgroundTaskCount : 0}
                         setup={
                           row.chain.some((turn) => turn.id === props.setup?.turnId)
                             ? (props.setup ?? null)
@@ -250,6 +249,7 @@ export function Transcript(props: {
                   waiting
                 />
               ))}
+              {props.below}
             </MessageScrollerContent>
             <div className="clear-of-details w-(--details-room) shrink-0" />
           </MessageScrollerViewport>
@@ -262,7 +262,6 @@ export function Transcript(props: {
             <TranscriptRail
               rows={rows}
               status={props.status}
-              backgroundTaskCount={backgroundTaskCount}
               earlierTurns={props.earlierTurns}
               onShowEarlier={showEarlier}
             />
@@ -421,13 +420,13 @@ const railEndingOf = (
   sentAt: DateTime.Utc,
   ended: TurnEnd | null,
   status: string | null,
-  tasksInBackground: number,
+  workGoesOn: boolean,
 ): Pick<RailTurn, "ending" | "endingKey"> => {
   if (ended === null) return { ending: workingTitle(status), endingKey: `working:${status ?? ""}` }
 
   return {
-    ending: endingOf(sentAt, ended, tasksInBackground).title,
-    endingKey: `${DateTime.toEpochMillis(ended.at)}:${tasksInBackground}`,
+    ending: endingOf(sentAt, ended, workGoesOn).title,
+    endingKey: `${DateTime.toEpochMillis(ended.at)}:${workGoesOn}`,
   }
 }
 
@@ -435,7 +434,6 @@ const railTurnsOf = (
   rows: ReadonlyArray<Row>,
   status: string | null,
   backgroundCalls: ReadonlySet<string>,
-  backgroundTaskCount: number,
 ) =>
   rows.map((row, index): RailTurn => {
     if ("reply" in row || "background" in row) {
@@ -460,11 +458,9 @@ const railTurnsOf = (
 
     const latest = index === rows.length - 1
 
-    const tasksInBackground =
+    const workGoesOn =
       latest &&
       toolCallsOf(parts).some((call) => callStatus(call, backgroundCalls) === "background")
-        ? backgroundTaskCount
-        : 0
 
     return {
       id: first.id,
@@ -472,14 +468,13 @@ const railTurnsOf = (
       reply: replyOf(parts),
       ...(waiting
         ? { ending: waitingLook.label, endingKey: "waiting" }
-        : railEndingOf(first.sentAt, ended, latest ? status : null, tasksInBackground)),
+        : railEndingOf(first.sentAt, ended, latest ? status : null, workGoesOn)),
     }
   })
 
 function TranscriptRail(props: {
   rows: ReadonlyArray<Row>
   status: string | null
-  backgroundTaskCount: number
   earlierTurns: number
   onShowEarlier: () => void
 }) {
@@ -487,7 +482,7 @@ function TranscriptRail(props: {
 
   return (
     <TurnRail
-      turns={railTurnsOf(props.rows, props.status, backgroundCalls, props.backgroundTaskCount)}
+      turns={railTurnsOf(props.rows, props.status, backgroundCalls)}
       earlierTurns={props.earlierTurns}
       onShowEarlier={props.onShowEarlier}
     />
@@ -520,7 +515,7 @@ function ChainedTurn(props: {
       />
       {!props.last && turn.ended !== null && !Predicate.isTagged(turn.ended.ending, "Done") && (
         <Trace>
-          <TurnEnding ending={endingOf(turn.sentAt, turn.ended, 0)} />
+          <TurnEnding ending={endingOf(turn.sentAt, turn.ended, false)} />
         </Trace>
       )}
     </>
@@ -534,7 +529,6 @@ const TurnChain = memo(
     latest: boolean
     justSent: boolean
     status: string | null
-    backgroundTaskCount: number
     setup: SetupRun | null
   }) {
     const { turns, setup } = props
@@ -543,16 +537,13 @@ const TurnChain = memo(
     const last = Arr.lastNonEmpty(turns)
     const parts = turns.flatMap((turn) => turn.parts)
 
-    const tasksInBackground = useAnyToolCallInBackground(
+    const workGoesOn = useAnyToolCallInBackground(
       props.latest && last.ended !== null && Predicate.isTagged(last.ended.ending, "Done")
         ? parts
         : emptyParts,
     )
-      ? props.backgroundTaskCount
-      : 0
 
-    const ending =
-      last.ended === null ? null : endingOf(first.sentAt, last.ended, tasksInBackground)
+    const ending = last.ended === null ? null : endingOf(first.sentAt, last.ended, workGoesOn)
 
     const showsProgress =
       useAtomValue(backendReachableAtom, (online) => online || !props.justSent) &&
@@ -603,7 +594,10 @@ const TurnChain = memo(
                     <TraceCollapsible>
                       <TraceCollapsibleTrigger>
                         <TraceLine>
-                          <TraceTitle>Worked for {elapsed(first.sentAt, last.ended)}</TraceTitle>
+                          <TraceTitle>
+                            Worked for {elapsed(first.sentAt, last.ended)}
+                            <FailedCount count={failedSubagents(parts)} noun="subagent" />
+                          </TraceTitle>
                         </TraceLine>
                       </TraceCollapsibleTrigger>
                       <TraceCollapsibleContent className="flex flex-col gap-2.5">
@@ -639,7 +633,6 @@ const TurnChain = memo(
     before.latest === after.latest &&
     before.justSent === after.justSent &&
     before.status === after.status &&
-    before.backgroundTaskCount === after.backgroundTaskCount &&
     before.setup === after.setup &&
     sameTurns(before.turns, after.turns),
 )
@@ -651,18 +644,11 @@ type Ending = {
 
 const workingTitle = (status: string | null) => status ?? "Working"
 
-const endingOf = (sentAt: DateTime.Utc, ended: TurnEnd, tasksInBackground: number): Ending => {
+const endingOf = (sentAt: DateTime.Utc, ended: TurnEnd, workGoesOn: boolean): Ending => {
   const duration = elapsed(sentAt, ended)
 
-  if (Predicate.isTagged(ended.ending, "Done") && tasksInBackground > 0)
-    return {
-      look: "Replied",
-      title: (
-        <>
-          Replied in {duration} · {plural(tasksInBackground, "task")} in the background
-        </>
-      ),
-    }
+  if (Predicate.isTagged(ended.ending, "Done") && workGoesOn)
+    return { look: "Replied", title: <>Replied in {duration}</> }
 
   return {
     look: ended.ending._tag,

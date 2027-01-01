@@ -1,25 +1,16 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { BackgroundTask } from "@glass/contracts"
 import { cn } from "cn"
-import { DateTime, Predicate } from "effect"
-import { AsyncResult } from "effect/reactivity"
-import { Activity, Bot, ChevronDown, Square, Terminal } from "lucide-react"
+import { DateTime } from "effect"
+import { Activity, CircleDashed, Square, Terminal } from "lucide-react"
 import { useState } from "react"
 import { Button } from "@/components/ui/button"
-import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { backgroundKindText } from "./BackgroundWorkEnded"
+import { CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
+import { TraceCollapsible, TraceIcon } from "@/components/ui/trace"
+import { backgroundCounts, backgroundKindText } from "./BackgroundWorkEnded"
 import { Elapsed } from "./Elapsed"
 import { shortLine } from "./firstLine"
-import { counted } from "./plural"
-import { problemText, settledProblem } from "./problems"
-import { threadColumn } from "./threadColumn"
-import { stopBackgroundTaskAtom, ThreadBackgroundTask } from "./threadsArea"
-
-function KindIcon(props: { kind: BackgroundTask["kind"] }) {
-  const Icon = props.kind === "command" ? Terminal : Bot
-
-  return <Icon aria-hidden className="size-3 shrink-0" />
-}
+import { SubagentIcon, TaskName } from "./SubagentRow"
+import { useStopBackgroundTask } from "./useStopBackgroundTask"
 
 function BackgroundTaskRow(props: {
   threadId: string
@@ -28,56 +19,46 @@ function BackgroundTaskRow(props: {
   onStop: () => void
 }) {
   const { task } = props
-
-  const atom = stopBackgroundTaskAtom(
-    new ThreadBackgroundTask({ threadId: props.threadId, taskId: task.taskId }),
-  )
-
-  const stopped = useAtomValue(atom)
-  const stop = useAtomSet(atom)
-  const stopping = stopped.waiting || AsyncResult.isSuccess(stopped)
-  const problem = settledProblem(stopped)
+  const { stop, stopping, label, problem } = useStopBackgroundTask(props.threadId, task)
 
   return (
     <li className="flex flex-col">
-      <span className="flex items-center gap-2 rounded-md py-0.5 pr-1 pl-2 text-muted-foreground hover:bg-muted/50">
-        <KindIcon kind={task.kind} />
+      <span className="flex min-w-0 items-center gap-2 text-muted-foreground">
+        {task.kind === "subagent" ? (
+          <SubagentIcon standing="running" />
+        ) : (
+          <TraceIcon>
+            <Terminal />
+          </TraceIcon>
+        )}
         <span className="sr-only">{backgroundKindText[task.kind]}</span>
-        <span className="truncate">
-          <span className="text-foreground">{task.description}</span>
-          {task.agentType !== undefined && ` ${task.agentType}`}
+        <TaskName name={task.description} type={task.agentType} />
+        <span className="ml-auto flex shrink-0 items-center gap-1">
+          {props.shown && <Elapsed startedAt={DateTime.toEpochMillis(task.startedAt)} />}
+          <Button
+            type="button"
+            size="xs"
+            variant="ghost"
+            className="-mr-2"
+            disabled={stopping}
+            aria-label={label}
+            onClick={() => {
+              props.onStop()
+              stop()
+            }}
+          >
+            <Square className="fill-current" />
+            {stopping ? "Stopping…" : "Stop"}
+          </Button>
         </span>
-        {props.shown && <Elapsed startedAt={DateTime.toEpochMillis(task.startedAt)} />}
-        <Button
-          type="button"
-          size="xs"
-          variant="ghost"
-          className="ml-auto"
-          disabled={stopping}
-          aria-label={`${stopping ? "Stopping" : "Stop"} ${task.description}`}
-          onClick={() => {
-            props.onStop()
-            stop()
-          }}
-        >
-          <Square className="fill-current" />
-          {stopping ? "Stopping…" : "Stop"}
-        </Button>
       </span>
       {problem !== null && (
-        <span role="alert" className="py-0.5 pl-7 text-destructive">
-          {problemText(problem)}
+        <span role="alert" className="pl-6 text-destructive">
+          {problem}
         </span>
       )}
     </li>
   )
-}
-
-const runningText = (tasks: ReadonlyArray<BackgroundTask>) => {
-  const subagents = tasks.filter(({ kind }) => kind === "subagent").length
-  const counts = [counted(subagents, "subagent"), counted(tasks.length - subagents, "command")]
-
-  return `${counts.filter(Predicate.isString).join(", ")} running`
 }
 
 function BackgroundTasks(props: { threadId: string; tasks: ReadonlyArray<BackgroundTask> }) {
@@ -87,31 +68,33 @@ function BackgroundTasks(props: { threadId: string; tasks: ReadonlyArray<Backgro
   const open = expanded || !folds
 
   return (
-    <Collapsible
-      open={open}
-      onOpenChange={setExpanded}
-      className={cn(threadColumn, "w-full px-6 pt-2 text-xs")}
-    >
+    <TraceCollapsible open={open} onOpenChange={setExpanded} className="text-sm">
       {folds && (
-        <CollapsibleTrigger className="group flex w-full items-center gap-2 rounded-md py-1 pr-2 pl-2 text-left text-muted-foreground outline-none hover:bg-muted/50 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
-          <KindIcon kind={tasks.some(({ kind }) => kind === "subagent") ? "subagent" : "command"} />
+        <CollapsibleTrigger className="group flex w-full min-w-0 cursor-pointer items-center gap-2 rounded-md text-left text-muted-foreground outline-none focus-visible:ring-3 focus-visible:ring-ring/50">
+          <TraceIcon>
+            {tasks.some(({ kind }) => kind === "subagent") ? <CircleDashed /> : <Terminal />}
+          </TraceIcon>
           <span className="truncate">
-            <span className="text-foreground">{runningText(tasks)}</span>
+            <span className="text-foreground">{backgroundCounts(tasks)} running</span>
             {` · ${tasks.map(({ description }) => shortLine(description)).join(", ")}`}
           </span>
-          <Elapsed
-            startedAt={Math.min(...tasks.map((task) => DateTime.toEpochMillis(task.startedAt)))}
-          />
-          <ChevronDown
-            aria-hidden
-            className="ml-auto size-3.5 shrink-0 group-data-open:rotate-180"
-          />
+          <span className="ml-auto flex shrink-0 items-center gap-3">
+            <Elapsed
+              startedAt={Math.min(...tasks.map((task) => DateTime.toEpochMillis(task.startedAt)))}
+            />
+            <span aria-hidden className="text-xs group-hover:text-foreground">
+              {open ? "Hide" : "Details"}
+            </span>
+          </span>
         </CollapsibleTrigger>
       )}
       <CollapsibleContent keepMounted>
         <ul
           aria-label="Background tasks"
-          className={cn("flex flex-col gap-0.5", folds && "max-h-40 overflow-y-auto pl-3")}
+          className={cn(
+            "flex flex-col gap-1",
+            folds && "mt-2 ml-[calc(--spacing(2)-1px)] border-l pl-4",
+          )}
         >
           {tasks.map((task) => (
             <BackgroundTaskRow
@@ -124,7 +107,7 @@ function BackgroundTasks(props: { threadId: string; tasks: ReadonlyArray<Backgro
           ))}
         </ul>
       </CollapsibleContent>
-    </Collapsible>
+    </TraceCollapsible>
   )
 }
 
@@ -138,14 +121,13 @@ export function AgentStatuses(props: {
       {props.statuses.length > 0 && (
         <output
           aria-label="Agent statuses"
-          className={cn(threadColumn, "flex w-full flex-col gap-0.5 px-6 pt-2 text-xs")}
+          className="flex w-full flex-col gap-2 text-sm text-muted-foreground"
         >
           {props.statuses.map((status) => (
-            <span
-              key={status}
-              className="flex items-center gap-2 py-0.5 pl-2 text-muted-foreground"
-            >
-              <Activity aria-hidden className="size-3 shrink-0" />
+            <span key={status} className="flex items-center gap-2">
+              <TraceIcon>
+                <Activity />
+              </TraceIcon>
               {status}
             </span>
           ))}

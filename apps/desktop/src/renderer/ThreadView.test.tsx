@@ -323,7 +323,7 @@ it("folds a subagent's Visualization under the subagent", async () => {
   expect(screen.queryByTitle("Latency by week")).toBeNull()
 
   await user.click(worked)
-  await user.click(await screen.findByRole("button", { name: "Done: Agent agent-1" }))
+  await user.click(await screen.findByRole("button", { name: /^Done: Subagent agent-1/ }))
   expect(await screen.findByTitle("Latency by week")).toBeTruthy()
 })
 
@@ -2815,7 +2815,7 @@ it("nests a subagent's tool calls under the tool call that started it", async ()
   await user.click(
     await within(transcript).findByRole("button", { name: "Working · 1 subagent · 1 done" }),
   )
-  const parent = await within(transcript).findByRole("button", { name: "Done: Agent task-1" })
+  const parent = await within(transcript).findByRole("button", { name: /^Done: Subagent task-1/ })
   expect(within(transcript).queryByRole("button", { name: "Done: Bash bash-1" })).toBeNull()
 
   await user.click(parent)
@@ -2894,9 +2894,7 @@ it("says a Turn replied, not that it is done, while its background work runs", a
       name: "1 tool call, 1 thought, 1 in the background",
     }),
   ).toBeTruthy()
-  expect(
-    within(transcript).getByText(turnEnding("Replied in 0s · 1 task in the background")),
-  ).toBeTruthy()
+  expect(within(transcript).getByText(turnEnding("Replied in 0s"))).toBeTruthy()
   expect(within(transcript).queryByText(/^Done in/)).toBeNull()
 })
 
@@ -2981,11 +2979,13 @@ it("folds background tasks into one line that opens to stop each, and shows the 
     },
   })
 
-  const summary = await screen.findByRole("button", {
+  const transcript = await screen.findByRole("region", { name: "Transcript" })
+
+  const summary = await within(transcript).findByRole("button", {
     name: /^1 subagent, 1 command running · Run the tests, Trace it/,
   })
 
-  expect(screen.getByText(turnEnding("Replied in 0s · 2 tasks in the background"))).toBeTruthy()
+  expect(screen.getByText(turnEnding("Replied in 0s"))).toBeTruthy()
   expect(screen.queryByRole("list", { name: "Background tasks" })).toBeNull()
 
   await user.click(summary)
@@ -3016,7 +3016,82 @@ it("folds background tasks into one line that opens to stop each, and shows the 
   await waitFor(() => expect(within(statuses).queryByText(/Run the tests/)).toBeNull())
   expect(within(statuses).getByRole("listitem").textContent).toMatch(/^SubagentTrace it Explore/)
   expect(screen.queryByRole("button", { name: /running · / })).toBeNull()
-  expect(screen.getByText(turnEnding("Replied in 0s · 1 task in the background"))).toBeTruthy()
+  expect(screen.getByText(turnEnding("Replied in 0s"))).toBeTruthy()
+})
+
+it("lists only running subagents in Details, where each can be stopped, until none run", async () => {
+  const stops: Array<{ threadId: string; taskId: string }> = []
+  const stopped = Deferred.makeUnsafe<void>()
+  const tests = backgroundTask("task-1", "command", "Run the tests", "bash-1")
+  const trace = backgroundTask("task-2", "subagent", "Trace it", "agent-1", "Explore")
+
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            queued: [],
+            status: null,
+            backgroundTasks: [tests, trace],
+            turns: [],
+          }),
+        ).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(stopped).pipe(
+                Effect.as(
+                  AgentStatusesChanged.make({ agentStatuses: [], backgroundTasks: [tests] }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      StopBackgroundTask: (request) =>
+        Effect.sync(() => stops.push(request)).pipe(Effect.andThen(Deferred.await(stopped))),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  const subagents = await screen.findByRole("list", { name: "Subagents" })
+  expect(screen.getByText("Subagents · 1 running")).toBeTruthy()
+  expect(within(subagents).getAllByRole("listitem")).toHaveLength(1)
+
+  await user.click(within(subagents).getByRole("button", { name: "Stop Trace it" }))
+  await waitFor(() => expect(stops).toEqual([{ threadId: thread.id, taskId: "task-2" }]))
+
+  Deferred.doneUnsafe(stopped, Exit.void)
+  await waitFor(() => expect(screen.queryByText(/^Subagents ·/)).toBeNull())
+})
+
+it("folds subagents that report back together into one line that counts the failed ones", async () => {
+  const { user } = mount({
+    seed: seeded(
+      ...turnEvents({
+        id: "turn-1",
+        message: "",
+        context: BackgroundWorkEnded.make({
+          work: [
+            { kind: "subagent", description: "Explore: Trace it", outcome: "completed" },
+            { kind: "subagent", description: "subagent: Fix: the bug", outcome: "failed" },
+          ],
+        }),
+        sentAt,
+        ended: { at: sentAt, ending: TurnDone.make({}) },
+        parts: [TextPart.make({ text: "Both are back." })],
+      }),
+    ),
+  })
+
+  await user.click(
+    await screen.findByRole("button", { name: "2 subagents reported back · 1 failed" }),
+  )
+
+  expect(screen.getByText("Trace it").closest("[data-slot=trace-title]")?.textContent).toBe(
+    "Subagent finished: Trace it ExploreFinished",
+  )
+  expect(screen.getByText("Fix: the bug").closest("[data-slot=trace-title]")?.textContent).toBe(
+    "Subagent failed: Fix: the bugFailed",
+  )
 })
 
 it("keeps a background task that wouldn't stop in view when another one starts", async () => {
@@ -3128,7 +3203,7 @@ it("marks a tool call running in the background until its work ends, then contin
   const transcript = await screen.findByRole("region", { name: "Transcript" })
   expect(
     await within(transcript).findByRole("button", {
-      name: "Running in the background: Agent agent-1",
+      name: /^Running in the background: Subagent agent-1/,
     }),
   ).toBeTruthy()
 
@@ -3136,13 +3211,15 @@ it("marks a tool call running in the background until its work ends, then contin
 
   expect(await within(transcript).findByText("It failed.")).toBeTruthy()
   const worked = within(transcript).getAllByRole("button", { name: /^Worked for/ })
-  expect(worked).toHaveLength(1)
+  expect(worked.map(({ textContent }) => textContent)).toEqual([
+    "Worked for 0s · 1 subagent failed",
+  ])
 
   await user.click(worked[0]!)
   expect(
-    await within(transcript).findByRole("button", { name: "Failed: Agent agent-1" }),
+    await within(transcript).findByRole("button", { name: /^Failed: Subagent agent-1/ }),
   ).toBeTruthy()
-  expect(within(transcript).getByText("Subagent general-purpose: Count failed")).toBeTruthy()
+  expect(within(transcript).getByText("Subagent failed:")).toBeTruthy()
 })
 
 it("keeps the Turns Claude Code starts on its own with the Turn before them, under one ending", async () => {
@@ -3211,6 +3288,12 @@ it("shows ended background work by the first line of its command, with the whole
   })
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
+
+  await user.click(
+    await within(transcript).findByRole("button", {
+      name: "2 commands reported back · 1 failed",
+    }),
+  )
 
   const row = await within(transcript).findByRole("button", {
     name: /^Command for file in .*… finished$/,
@@ -3298,11 +3381,11 @@ it("folds subagents started together into one line counting how they stand", asy
   await user.click(subagents)
   expect(
     await within(transcript).findByRole("button", {
-      name: "Running in the background: Agent agent-1",
+      name: /^Running in the background: Subagent agent-1/,
     }),
   ).toBeTruthy()
-  expect(within(transcript).getByRole("button", { name: "Failed: Agent agent-2" })).toBeTruthy()
-  expect(within(transcript).getByRole("button", { name: "Done: Agent agent-3" })).toBeTruthy()
+  expect(within(transcript).getByRole("button", { name: /^Failed: Subagent agent-2/ })).toBeTruthy()
+  expect(within(transcript).getByRole("button", { name: /^Done: Subagent agent-3/ })).toBeTruthy()
 })
 
 it("makes the open Thread the Saved place, which Activity leaves for Dashboard to continue", async () => {
@@ -3393,7 +3476,7 @@ it("marks a Thread waiting on a Permission request, and denies it with a reason 
   expect(within(card).getByText("Waiting on you")).toBeTruthy()
   const transcript = screen.getByRole("region", { name: "Transcript" })
   expect(within(transcript).queryByText(/Working/)).toBeNull()
-  await user.click(within(transcript).getByRole("button", { name: "Running: Agent agent-1" }))
+  await user.click(within(transcript).getByRole("button", { name: /^Running: Subagent agent-1/ }))
   await user.click(within(transcript).getByRole("button", { name: "1 tool call, 1 thought" }))
   expect(within(transcript).getByRole("button", { name: "Running: Read read-1" })).toBeTruthy()
   expect(within(transcript).getByRole("button", { name: "Running: Bash bash-1" })).toBeTruthy()

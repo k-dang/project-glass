@@ -119,6 +119,22 @@ it("animates only the Working line while subagents run in the background", () =>
   expect(screen.getByRole("button", { name: "2 subagents · 2 running" })).toBeTruthy()
 })
 
+it("names a subagent by its description and type rather than its prompt", () => {
+  const input = JSON.stringify({
+    prompt: "Read every caller",
+    description: "Trace it",
+    subagent_type: "Explore",
+  })
+
+  render(
+    <TurnParts
+      parts={[call("one", { name: SUBAGENT_TOOL, inputSummary: "Read every caller", input })]}
+    />,
+  )
+
+  expect(screen.getByRole("button", { name: "Done: Subagent Trace it Explore" })).toBeTruthy()
+})
+
 it("keeps an open subagent's nested calls up to date in a group", () => {
   const subagents = [call("one", { name: SUBAGENT_TOOL }), call("two", { name: SUBAGENT_TOOL })]
   const nested = { name: "read", parentToolCallId: "one" }
@@ -131,7 +147,7 @@ it("keeps an open subagent's nested calls up to date in a group", () => {
   )
 
   fireEvent.click(screen.getByRole("button", { name: /^2 subagents/ }))
-  fireEvent.click(screen.getAllByRole("button", { name: new RegExp(SUBAGENT_TOOL) })[0]!)
+  fireEvent.click(screen.getAllByRole("button", { name: /: Subagent / })[0]!)
   expect(screen.getByRole("button", { name: /^Running: read/ })).toBeTruthy()
 
   rerender(<TurnParts streaming parts={[...subagents, call("nested", nested)]} />)
