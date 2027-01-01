@@ -118,7 +118,7 @@ const open = (
 
         for (const step of decodeSteps(answered)) {
           if ("say" in step) yield* part(TextPart.make({ text: step.say }))
-          else if ("hold" in step) yield* Effect.never
+          else if ("hold" in step) return yield* Effect.never
           else if ("ask" in step) {
             const question = QuestionPart.make({
               requestId: randomUUID(),

@@ -246,7 +246,8 @@ export const serveFakeGitHub = (modeFile: string, readyFile: string) =>
       Effect.gen(function* () {
         const github = yield* startVerificationGitHub(modeFile)
         writeFileSync(readyFile, JSON.stringify({ port: Number(new URL(github.url).port) }))
-        yield* Effect.never
+
+        return yield* Effect.never
       }),
     ),
   )

@@ -208,11 +208,12 @@ it("preserves answers when navigating between outside questions and sends only t
 
           yield* Deferred.completeWith(
             shipping,
-            yield* askUser(client, signedIn, "Ship the retry change?"),
+            (yield* askUser(client, signedIn, "Ship the retry change?")).answered,
           )
           yield* Deferred.completeWith(
             merging,
-            yield* askUser(client, signedIn, "Merge it today?", ["Merge today", "Wait for CI"]),
+            (yield* askUser(client, signedIn, "Merge it today?", ["Merge today", "Wait for CI"]))
+              .answered,
           )
         }),
     },

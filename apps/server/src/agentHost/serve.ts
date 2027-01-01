@@ -81,7 +81,7 @@ export const serveAgentHost = <E, R>(
     const outbox = Option.isSome(record) ? yield* openOutbox(record.value) : undefined
 
     if (outbox && (yield* outbox.pending).length)
-      yield* new OutboxError({ cause: "Local agent events await recovery" })
+      return yield* new OutboxError({ cause: "Local agent events await recovery" })
 
     const services = yield* Layer.build(
       hostServer({ token, shutDown }).pipe(

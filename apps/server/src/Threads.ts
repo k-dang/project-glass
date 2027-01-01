@@ -2173,7 +2173,7 @@ export class Threads extends Context.Service<
       const closeSideChat = Effect.fn("Threads.closeSideChat")(function* (threadId: string) {
         const { sideChat } = (yield* find(threadId)).thread
 
-        if (sideChat === null) yield* new ThreadError({ message: "This isn't a side chat." })
+        if (sideChat === null) return yield* new ThreadError({ message: "This isn't a side chat." })
 
         const unused = sql`SELECT 1 FROM thread_turn WHERE thread_id = ${threadId} LIMIT 1`.pipe(
           Effect.map((found) => found.length === 0),

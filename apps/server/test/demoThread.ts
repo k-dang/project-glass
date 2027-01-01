@@ -1532,7 +1532,7 @@ export const seedDemoLeads = Effect.fnUntraced(function* (
         const { turns } = yield* untilTurnsEnd(client, { id, name })
 
         if (resumable.has(name) && !Predicate.isTagged(turns[0]?.ended?.ending, "Done"))
-          yield* new DemoTurnFailed({ message: "Could not prepare " + name })
+          return yield* new DemoTurnFailed({ message: "Could not prepare " + name })
 
         if (leadIds.has(id))
           yield* untilLeadHears(
@@ -1742,7 +1742,7 @@ export const seedDemoThreads = Effect.fnUntraced(function* (
         const { turns } = yield* untilTurnsEnd(client, failed, 2)
 
         if (!Predicate.isTagged(turns.at(-1)?.ended?.ending, "Failed"))
-          yield* new DemoTurnFailed({ message: "Expected the dependency check to fail" })
+          return yield* new DemoTurnFailed({ message: "Expected the dependency check to fail" })
 
         yield* needsYouWhen(
           client,

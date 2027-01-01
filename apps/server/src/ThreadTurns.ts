@@ -617,7 +617,7 @@ export class ThreadTurns extends Context.Service<
         )
 
         if (Result.isFailure(steered))
-          yield* new ThreadError({
+          return yield* new ThreadError({
             message:
               "Glass couldn't confirm that the agent took your message, so it's Queued again. If it also shows in the Turn, cancel the Queued one.",
           })
