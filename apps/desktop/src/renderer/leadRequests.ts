@@ -14,6 +14,14 @@ export const minimisedAtom = Atom.family((leadId: string) =>
   localStorageBooleanAtom(minimisedKey(leadId)),
 )
 
+export const requestKey = (threadId: string, requestId: string) =>
+  `request-${threadId}-${requestId}`
+
+export const askedKey = (threadId: string) => `thread-${threadId}`
+
+export const startedThread = (threads: ReadonlyArray<Thread>, thread: Thread) =>
+  thread.sideChat === null ? thread : threads.find(({ id }) => id === thread.sideChat?.of)
+
 interface AskedThread {
   readonly key: string
   readonly item: NeedsYouLeadQuestion
@@ -37,13 +45,12 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
     const requests = items
       .filter(Schema.is(NeedsYouThread))
       .flatMap(({ thread, requests: parts }) => {
-        const { sideChat } = thread
-        const started = sideChat === null ? thread : threads.find(({ id }) => id === sideChat.of)
+        const started = startedThread(threads, thread)
 
         if (started?.startedBy !== leadId) return []
 
         return parts.map((part) => ({
-          key: `request-${thread.id}-${part.requestId}`,
+          key: requestKey(thread.id, part.requestId),
           thread,
           started,
           part,
@@ -53,7 +60,7 @@ export const leadRequestsAtom = Atom.family((leadId: string) =>
     const asked = items
       .filter(Schema.is(NeedsYouLeadQuestion))
       .filter((item) => item.leadId === leadId)
-      .map((item) => ({ key: `thread-${item.id}`, item }))
+      .map((item) => ({ key: askedKey(item.id), item }))
 
     return requestsWith(requests, asked)
   }),

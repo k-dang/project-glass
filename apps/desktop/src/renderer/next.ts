@@ -1,20 +1,22 @@
 import {
   decisionSummary,
+  holdsTurn,
   type NeedsYouItem,
   type PullRequestRef,
   referenceKey,
   type Thread,
 } from "@glass/contracts"
-import { DateTime, Option, Predicate } from "effect"
+import { DateTime, Equal, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { artifactViewAtom } from "./artifactView"
-import { globalChatOpenAtom } from "./globalChat"
-import { selectedInboxItemAtom, watchedInboxAtom } from "./inboxArea"
+import { globalChat, globalChatOpenAtom } from "./globalChat"
+import { itemsOf, selectedInboxItemAtom, watchedInboxAtom } from "./inboxArea"
 import { titleOf } from "./inboxItem"
-import { selectedRequestAtom } from "./leadRequests"
+import { decisionView } from "./leadDecisions"
+import { askedKey, requestKey, selectedRequestAtom, startedThread } from "./leadRequests"
 import { isAboutNoThread, needsYouItemsAtom } from "./needsYou"
 import { savedQueueAtom } from "./queue"
-import { standingsAtom } from "./standing"
+import { standingsAtom, unseenEndOf } from "./standing"
 import { threadsAtom } from "./threadsArea"
 
 export type Place =
@@ -24,9 +26,9 @@ export type Place =
       readonly in: "lead"
       readonly leadId: string
       readonly card: string
+      readonly plan: ReturnType<typeof decisionView> | null
     }
-  | { readonly in: "plan"; readonly leadId: string; readonly card: string; readonly of: string }
-  | { readonly in: "thread"; readonly threadId: string; readonly request: string | null }
+  | { readonly in: "thread"; readonly threadId: string; readonly answers: string | null }
   | { readonly in: "globalChat" }
   | { readonly in: "queue"; readonly ref: PullRequestRef }
 
@@ -35,7 +37,6 @@ export interface NextItem {
   readonly title: string
   readonly from: string | null
   readonly place: Place
-  readonly clearsWhenSeen?: true
 }
 
 const nothing: ReadonlyArray<never> = []
@@ -53,15 +54,19 @@ const itemsNeeding = (
 
   if (Predicate.isTagged(item, "LeadQuestion")) {
     const { id, leadId, name, question } = item
-    const card = `thread-${id}`
-    const plan = question.planDoc !== undefined
+    const card = askedKey(id)
 
     return [
       {
         key: card,
         title: isAboutNoThread(item) ? decisionSummary(question.decision) : name,
         from: byId(leadId)?.name ?? null,
-        place: plan ? { in: "plan", leadId, card, of: id } : { in: "lead", leadId, card },
+        place: {
+          in: "lead",
+          leadId,
+          card,
+          plan: question.planDoc === undefined ? null : decisionView(item),
+        },
       },
     ]
   }
@@ -69,39 +74,41 @@ const itemsNeeding = (
   if (!Predicate.isTagged(item, "Thread")) return []
 
   const { thread, requests } = item
-  const started = thread.sideChat === null ? thread : byId(thread.sideChat.of)
+  const started = startedThread(threads, thread)
   const lead = byId(started?.startedBy)
 
   if (requests.length > 0 && lead !== undefined && lead.lead !== null)
     return requests.map((part) => {
-      const card = `request-${thread.id}-${part.requestId}`
+      const card = requestKey(thread.id, part.requestId)
 
       return {
         key: card,
         title: thread.name,
         from: lead.name,
-        place: { in: "lead", leadId: lead.id, card },
+        place: { in: "lead", leadId: lead.id, card, plan: null },
       }
     })
+
+  const request = requests.find(holdsTurn) ?? requests[0]
+
+  const answers = Predicate.isTagged(request, "PermissionRequest") ? request.requestId : thread.id
 
   return [
     {
       key: `ask-${thread.id}`,
       title: thread.name,
-      from: requests.length === 0 ? "Didn't finish" : null,
-      place: { in: "thread", threadId: thread.id, request: requests[0]?.requestId ?? null },
-      ...(requests.length === 0 && { clearsWhenSeen: true }),
+      from: request === undefined ? "Didn't finish" : null,
+      place: { in: "thread", threadId: thread.id, answers: request === undefined ? null : answers },
     },
   ]
 }
 
 export const nextItemsAtom = Atom.make((get): ReadonlyArray<NextItem> => {
-  const inbox = Option.getOrElse(AsyncResult.value(get(watchedInboxAtom)), () => nothing)
   const threads = Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => nothing)
   const queue = Option.getOrElse(AsyncResult.value(get(savedQueueAtom)), () => nothing)
   const standingOf = get(standingsAtom)
 
-  const blocking = inbox.flatMap((item): ReadonlyArray<NextItem> =>
+  const blocking = itemsOf(get(watchedInboxAtom)).flatMap((item): ReadonlyArray<NextItem> =>
     "blocking" in item && item.blocking
       ? [
           {
@@ -128,12 +135,13 @@ export const nextItemsAtom = Atom.make((get): ReadonlyArray<NextItem> => {
     .flatMap((thread) => {
       const standing = standingOf(thread.id)
 
-      return thread.lead !== null &&
-        !asking.has(thread.id) &&
-        (Predicate.isTagged(standing, "Idle") || Predicate.isTagged(standing, "Backgrounded")) &&
-        standing.unseen &&
-        standing.ended !== null
-        ? [{ thread, at: DateTime.toEpochMillis(standing.ended.at) }]
+      const isResting =
+        Predicate.isTagged(standing, "Idle") || Predicate.isTagged(standing, "Backgrounded")
+
+      const ended = isResting ? unseenEndOf(standing) : null
+
+      return thread.lead !== null && !asking.has(thread.id) && ended !== null
+        ? [{ thread, at: DateTime.toEpochMillis(ended.at) }]
         : []
     })
     .toSorted((one, other) => one.at - other.at)
@@ -141,8 +149,7 @@ export const nextItemsAtom = Atom.make((get): ReadonlyArray<NextItem> => {
       key: `reply-${thread.id}`,
       title: "Unread reply",
       from: thread.name,
-      place: { in: "thread", threadId: thread.id, request: null },
-      clearsWhenSeen: true,
+      place: { in: "thread", threadId: thread.id, answers: null },
     }))
 
   return [
@@ -156,9 +163,23 @@ export const nextItemsAtom = Atom.make((get): ReadonlyArray<NextItem> => {
       place: { in: "queue", ref: pullRequest.ref },
     })),
   ]
-})
+}).pipe(Atom.withEquality(Equal.asEquivalence()))
 
 export const isQueued = ({ place }: NextItem) => place.in === "queue"
+
+const isOnlyRead = ({ place }: NextItem) => place.in === "thread" && place.answers === null
+
+const isAnswerable = (item: NextItem) => !isQueued(item) && !isOnlyRead(item)
+
+export const answersOf = (place: Place): string | null => {
+  if (place.in === "queue") return null
+
+  if (place.in === "globalChat") return globalChat.composerKey
+
+  if (place.in === "lead") return place.card
+
+  return place.in === "thread" ? place.answers : place.id
+}
 
 interface Cursor {
   readonly key: string
@@ -167,10 +188,7 @@ interface Cursor {
 
 export const cursorAtom = Atom.make<Cursor | null>(null).pipe(Atom.keepAlive)
 
-export const itemAfter = (
-  items: ReadonlyArray<NextItem>,
-  cursor: Cursor | null,
-): NextItem | undefined => {
+const itemAfter = (items: ReadonlyArray<NextItem>, cursor: Cursor | null): NextItem | undefined => {
   if (cursor === null) return items[0]
 
   const at = items.findIndex(({ key }) => key === cursor.key)
@@ -193,7 +211,7 @@ export const viewedKeyAtom = Atom.family((path: string) =>
     if (get(globalChatOpenAtom) && has("global-chat")) return "global-chat"
 
     if (artifact.open && artifact.shown?.artifact.kind === "decision") {
-      const key = `thread-${artifact.shown.artifact.of}`
+      const key = askedKey(artifact.shown.artifact.of)
 
       if (has(key)) return key
     }
@@ -223,3 +241,28 @@ export const viewedKeyAtom = Atom.family((path: string) =>
     return items.find(at)?.key ?? null
   }),
 )
+
+interface InView {
+  readonly path: string
+  readonly items: ReadonlyArray<NextItem>
+  readonly viewed: string | null
+}
+
+export const followView = (was: InView, now: InView, cursor: Cursor | null) => {
+  const backFromCheckIn = was.path.startsWith("/inbox/check-ins/") && now.path === "/inbox"
+  const stayed = was.path === now.path || backFromCheckIn
+  const order = now.items.map(({ key }) => key)
+  const left = was.items.find(({ key }) => key === cursor?.key && !order.includes(key))
+
+  if (left !== undefined && stayed) return { cursor, answered: isAnswerable(left) }
+
+  const { viewed } = now
+  const moved = (viewed !== was.viewed && !backFromCheckIn) || !stayed
+  const justArrived = stayed && !was.items.some(({ key }) => key === viewed)
+  const unviewed = stayed ? (cursor?.key ?? null) : null
+  const key = moved && viewed !== null && !justArrived ? viewed : unviewed
+
+  if (key === null) return { cursor: null, answered: false }
+
+  return { cursor: order.includes(key) ? { key, order } : cursor, answered: false }
+}

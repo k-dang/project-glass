@@ -1,4 +1,4 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { AnswerQuestion, holdsTurn, isAsync, type RequestPart } from "@glass/contracts"
 import { cn } from "cn"
 import { Predicate } from "effect"
@@ -7,7 +7,7 @@ import { type FormEvent, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
-import { isReply, repliesIn, useAnswerDraft, withEntry } from "./answerDraft"
+import { hiddenQuestionAtom, isReply, repliesIn, useAnswerDraft, withEntry } from "./answerDraft"
 import { Problem } from "./Problem"
 import { settledProblem } from "./problems"
 import { OwnAnswer, QuestionFields } from "./RequestCard"
@@ -20,13 +20,14 @@ export const questionsIn = (waiting: ReadonlyArray<RequestPart>) =>
 
 export function QuestionDock({ waiting }: { waiting: ReadonlyArray<RequestPart> }) {
   const atoms = useThreadAtoms()
-  const [shown, setShown] = useState({ requestId: "", at: 0, open: true })
+  const [shown, setShown] = useState({ requestId: "", at: 0 })
+  const [hidden, setHidden] = useAtom(hiddenQuestionAtom(atoms.composerKey))
   const [shownDraft] = useAnswerDraft(atoms.composerKey, shown.requestId)
   const open = questionsIn(waiting)
   const waitedOn = open.find(holdsTurn)
 
   const halfAnswered =
-    shown.open &&
+    hidden !== shown.requestId &&
     (shownDraft.chosen.some(({ length }) => length > 0) || shownDraft.text.some(Boolean))
       ? open.find(({ requestId }) => requestId === shown.requestId)
       : undefined
@@ -34,7 +35,7 @@ export function QuestionDock({ waiting }: { waiting: ReadonlyArray<RequestPart> 
   const question = halfAnswered ?? waitedOn ?? open[0]
   const requestId = question?.requestId ?? ""
 
-  if (shown.requestId !== requestId) setShown({ requestId, at: 0, open: true })
+  if (shown.requestId !== requestId) setShown({ requestId, at: 0 })
 
   const [draft, setDraft] = useAnswerDraft(atoms.composerKey, requestId)
   const answered = useAtomValue(atoms.answer(requestId))
@@ -42,6 +43,7 @@ export function QuestionDock({ waiting }: { waiting: ReadonlyArray<RequestPart> 
   const dismissed = useAtomValue(atoms.dismiss(requestId))
   const dismiss = useAtomSet(atoms.dismiss(requestId))
   const { at } = shown
+  const isShown = hidden !== requestId
   const asked = question?.questions[at]
 
   if (question === undefined || asked === undefined) return null
@@ -71,22 +73,20 @@ export function QuestionDock({ waiting }: { waiting: ReadonlyArray<RequestPart> 
   return (
     <div
       data-slot="question-dock"
-      data-answers={requestId}
+      data-answers={atoms.composerKey}
       className="-mb-px px-6 @max-md/chat:px-3"
     >
       <Collapsible
-        open={shown.open}
-        onOpenChange={(opens) => setShown({ ...shown, open: opens })}
+        open={isShown}
+        onOpenChange={(opens) => setHidden(opens ? null : requestId)}
         className={cn(threadColumn, "rounded-t-xl border bg-card")}
         render={<section />}
         aria-label="Question"
       >
         <div className="relative flex h-9 items-center gap-1 px-3 text-xs text-muted-foreground">
-          {!shown.open && <StandingIcon look={waitingLook} className="mr-1" />}
+          {!isShown && <StandingIcon look={waitingLook} className="mr-1" />}
           <span className="shrink-0 font-medium">Question</span>
-          <span className="min-w-0 flex-1 truncate">
-            {shown.open ? note : `· ${asked.question}`}
-          </span>
+          <span className="min-w-0 flex-1 truncate">{isShown ? note : `· ${asked.question}`}</span>
           {questions.length > 1 && (
             <>
               <Button
@@ -115,7 +115,7 @@ export function QuestionDock({ waiting }: { waiting: ReadonlyArray<RequestPart> 
             </>
           )}
           <CollapsibleTrigger
-            aria-label={shown.open ? "Hide the question" : "Show the question"}
+            aria-label={isShown ? "Hide the question" : "Show the question"}
             className="group flex size-6 items-center justify-center rounded-t-xl outline-none after:absolute after:inset-0 after:rounded-t-xl hover:text-foreground focus-visible:after:ring-2 focus-visible:after:ring-ring"
           >
             <ChevronDown aria-hidden className="size-3.5 rotate-180 group-data-open:rotate-0" />

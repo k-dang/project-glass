@@ -81,6 +81,7 @@ export function RequestCard(props: { part: RequestPart; flat?: boolean; classNam
   return (
     <div
       data-request-id={part.requestId}
+      data-answers={Predicate.isTagged(part, "PermissionRequest") ? part.requestId : undefined}
       data-flat={flat || undefined}
       data-waiting={part.status === "waiting" || undefined}
       className={cn(

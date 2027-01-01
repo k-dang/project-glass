@@ -7,17 +7,17 @@ import { useContext, useEffect, useRef, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { useActions } from "./actions"
+import { hiddenQuestionAtom } from "./answerDraft"
 import { artifactViewAtom } from "./artifactView"
 import { commandMenuOpenAtom } from "./CommandMenu"
-import { mountedComposersAtom } from "./composer"
-import { focusAnswer } from "./DecisionQuestions"
-import { globalChatOpenAtom } from "./globalChat"
+import { focusWhenReady } from "./focusAnswer"
+import { globalChat, globalChatOpenAtom } from "./globalChat"
 import { selectedInboxItemAtom } from "./inboxArea"
 import { minimisedAtom, selectedRequestAtom } from "./leadRequests"
 import {
   cursorAtom,
+  followView,
   isQueued,
-  itemAfter,
   type NextItem,
   nextItemsAtom,
   type Place,
@@ -34,94 +34,7 @@ interface Hint {
 
 const hintAtom = Atom.make<Hint | null>(null).pipe(Atom.keepAlive)
 
-const isShown = (element: Element) =>
-  element.closest("[inert]") === null && element.checkVisibility()
-
-const shownElement = (selector: string) =>
-  [...document.querySelectorAll<HTMLElement>(selector)].find(isShown)
-
-const focusAnswerIn = (within: HTMLElement | undefined) => {
-  if (within === undefined) return false
-
-  within.querySelector<HTMLElement>('button[aria-label="Show the question"]')?.click()
-  focusAnswer(within)
-
-  return within.contains(document.activeElement)
-}
-
-// oxlint-disable-next-line typescript/consistent-return
-const focusIn = (registry: AtomRegistry.AtomRegistry, place: Place): boolean => {
-  switch (place.in) {
-    case "inbox":
-    case "checkIn":
-      return focusAnswerIn(shownElement(`[data-answers="${place.id}"]`))
-    case "lead":
-      return focusAnswerIn(shownElement(`[data-answers="${place.card}"]`))
-    case "plan":
-      return focusAnswerIn(shownElement("[role=dialog] article fieldset"))
-    case "globalChat":
-      return focusAnswerIn(shownElement("[role=dialog] [data-slot=question-dock]"))
-    case "queue":
-      return true
-    case "thread": {
-      if (place.request !== null)
-        return (
-          focusAnswerIn(shownElement(`[data-answers="${place.request}"]`)) ||
-          focusAnswerIn(shownElement(`[data-request-id="${place.request}"]`))
-        )
-
-      const composer = registry
-        .get(mountedComposersAtom(place.threadId))
-        .findLast(({ element }) => isShown(element))
-
-      composer?.focus()
-
-      return composer !== undefined
-    }
-  }
-}
-
-const FIND_MS = 8000
-
-const SETTLE_MS = 350
-
-const isModifier = ({ key }: KeyboardEvent) => ["Control", "Meta", "Shift", "Alt"].includes(key)
-
-const focusWhenReady = (registry: AtomRegistry.AtomRegistry, place: Place, done: () => void) => {
-  const started = performance.now()
-  let landed: { readonly on: Element | null; readonly at: number } | null = null
-  let frame = 0
-
-  const stop = () => {
-    cancelAnimationFrame(frame)
-    window.removeEventListener("keydown", onKey, { capture: true })
-    window.removeEventListener("pointerdown", stop, { capture: true })
-    done()
-  }
-
-  const onKey = (event: KeyboardEvent) => {
-    if (!isModifier(event) && landed !== null) stop()
-  }
-
-  const check = () => {
-    const now = performance.now()
-
-    if (landed === null || document.activeElement !== landed.on) {
-      if (focusIn(registry, place)) landed = { on: document.activeElement, at: landed?.at ?? now }
-    }
-
-    if (now - (landed?.at ?? started) > (landed === null ? FIND_MS : SETTLE_MS)) stop()
-    else frame = requestAnimationFrame(check)
-  }
-
-  window.addEventListener("keydown", onKey, { capture: true })
-  window.addEventListener("pointerdown", stop, { capture: true })
-  frame = requestAnimationFrame(check)
-
-  return stop
-}
-
-const landingAtom = Atom.make<{ readonly stop: () => void } | null>(null).pipe(Atom.keepAlive)
+const landingAtom = Atom.make<AbortController | null>(null).pipe(Atom.keepAlive)
 
 const isBusyElsewhere = (registry: AtomRegistry.AtomRegistry) => {
   const dialog = document.activeElement?.closest('[role="dialog"], [role="alertdialog"]')
@@ -157,22 +70,21 @@ function useGoNext() {
 
         return navigate({ to: "/inbox/check-ins/$checkInId", params: { checkInId: place.id } })
       case "thread":
+        registry.set(hiddenQuestionAtom(place.threadId), null)
+
         return navigate({ to: "/threads/$threadId", params: { threadId: place.threadId } })
       case "queue":
         return navigate({ to: "/reviews/$owner/$repo/$number", params: place.ref })
       case "globalChat":
+        registry.set(hiddenQuestionAtom(globalChat.composerKey), null)
+
         return undefined
       case "lead":
-      case "plan":
         registry.set(selectedRequestAtom(place.leadId), place.card)
         registry.set(minimisedAtom(place.leadId), false)
         await navigate({ to: "/threads/$threadId", params: { threadId: place.leadId } })
 
-        if (place.in === "plan")
-          registry.set(artifactViewAtom, {
-            threadId: place.of,
-            artifact: { kind: "decision", of: place.of },
-          })
+        if (place.plan !== null) registry.set(artifactViewAtom, place.plan)
     }
   }
 
@@ -181,9 +93,9 @@ function useGoNext() {
 
     const items = registry.get(nextItemsAtom)
     const cursor = registry.get(cursorAtom)
-    const next = itemAfter(items, cursor)
+    const next = registry.get(upcomingAtom)
 
-    registry.get(landingAtom)?.stop()
+    registry.get(landingAtom)?.abort()
 
     if (next === undefined) {
       registry.set(hintAtom, { text: "Nothing waiting on you", lasts: 2000 })
@@ -197,24 +109,20 @@ function useGoNext() {
     )
     registry.set(cursorAtom, { key: next.key, order: items.map(({ key }) => key) })
 
-    const landing = { stop: () => {} }
+    const landing = new AbortController()
 
-    const finish = () => {
+    landing.signal.addEventListener("abort", () => {
       if (registry.get(landingAtom) === landing) registry.set(landingAtom, null)
-    }
-
-    landing.stop = finish
+    })
     registry.set(landingAtom, landing)
 
     await open(next.place)
 
-    if (registry.get(landingAtom) !== landing) return
-
-    landing.stop = focusWhenReady(registry, next.place, finish)
+    if (!landing.signal.aborted) focusWhenReady(registry, next.place, landing)
   }
 }
 
-export function useNext() {
+function useNext() {
   const registry = useContext(RegistryContext)
   const goNext = useGoNext()
   const path = useRouterState({ select: (state) => state.location.pathname })
@@ -229,29 +137,14 @@ export function useNext() {
 
     if (landing !== null) return
 
-    const cursor = registry.get(cursorAtom)
-    const isListed = (key: string | undefined) => items.some((item) => item.key === key)
-    const left = was.items.find(({ key }) => key === cursor?.key && !isListed(key))
-    const backFromCheckIn = was.path.startsWith("/inbox/check-ins/") && path === "/inbox"
-    const stayed = was.path === path || backFromCheckIn
+    const { cursor, answered } = followView(was, before.current, registry.get(cursorAtom))
+    registry.set(cursorAtom, cursor)
 
-    if (left !== undefined && stayed) {
-      if (!left.clearsWhenSeen && !isQueued(left))
-        registry.set(hintAtom, { text: "Nothing else waiting on you", next: true, lasts: 6000 })
-    } else if (viewed !== was.viewed || !stayed) {
-      const justArrived = stayed && !was.items.some(({ key }) => key === viewed)
-
-      if (viewed !== null && !justArrived) registry.set(cursorAtom, { key: viewed, order: [] })
-      else if (!stayed) registry.set(cursorAtom, null)
-    }
-
-    const now = registry.get(cursorAtom)
-
-    if (now !== null && isListed(now.key))
-      registry.set(cursorAtom, { key: now.key, order: items.map(({ key }) => key) })
+    if (answered)
+      registry.set(hintAtom, { text: "Nothing else waiting on you", next: true, lasts: 6000 })
   }, [registry, path, items, viewed, landing])
 
-  useEffect(() => () => registry.get(landingAtom)?.stop(), [registry])
+  useEffect(() => () => registry.get(landingAtom)?.abort(), [registry])
 
   useActions([
     {
@@ -263,6 +156,8 @@ export function useNext() {
       run: () => void goNext(),
     },
   ])
+
+  return { goNext, items }
 }
 
 const nameOf = ({ title, from, place }: NextItem) =>
@@ -272,9 +167,8 @@ const nameOf = ({ title, from, place }: NextItem) =>
 
 export function NextHint() {
   const registry = useContext(RegistryContext)
-  const goNext = useGoNext()
+  const { goNext, items } = useNext()
   const hint = useAtomValue(hintAtom)
-  const items = useAtomValue(nextItemsAtom)
   const upcoming = useAtomValue(upcomingAtom)
   const [last, setLast] = useState(hint)
 

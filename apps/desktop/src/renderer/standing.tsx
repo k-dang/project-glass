@@ -58,7 +58,7 @@ export const isBusy = (standing: ThreadStanding) =>
 
 const endedOf = (standing: ThreadStanding) => ("ended" in standing ? standing.ended : null)
 
-const unseenEndOf = (standing: ThreadStanding) =>
+export const unseenEndOf = (standing: ThreadStanding) =>
   "unseen" in standing && standing.unseen ? standing.ended : null
 
 export const canMarkUnread = (standing: ThreadStanding) =>

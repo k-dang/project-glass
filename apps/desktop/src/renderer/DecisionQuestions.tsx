@@ -227,12 +227,6 @@ export function OwnChoices({ choices }: { choices: ReadonlyArray<string> }) {
   )
 }
 
-export const focusAnswer = (within: Element | null | undefined) =>
-  (
-    within?.querySelector<HTMLElement>("[data-deny], [role=radio][aria-checked=true]") ??
-    within?.querySelector<HTMLElement>("[role=radio], [role=checkbox], textarea")
-  )?.focus({ preventScroll: true })
-
 export function QuestionField(props: {
   question: DecisionQuestion
   number: number | null

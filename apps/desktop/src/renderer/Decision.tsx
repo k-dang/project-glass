@@ -8,9 +8,11 @@ import { ConfirmationAction } from "@/components/ui/confirmation"
 import { Age } from "./age"
 import { artifactViewAtom } from "./artifactView"
 import { answerLabel, progress, unanswered } from "./decisionAnswer"
-import { DecisionQuestions, focusAnswer } from "./DecisionQuestions"
+import { DecisionQuestions } from "./DecisionQuestions"
+import { focusAnswer } from "./focusAnswer"
 import { type DecisionOfThread, decisionTitle } from "./leadDecisions"
 import { useDecisionAnswer } from "./leadQuestionReply"
+import { askedKey } from "./leadRequests"
 import { MermaidDiagram } from "./MermaidDiagram"
 import { Problem } from "./Problem"
 import { isBusy, standingsAtom } from "./standing"
@@ -146,6 +148,7 @@ function OpenDecision({ asking }: { asking: NeedsYouLeadQuestion }) {
 export function Decision({ name, asked, asking }: DecisionOfThread) {
   return (
     <article
+      data-answers={asking === null ? undefined : askedKey(asking.id)}
       aria-label={decisionTitle(name, asked)}
       className="flex h-full min-h-0 flex-col text-sm"
     >

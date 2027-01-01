@@ -1,13 +1,13 @@
 // @vitest-environment happy-dom
-import { Thread } from "@glass/contracts"
+import { NeedsYouThread, QuestionPart, Thread, TranscriptSnapshot } from "@glass/contracts"
 import { screen, waitFor } from "@testing-library/react"
-import { Effect, SubscriptionRef } from "effect"
+import { Effect, Stream, SubscriptionRef } from "effect"
 import { writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { expect, it } from "vite-plus/test"
 import { askUser, checkIn, seedClone, signIn } from "../../../server/test/desktopTests"
 import { GlassHome, seedThreads } from "../../test/testBackend"
-import { askedAbout, asksUser, needsYouLeadQuestion, threadFields } from "../../test/thread"
+import { askedAbout, asksUser, needsYouLeadQuestion, thread, threadFields } from "../../test/thread"
 import { mount } from "../../test/threadApp"
 
 const leadNamed = (name: string) =>
@@ -128,4 +128,52 @@ it("keeps a Check-in's message when you move on, and says what's next once you a
 
   await screen.findByRole("main", { name: "Inbox" })
   expect(await screen.findByRole("button", { name: /Docs: Guides/ })).toBeTruthy()
+})
+
+const questionPart = (question: string) => ({
+  requestId: question,
+  questions: [
+    {
+      header: null,
+      question,
+      detail: null,
+      options: [{ label: "Yes", description: null }],
+      multiSelect: false,
+      freeText: false,
+    },
+  ],
+  status: "waiting" as const,
+  answers: null,
+})
+
+it("focuses the Question a Thread's agent waits on, past one it asked in passing", async () => {
+  const requests = [
+    QuestionPart.make({ ...questionPart("Tidy up later?"), async: true }),
+    QuestionPart.make(questionPart("Push now?")),
+  ]
+
+  const { user } = mount(
+    {
+      handlers: {
+        WatchNeedsYou: () =>
+          Stream.make([NeedsYouThread.make({ thread, requests, since: threadFields.createdAt })]),
+        WatchTranscript: () =>
+          Stream.make(
+            TranscriptSnapshot.make({
+              turns: [],
+              earlierTurns: 1,
+              waiting: requests,
+              queued: [],
+              status: null,
+            }),
+          ),
+      },
+    },
+    "/",
+  )
+
+  await screen.findByRole("link", { name: "Threads", description: "Needs you" })
+  await user.keyboard(NEXT)
+  await focusedOn("Push now?")
+  expect(document.activeElement?.role).toBe("radio")
 })
