@@ -40,6 +40,7 @@ import {
   type MessageWithContext,
   plainMessage,
   TurnPart,
+  TurnHandedOver,
   TurnStarted,
   type Update,
 } from "@glass/contracts"
@@ -346,6 +347,7 @@ type SavedTurnEnded = Extract<SavedEvent, { readonly _tag: "TurnEnded" }>
 interface Written<A> {
   readonly decided: A
   readonly written: ReadonlyArray<SavedEvent>
+  readonly handedOver?: ReadonlyArray<TranscriptUpdate>
   readonly handedBack?: ReadonlyArray<MessageWithContext>
   readonly endedWhileStopping?: ReadonlyArray<string>
 }
@@ -353,6 +355,7 @@ interface Written<A> {
 interface WrittenStep {
   readonly change: TurnChange
   readonly events: ReadonlyArray<SavedEvent>
+  readonly handedOver: ReadonlyArray<TranscriptUpdate>
   readonly handsBackSteers: boolean
 }
 
@@ -824,6 +827,15 @@ export class Transcripts extends Context.Service<
           `,
         )
 
+      const recordRanOn = (turnId: string, ranOn: RanOn) =>
+        writing(
+          sql`
+            UPDATE thread_turn SET ${sql.update(ranOn)}
+            WHERE id = ${turnId} AND (harness, model) IS NOT (${ranOn.harness}, ${ranOn.model})
+            RETURNING id
+          `,
+        ).pipe(Effect.map((changed) => changed.map(() => TurnHandedOver.make({ turnId, ranOn }))))
+
       const writeStep = Effect.fnUntraced(function* (
         threadId: string,
         turnId: string,
@@ -838,6 +850,7 @@ export class Transcripts extends Context.Service<
         const unchanged: WrittenStep = {
           change: { before, after },
           events: [],
+          handedOver: [],
           handsBackSteers: false,
         }
 
@@ -845,13 +858,9 @@ export class Transcripts extends Context.Service<
 
         yield* persistState(turnId, after)
 
-        if (event.type === "handOver")
-          yield* writing(
-            sql`UPDATE thread_turn SET ${sql.update(event.ranOn)} WHERE id = ${turnId}`,
-          )
-
         const written = {
           ...unchanged,
+          handedOver: event.type === "handOver" ? yield* recordRanOn(turnId, event.ranOn) : [],
           handsBackSteers: effect === "handBackSteers",
         }
 
@@ -1281,7 +1290,13 @@ export class Transcripts extends Context.Service<
                 ),
               )
 
-            const { decided, written, handedBack = [], endedWhileStopping = [] } = yield* write
+            const {
+              decided,
+              written,
+              handedOver = [],
+              handedBack = [],
+              endedWhileStopping = [],
+            } = yield* write
 
             const ended = written.filter((event) => Predicate.isTagged(event, "TurnEnded"))
 
@@ -1310,7 +1325,11 @@ export class Transcripts extends Context.Service<
                 : event,
             )
 
-            const nextUpdates = [...next.flatMap(({ updates }) => updates), ...requeued]
+            const nextUpdates = [
+              ...handedOver,
+              ...next.flatMap(({ updates }) => updates),
+              ...requeued,
+            ]
 
             return [[decided, ended] as const, nextUpdates, reported] as const
           }),
@@ -1372,7 +1391,11 @@ export class Transcripts extends Context.Service<
         settle(
           threadId,
           writeStep(threadId, turnId, event).pipe(
-            Effect.map((written) => ({ decided: written, written: written?.events ?? [] })),
+            Effect.map((written) => ({
+              decided: written,
+              written: written?.events ?? [],
+              handedOver: written?.handedOver ?? [],
+            })),
           ),
         ).pipe(Effect.map((written) => written?.change ?? null))
 

@@ -809,6 +809,11 @@ export const SetupChanged = Schema.TaggedStruct("SetupChanged", {
   setup: Schema.NullOr(SetupRun),
 })
 
+export const TurnHandedOver = Schema.TaggedStruct("TurnHandedOver", {
+  turnId: Schema.String,
+  ranOn: RanOn,
+})
+
 export const AgentStatusesChanged = Schema.TaggedStruct("AgentStatusesChanged", {
   agentStatuses: Transcript.fields.agentStatuses,
   backgroundTasks: Transcript.fields.backgroundTasks,
@@ -834,6 +839,7 @@ export const TranscriptUpdate = Schema.Union([
   QueuedMessagesChanged,
   StatusChanged,
   SetupChanged,
+  TurnHandedOver,
   AgentStatusesChanged,
   ...AgentEvent.members,
 ])
@@ -968,6 +974,13 @@ export const applyTranscriptUpdate = (
     Match.tag("QueuedMessagesChanged", ({ queued }) => ({ ...transcript, queued })),
     Match.tag("StatusChanged", ({ status }) => ({ ...transcript, status })),
     Match.tag("SetupChanged", ({ setup }) => ({ ...transcript, setup })),
+    Match.tag("TurnHandedOver", (handedOver) => ({
+      ...transcript,
+      turns: changeTurn(transcript.turns, handedOver.turnId, (turn) => ({
+        ...turn,
+        ranOn: handedOver.ranOn,
+      })),
+    })),
     Match.tag("AgentStatusesChanged", ({ agentStatuses, backgroundTasks }) => ({
       ...transcript,
       agentStatuses,

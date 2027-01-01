@@ -338,10 +338,16 @@ it.effect("keeps what ran each Turn when its Thread's model changes", () =>
 
     yield* transcripts.startOrQueue("agent-1", { message: "Build", images: [], context: null })
     const sent = (yield* transcripts.runningTurn("agent-1")) ?? ""
+    const pull = yield* Stream.toPull(transcripts.watch("agent-1"))
+    const shown = (yield* pull).reduce(applyTranscriptUpdate, emptyTranscript)
     yield* transcripts.advance("agent-1", sent, {
       type: "handOver",
       ranOn: { harness: "pi", model: "second" },
     })
+    assert.deepStrictEqual(
+      (yield* pull).reduce(applyTranscriptUpdate, shown).turns.map(({ ranOn }) => ranOn),
+      [{ harness: "pi", model: "second" }],
+    )
     yield* sql`UPDATE thread SET model = 'third' WHERE id = 'agent-1'`
 
     yield* transcripts.save("agent-1", [
