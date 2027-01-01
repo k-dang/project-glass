@@ -154,7 +154,6 @@ export default defineConfig({
             ...testDeadlines,
             "apps/desktop/src/main/backendIo.test.ts": 1,
             "apps/server/test/fakeSandboxProvider.ts": 1,
-            "apps/server/test/everydayDemo.ts": 1,
             "apps/server/test/fakeAnthropic.ts": 1,
             "apps/server/test/fakeModelProvider.ts": 1,
             "apps/server/test/demoHome.ts": 1,

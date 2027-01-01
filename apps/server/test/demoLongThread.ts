@@ -1,4 +1,14 @@
-import { bash, edit, lines, read, scriptedThread, write } from "./demoScript"
+import {
+  bash,
+  edit,
+  freshWorktree,
+  lines,
+  printed,
+  read,
+  scriptedThread,
+  write,
+} from "./demoScript"
+import { gitIn } from "./gitRepositories"
 
 const packageJson = lines(
   "{",
@@ -64,6 +74,22 @@ const parseArgsCli = lines(
   "",
 )
 
+const passed = (milliseconds: number, ...tests: ReadonlyArray<string>) => [
+  ...tests.map((name, index) => `✔ ${name} (0.${7 - index}ms)`),
+  `ℹ tests ${tests.length}`,
+  "ℹ suites 0",
+  `ℹ pass ${tests.length}`,
+  "ℹ fail 0",
+  "ℹ cancelled 0",
+  "ℹ skipped 0",
+  "ℹ todo 0",
+  `ℹ duration_ms ${milliseconds}`,
+]
+
+const firstTwoTests = ["greets someone by name", "falls back to world for a blank name"]
+
+const allTests = [...firstTwoTests, "shouts when asked"]
+
 export const longThread = scriptedThread({
   name: "Build a greeting CLI",
   turns: [
@@ -73,7 +99,12 @@ export const longThread = scriptedThread({
         {
           thinking:
             "Before proposing anything I should see what is already here: the files, the history, and the README.",
-          tools: [bash("ls -la && git log --oneline --all && cat README.md")],
+          tools: [
+            bash(
+              "ls -la && git log --oneline --all && cat README.md",
+              printed(...freshWorktree, "69485dd Start", "# hello-world"),
+            ),
+          ],
         },
         {
           text: lines(
@@ -146,7 +177,10 @@ export const longThread = scriptedThread({
         {
           tools: [
             write("bin/hello.js", firstCli),
-            bash("node bin/hello.js && node bin/hello.js Ada"),
+            bash(
+              "node bin/hello.js && node bin/hello.js Ada",
+              printed("Hello, world!", "Hello, Ada!"),
+            ),
           ],
         },
         {
@@ -160,7 +194,12 @@ export const longThread = scriptedThread({
         {
           thinking:
             'An empty string is not undefined, so the `?? "world"` fallback will not kick in. Let me confirm rather than guess.',
-          tools: [bash('node bin/hello.js "" && node bin/hello.js "   "')],
+          tools: [
+            bash(
+              'node bin/hello.js "" && node bin/hello.js "   "',
+              printed("Hello, !", "Hello,    !"),
+            ),
+          ],
         },
         {
           text: lines(
@@ -179,7 +218,10 @@ export const longThread = scriptedThread({
         {
           tools: [
             edit("src/greet.js", [{ oldText: firstGreet.trimEnd(), newText: blankSafeGreet }]),
-            bash('node bin/hello.js "" && node bin/hello.js "  Grace  "'),
+            bash(
+              'node bin/hello.js "" && node bin/hello.js "  Grace  "',
+              printed("Hello, world!", "Hello, Grace!"),
+            ),
           ],
         },
         {
@@ -191,7 +233,10 @@ export const longThread = scriptedThread({
       "Add tests for what we have so far.",
       [
         {
-          tools: [write("test/greet.test.js", firstTests), bash("node --test")],
+          tools: [
+            write("test/greet.test.js", firstTests),
+            bash("node --test", printed(...passed(104.5, ...firstTwoTests))),
+          ],
         },
         {
           text: "Two tests, both passing: one for the normal case and one pinning down the blank-name fix so it can't regress quietly.",
@@ -233,7 +278,14 @@ export const longThread = scriptedThread({
             ]),
           ],
         },
-        { tools: [bash("node bin/hello.js --shout Ada && node bin/hello.js Ada --shout")] },
+        {
+          tools: [
+            bash(
+              "node bin/hello.js --shout Ada && node bin/hello.js Ada --shout",
+              printed("HELLO, ADA!", "HELLO, ADA!"),
+            ),
+          ],
+        },
         {
           text: lines(
             "`--shout` works in either position:",
@@ -265,7 +317,7 @@ export const longThread = scriptedThread({
                 ),
               },
             ]),
-            bash("node --test"),
+            bash("node --test", printed(...passed(116.4, ...allTests))),
           ],
         },
         { text: "Three tests now, all green." },
@@ -335,7 +387,18 @@ export const longThread = scriptedThread({
           ],
         },
         {
-          tools: [bash("node bin/hello.js Ada Grace Linus && node bin/hello.js --shout Ada Grace")],
+          tools: [
+            bash(
+              "node bin/hello.js Ada Grace Linus && node bin/hello.js --shout Ada Grace",
+              printed(
+                "Hello, Ada!",
+                "Hello, Grace!",
+                "Hello, Linus!",
+                "HELLO, ADA!",
+                "HELLO, GRACE!",
+              ),
+            ),
+          ],
         },
         {
           text: "Done. Several names print one greeting each, and `--shout` applies to all of them.",
@@ -345,7 +408,9 @@ export const longThread = scriptedThread({
     [
       "Run the whole test suite with the spec reporter.",
       [
-        { tools: [bash("node --test --test-reporter=spec")] },
+        {
+          tools: [bash("node --test --test-reporter=spec", printed(...passed(96.5, ...allTests)))],
+        },
         {
           text: lines(
             "All three tests pass, but none of them covers `greetAll` yet. Worth adding two:",
@@ -361,7 +426,24 @@ export const longThread = scriptedThread({
     [
       "Show me everything that changed so far.",
       [
-        { tools: [bash("git status --short && git add -A && git diff --cached --stat")] },
+        {
+          tools: [
+            bash(
+              "git status --short && git add -A && git diff --cached --stat",
+              printed(
+                "?? bin/",
+                "?? package.json",
+                "?? src/",
+                "?? test/",
+                " bin/hello.js       |  8 ++++++++",
+                " package.json       |  7 +++++++",
+                " src/greet.js       | 10 ++++++++++",
+                " test/greet.test.js | 15 +++++++++++++++",
+                " 4 files changed, 40 insertions(+)",
+              ),
+            ),
+          ],
+        },
         {
           text: "Four new files and nothing modified yet. I staged them so the stat above is complete; nothing is committed.",
         },
@@ -454,7 +536,15 @@ export const longThread = scriptedThread({
         {
           tools: [
             write("bin/hello.js", parseArgsCli),
-            bash("node bin/hello.js -s Ada Grace && node bin/hello.js -- --shout && node --test"),
+            bash(
+              "node bin/hello.js -s Ada Grace && node bin/hello.js -- --shout && node --test",
+              printed(
+                "HELLO, ADA!",
+                "HELLO, GRACE!",
+                "Hello, --shout!",
+                ...passed(105.8, ...allTests),
+              ),
+            ),
           ],
         },
         {
@@ -465,7 +555,25 @@ export const longThread = scriptedThread({
     [
       "What happens with an unknown flag now?",
       [
-        { tools: [bash("node bin/hello.js --shuot Ada 2>&1 | head -n 12; true")] },
+        {
+          tools: [
+            bash(
+              "node bin/hello.js --shuot Ada 2>&1 | head -n 12; true",
+              printed(
+                "node:internal/util/parse_args/parse_args:102",
+                "      throw new ERR_PARSE_ARGS_UNKNOWN_OPTION(",
+                "            ^",
+                "",
+                "TypeError [ERR_PARSE_ARGS_UNKNOWN_OPTION]: Unknown option '--shuot'. To specify a positional argument starting with a '-', place it at the end of the command after '--', as in '-- \"--shuot\"",
+                "    at checkOptionUsage (node:internal/util/parse_args/parse_args:102:13)",
+                "    at node:internal/util/parse_args/parse_args:377:9",
+                "    at Array.forEach (<anonymous>)",
+                "    at parseArgs (node:internal/util/parse_args/parse_args:374:3)",
+                "    at bin/hello.js:5:33",
+              ),
+            ),
+          ],
+        },
         {
           text: lines(
             "It's rejected, which is what we wanted, but the stack trace is noisy for a CLI. A friendlier version would catch the error and print just the message:",
@@ -513,6 +621,26 @@ export const longThread = scriptedThread({
           tools: [
             bash(
               'git add -A && git -c user.name="Demo Agent" -c user.email=agent@example.invalid commit --quiet -m "Add a greeting CLI" && git log --stat -1',
+              (folder) => {
+                gitIn(folder, "add", "-A")
+                gitIn(folder, "commit", "--quiet", "-m", "Add a greeting CLI")
+
+                return lines(
+                  "commit 2dc087ad297ce5144c126b96393c82e441c27ca8",
+                  "Author: Demo Agent <agent@example.invalid>",
+                  "Date:   Fri Jan 1 09:00:00 2027 +0000",
+                  "",
+                  "    Add a greeting CLI",
+                  "",
+                  " README.md          | 16 ++++++++++++++++",
+                  " bin/hello.js       | 12 ++++++++++++",
+                  " package.json       |  7 +++++++",
+                  " src/greet.js       | 10 ++++++++++",
+                  " test/greet.test.js | 15 +++++++++++++++",
+                  " 5 files changed, 60 insertions(+)",
+                  "",
+                )
+              },
             ),
           ],
         },

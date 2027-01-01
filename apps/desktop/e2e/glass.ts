@@ -220,23 +220,32 @@ export const startLineDraft = async (changes: Locator, line: string) => {
   }).toPass()
 }
 
-export const startPiThread = async (app: ElectronApplication, window: Page, checkout: string) => {
+export const choosePiIn = async (
+  app: ElectronApplication,
+  window: Page,
+  setup: Page | Locator,
+  checkout: string,
+) => {
   await app.evaluate(({ dialog }, path) => {
     dialog.showOpenDialog = () => Promise.resolve({ canceled: false, filePaths: [path] })
   }, checkout)
 
-  await window.getByRole("link", { name: "Threads" }).click()
-  await window.getByRole("link", { name: "New Thread" }).click()
-  await window.getByRole("combobox", { name: "Repository" }).click()
+  await setup.getByRole("combobox", { name: "Repository" }).click()
   await window.getByRole("option", { name: "Choose folder…" }).click()
-  await expect(window.getByRole("combobox", { name: "Base branch" })).toContainText("main")
+  await expect(setup.getByRole("combobox", { name: "Base branch" })).toContainText("main")
 
-  await window.getByRole("button", { name: /^Claude Code:/ }).click()
+  await setup.getByRole("button", { name: /^Claude Code:/ }).click()
   await window
     .getByRole("group", { name: "Agent harness" })
     .getByRole("button", { name: "pi" })
     .click()
   await window.keyboard.press("Escape")
+}
+
+export const startPiThread = async (app: ElectronApplication, window: Page, checkout: string) => {
+  await window.getByRole("link", { name: "Threads" }).click()
+  await window.getByRole("link", { name: "New Thread" }).click()
+  await choosePiIn(app, window, window, checkout)
 
   const message = window.getByRole("textbox", { name: "Message" })
   await message.fill("Say hello")

@@ -90,14 +90,14 @@ interface Run {
   readonly files: ReadonlyArray<ChangedFile>
 }
 
-const diffLinesOn = (files: ReadonlyArray<ChangedFile>, side: DiffSide) =>
+export const diffLinesOn = (files: ReadonlyArray<ChangedFile>, side: DiffSide) =>
   Object.fromEntries(
     files.flatMap(({ path, patch }) =>
       Predicate.isTagged(patch, "TextPatch") ? [[path, patchLineNumbers(patch.hunks, side)]] : [],
     ),
   )
 
-const fitToDiff = (answer: AgentReviewAnswer, files: ReadonlyArray<ChangedFile>) => {
+export const fitToDiff = (answer: AgentReviewAnswer, files: ReadonlyArray<ChangedFile>) => {
   const hotspots = answer.hotspots.slice(0, MAX_HOTSPOTS).map((hotspot) => ({
     ...hotspot,
     place: hotspot.place !== null && rangeInFiles(files, hotspot.place) ? hotspot.place : null,
