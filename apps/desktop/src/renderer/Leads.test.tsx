@@ -1064,7 +1064,7 @@ it("shows what the Lead is doing with your answer as one working line", async ()
     await transcript.findByRole("button", { name: /^Working .*Which folder\? → docs\/$/ }),
   ).toBeTruthy()
   expect(transcript.queryByText("- Which folder? docs/")).toBeNull()
-  expect(transcript.queryByText("Working…")).toBeNull()
+  expect(transcript.queryByText("Working", { ignore: ".sr-only" })).toBeNull()
 })
 
 it("keeps an unfinished answer while paging through a Lead’s requests and routes it to the asking Thread", async () => {

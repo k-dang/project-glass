@@ -649,7 +649,7 @@ type Ending = {
   title: ReactNode
 }
 
-const workingTitle = (status: string | null) => `${status ?? "Working"}…`
+const workingTitle = (status: string | null) => status ?? "Working"
 
 const endingOf = (sentAt: DateTime.Utc, ended: TurnEnd, tasksInBackground: number): Ending => {
   const duration = elapsed(sentAt, ended)
