@@ -135,6 +135,8 @@ const uploadPack = (
       [
         "-c",
         "uploadpack.allowFilter=true",
+        "-c",
+        "uploadpack.allowAnySHA1InWant=true",
         "upload-pack",
         "--stateless-rpc",
         ...(advertising ? ["--advertise-refs"] : []),

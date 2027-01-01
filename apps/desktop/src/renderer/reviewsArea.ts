@@ -1,12 +1,15 @@
 import {
+  NeverLooked,
   PullRequestList,
   PullRequestRef,
   type PullRequestWorkspace,
   referenceKey,
+  type Revision,
   sameReference,
+  type SinceLooked,
 } from "@glass/contracts"
 import { linkOptions } from "@tanstack/react-router"
-import { Effect, Fiber, Option, Schema, Stream } from "effect"
+import { Effect, Equal, Fiber, Option, Predicate, Schema, Stream } from "effect"
 import { AsyncResult, Atom, AtomRegistry } from "effect/reactivity"
 import { ActivityRecorder } from "./activity"
 import { Backend, backendRuntime, backendRuntimeOf } from "./backend"
@@ -15,6 +18,7 @@ import { reviewedOutAtom } from "./queue"
 import { WorkspaceFeedback, type ReloadFeedback } from "./workspaceFeedback"
 import { savedDestinationsAtom, savedIn } from "./savedPlace"
 import { restoreReviewPosition } from "./reviewPosition"
+import { readComparison, sinceLookedAtom } from "./sinceLooked"
 
 interface OpenWorkspace {
   readonly workspace: PullRequestWorkspace
@@ -31,6 +35,7 @@ export interface WorkspaceView {
   readonly file: string | null
   readonly repositoryFile: string | null
   readonly order: ChangesOrder
+  readonly sinceLooked: boolean
 }
 
 const withFallback = <A extends string>(schema: Schema.Codec<A>, value: NoInfer<A>) =>
@@ -97,6 +102,7 @@ const defaultWorkspaceView: WorkspaceView = {
   file: null,
   repositoryFile: null,
   order: "path",
+  sinceLooked: false,
 }
 
 export const workspaceViewAtom = Atom.make(defaultWorkspaceView).pipe(Atom.keepAlive)
@@ -117,6 +123,7 @@ interface OpenRequest {
   readonly ref: PullRequestRef
   readonly loaded?: OpenWorkspace
   readonly previous?: ReloadFeedback
+  readonly shown?: Revision
 }
 
 const LOADED_TTL = 5 * 60_000
@@ -176,6 +183,27 @@ const recall = (registry: AtomRegistry.AtomRegistry, ref: PullRequestRef) => {
     : undefined
 }
 
+const showingWhatChanged = (
+  workspace: PullRequestWorkspace,
+  since: SinceLooked,
+  view: WorkspaceView,
+  mayChangeTab: boolean,
+): WorkspaceView => {
+  if (!Predicate.isTagged(since, "Compared")) return { ...view, sinceLooked: false }
+
+  const { files, rewritten } = readComparison(workspace, since)
+
+  const sinceLooked =
+    files.length > 0 &&
+    !rewritten &&
+    view.order === "path" &&
+    (view.file === null || files.some(({ path }) => path === view.file))
+
+  const opensChanges = mayChangeTab && sinceLooked && !since.lookedAtThisRevision
+
+  return { ...view, tab: opensChanges ? "changes" : view.tab, sinceLooked }
+}
+
 export const openWorkspaceAtom = backendRuntime
   .fn((request: OpenRequest, get) =>
     Effect.gen(function* () {
@@ -203,14 +231,42 @@ export const openWorkspaceAtom = backendRuntime
         concurrency: "unbounded",
       })
 
+      const since = yield* AtomRegistry.getResult(
+        get.registry,
+        sinceLookedAtom({
+          pullRequest: open.workspace.pullRequest.ref,
+          revision: open.workspace.revision,
+        }),
+      ).pipe(Effect.orElseSucceed(() => NeverLooked.make({})))
+
       void open.activity.opened()
 
-      if (destination !== undefined && request.previous === undefined) {
-        const restored = restoreReviewPosition(open.workspace, destination)
+      if (request.previous === undefined) {
+        const restored =
+          destination === undefined
+            ? { view: null, notice: null }
+            : restoreReviewPosition(open.workspace, destination)
 
-        if (restored.view !== null) get.set(workspaceViewAtom, restored.view)
+        const view = restored.view ?? get.registry.get(workspaceViewAtom)
 
-        get.set(resumeNoticeAtom, restored.notice)
+        get.set(
+          workspaceViewAtom,
+          showingWhatChanged(open.workspace, since, view, restored.view === null),
+        )
+        get.set(
+          resumeNoticeAtom,
+          restored.view === null && !Predicate.isTagged(since, "NeverLooked")
+            ? null
+            : restored.notice,
+        )
+      } else if (!Equal.equals(request.shown, open.workspace.revision)) {
+        const view = get.registry.get(workspaceViewAtom)
+        const narrowed = showingWhatChanged(open.workspace, since, { ...view, file: null }, false)
+
+        get.set(
+          workspaceViewAtom,
+          narrowed.sinceLooked ? narrowed : { ...view, sinceLooked: false },
+        )
       }
 
       return open
@@ -360,7 +416,11 @@ export const reloadPullRequest = async (registry: AtomRegistry.AtomRegistry) => 
         (lost) => confirmDiscarding(registry, lost),
         (previous) =>
           Effect.gen(function* () {
-            registry.set(openWorkspaceAtom, { ref: target, previous })
+            registry.set(openWorkspaceAtom, {
+              ref: target,
+              previous,
+              shown: current.workspace.revision,
+            })
             yield* AtomRegistry.getResult(registry, openWorkspaceAtom, { suspendOnWaiting: true })
           }),
       ),

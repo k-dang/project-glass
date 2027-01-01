@@ -286,6 +286,7 @@ const toDosIn = Effect.fnUntraced(function* (
             record: () => Effect.void,
             changes: Stream.empty,
             touchedPullRequests: () => unused,
+            lastLook: () => unused,
             list: () => unused,
             dailyCounts: () => unused,
           }),

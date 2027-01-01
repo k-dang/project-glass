@@ -18,7 +18,7 @@ import {
 
 export const GitHubPullRequestState = Schema.Literals(["OPEN", "CLOSED", "MERGED"])
 
-const CANDIDATE_FIELDS = `id number url title author { login } createdAt updatedAt headRefOid headRefName isCrossRepository isDraft state viewerDidAuthor
+const CANDIDATE_FIELDS = `id number url title author { login } createdAt updatedAt headRefOid headRefName baseRefName isCrossRepository isDraft state viewerDidAuthor
   repository { owner { login } name }
   pendingReviews: reviews(states: PENDING, first: 1) { nodes { comments { totalCount } } }
   viewerSubmittedReviews: reviews(author: $viewerLogin, states: [APPROVED, CHANGES_REQUESTED, COMMENTED, DISMISSED], first: 1) { nodes { id } }
@@ -135,6 +135,7 @@ const GitHubCandidate = Schema.Struct({
   updatedAt: Schema.DateTimeUtcFromString,
   headRefOid: Schema.String,
   headRefName: Schema.String,
+  baseRefName: Schema.String,
   isCrossRepository: Schema.Boolean,
   isDraft: Schema.Boolean,
   state: GitHubPullRequestState,
@@ -164,6 +165,7 @@ export interface Candidate {
   readonly updatedAt: DateTime.Utc
   readonly head: string
   readonly headBranch: string | null
+  readonly baseBranch: string
   readonly viewerIsAuthor: boolean
   readonly viewerHasDrafts: boolean
   readonly viewerHasSubmittedReview: boolean
@@ -457,6 +459,7 @@ export const toCandidatesPage = (page: typeof CandidatesConnection.Type): Candid
     updatedAt: node.updatedAt,
     head: node.headRefOid,
     headBranch: node.isCrossRepository ? null : node.headRefName,
+    baseBranch: node.baseRefName,
     viewerIsAuthor: node.viewerDidAuthor,
     viewerHasDrafts: (node.pendingReviews.nodes[0]?.comments.totalCount ?? 0) > 0,
     viewerHasSubmittedReview: node.viewerSubmittedReviews.nodes.length > 0,

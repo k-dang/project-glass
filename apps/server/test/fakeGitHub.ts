@@ -429,6 +429,12 @@ const TreeParams = Schema.Struct({
   recursive: Schema.Literal("1"),
 })
 
+const CompareParams = Schema.Struct({
+  owner: Schema.String,
+  repo: Schema.String,
+  range: Schema.String,
+})
+
 const BODY_LIMIT = 65_536
 
 const BLOB_TEXT_LIMIT = 512_000
@@ -1149,6 +1155,19 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
     })
   })
 
+  const compare = Effect.gen(function* () {
+    const { owner, repo, range } = yield* Effect.orDie(HttpRouter.schemaParams(CompareParams))
+    const head = range.slice(range.lastIndexOf("...") + 3)
+
+    const sha = pullRequests
+      .find((pr) => inRepo(owner, repo)(pr) && pr.mergeBases.has(head))
+      ?.mergeBases.get(head)
+
+    return sha === undefined
+      ? HttpServerResponse.jsonUnsafe({ message: "Not Found" }, { status: 404 })
+      : HttpServerResponse.jsonUnsafe({ merge_base_commit: { sha } })
+  })
+
   const Routes = Layer.mergeAll(
     HttpRouter.add(
       "GET",
@@ -1201,6 +1220,7 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
     ),
     HttpRouter.add("GET", "/repos/:owner/:repo/pulls/:number/files", pullRequestFiles),
     HttpRouter.add("GET", "/repos/:owner/:repo/git/trees/:sha", gitTree),
+    HttpRouter.add("GET", "/repos/:owner/:repo/compare/:range", compare),
     ...(gitRemote === undefined ? [] : [gitRemote.route]),
     FailuresAndAuth,
   )

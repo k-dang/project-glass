@@ -7,6 +7,8 @@ requests and `fake-github ok` to reconnect. Click **Try again** in Glass. Check 
 and successful retry in `.verify/<id>/evidence/services.log`. Demos support `ok` and `down` for connectivity.
 Use `fake-github comment` to queue a comment on **Rate-limit the public API** for the next online
 GraphQL request. Reload the PR to see it. See [Submitting a Review](../features/submit-review.md).
+Use `fake-github push` to queue its author's rebase onto a moved `main` with one fixed line in `bucket.ts`.
+See [Since you looked](../features/changed-files.md).
 Use `fake-model hold` before a Turn and wait for "Holding a model response" in that log.
 `fake-model release` lets pending Claude Code, pi and Codex replies finish. The hold also affects naming Threads.
 Both controls survive relaunch. Check them with `doctor`. Dev exposes the same controls in the

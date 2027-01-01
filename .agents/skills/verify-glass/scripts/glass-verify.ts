@@ -126,6 +126,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          cancel it; a pick with nothing set is cancelled
   fake-github <ok|401|500|down|busy-500|lose-draft-replies> change what the run's fake GitHub answers (demo: ok or down)
   fake-github comment                    queue a comment on Rate-limit the public API in a demo
+  fake-github push                       queue a rebase and push to it in a demo
   fake-model <hold|release>              pause or resume scripted agent replies in a demo
   kill-backend                           kill the backend process, as a crash would
   reset                                  discard demo changes and reopen the same scenario
@@ -1264,7 +1265,15 @@ const main = async (args: Array<string>): Promise<void> => {
           )
         }
 
-        if (arg !== "ok" && arg !== "down") fail("Demo GitHub supports ok, down or comment")
+        if (arg === "push") {
+          demo.push.queue()
+
+          return console.log(
+            "Queued a rebase and push to Rate-limit the public API for the next online GraphQL request",
+          )
+        }
+
+        if (arg !== "ok" && arg !== "down") fail("Demo GitHub supports ok, down, comment or push")
         demo.offline.set(arg === "down")
 
         return console.log(`Demo GitHub API: ${arg}`)

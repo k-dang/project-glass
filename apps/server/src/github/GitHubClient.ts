@@ -194,6 +194,10 @@ const GitTree = Schema.Struct({
   truncated: Schema.Boolean,
 })
 
+const Comparison = Schema.Struct({
+  merge_base_commit: Schema.Struct({ sha: Schema.String }),
+})
+
 type RepositoryName = Pick<FollowedRepository, "owner" | "repo">
 
 const OBSERVATIONS_BATCH_SIZE = 100
@@ -345,6 +349,11 @@ export class GitHubClient extends Context.Service<
       repository: Pick<FollowedRepository, "owner" | "repo">,
       ref: string,
     ) => Effect.Effect<RepositoryFiles, ConnectionError>
+    readonly mergeBase: (
+      repository: RepositoryName,
+      base: string,
+      head: string,
+    ) => Effect.Effect<string, ConnectionError>
     readonly repositoryBranches: (
       repository: FollowedRepository,
       startingWith: string,
@@ -1052,6 +1061,21 @@ export class GitHubClient extends Context.Service<
         })
       })
 
+      const mergeBase = Effect.fn("GitHubClient.mergeBase")(function* (
+        { owner, repo }: RepositoryName,
+        base: string,
+        head: string,
+      ) {
+        const { body } = yield* send(
+          HttpClientRequest.get(
+            `/repos/${owner}/${repo}/compare/${encodeURIComponent(base)}...${head}`,
+          ).pipe(HttpClientRequest.setUrlParams({ per_page: 1, page: 2 })),
+          Comparison,
+        )
+
+        return body.merge_base_commit.sha
+      })
+
       const repositoryDefaultBranch = (repository: FollowedRepository) => {
         const notFound = repositoryNotFound(repository)
 
@@ -1384,6 +1408,7 @@ export class GitHubClient extends Context.Service<
         viewerTeams,
         fileContents,
         repositoryFiles,
+        mergeBase,
         repositoryBranches,
         repositoryDefaultBranch,
         setFileViewed,

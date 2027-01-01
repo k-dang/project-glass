@@ -1,11 +1,17 @@
 import type { FileContents, PullRequestRef, Revision, RevisionSide } from "@glass/contracts"
-import type { FileDiffLoadedFiles, FileDiffMetadata } from "@pierre/diffs"
+import type { FileDiffContentsLoader, FileDiffLoadedFiles, FileDiffMetadata } from "@pierre/diffs"
 import { Cause, Data, Effect, Exit, Match, Option } from "effect"
 import { useState } from "react"
 import { Backend, useBackendRuntime } from "./backend"
+import { withoutChanges } from "./sinceLooked"
 import { describeError, type Problem, unexpectedProblem } from "./problems"
 
 class Unreadable extends Data.TaggedError("Unreadable")<{ readonly detail: string }> {}
+
+type ReadFile = (
+  side: RevisionSide,
+  path: string,
+) => Effect.Effect<{ readonly name: string; readonly contents: string }, Unreadable, Backend>
 
 interface Load {
   readonly revision: Revision
@@ -16,8 +22,11 @@ export function useFullFiles(pullRequest: PullRequestRef, revision: Revision) {
   const backendRuntime = useBackendRuntime()
   const [last, setLast] = useState<Load | null>(null)
 
-  const loadDiffFiles = async (fileDiff: FileDiffMetadata): Promise<FileDiffLoadedFiles> => {
-    const read = (side: RevisionSide, path: string) =>
+  const loadWith = async (
+    fileDiff: FileDiffMetadata,
+    files: (read: ReadFile) => Effect.Effect<FileDiffLoadedFiles, Unreadable, Backend>,
+  ): Promise<FileDiffLoadedFiles> => {
+    const read: ReadFile = (side, path) =>
       Backend.use((backend) => backend.GetFileContents({ pullRequest, revision, side, path })).pipe(
         Effect.mapError((error) => new Unreadable({ detail: describeError(error).detail })),
         Effect.flatMap(
@@ -36,15 +45,7 @@ export function useFullFiles(pullRequest: PullRequestRef, revision: Revision) {
     const load: Load = { revision, problem: null }
     setLast(load)
 
-    const exit = await backendRuntime.runPromiseExit(
-      Effect.all(
-        {
-          oldFile: read("base", fileDiff.prevName ?? fileDiff.name),
-          newFile: read("head", fileDiff.name),
-        },
-        { concurrency: "unbounded" },
-      ),
-    )
+    const exit = await backendRuntime.runPromiseExit(files(read))
 
     if (Exit.isSuccess(exit)) return exit.value
 
@@ -59,8 +60,33 @@ export function useFullFiles(pullRequest: PullRequestRef, revision: Revision) {
     throw Cause.squash(exit.cause)
   }
 
+  const loadDiffFiles: FileDiffContentsLoader = (fileDiff) =>
+    loadWith(fileDiff, (read) =>
+      Effect.all(
+        {
+          oldFile: read("base", fileDiff.prevName ?? fileDiff.name),
+          newFile: read("head", fileDiff.name),
+        },
+        { concurrency: "unbounded" },
+      ),
+    )
+
+  const loadSinceLooked: FileDiffContentsLoader = (fileDiff) =>
+    loadWith(fileDiff, (read) =>
+      read("head", fileDiff.name).pipe(
+        Effect.map((newFile) => ({
+          oldFile: {
+            name: fileDiff.prevName ?? fileDiff.name,
+            contents: withoutChanges(newFile.contents, fileDiff),
+          },
+          newFile,
+        })),
+      ),
+    )
+
   return {
     loadDiffFiles,
+    loadSinceLooked,
     problem: last?.revision === revision ? last.problem : null,
   }
 }

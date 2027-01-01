@@ -253,6 +253,7 @@ export class FakePullRequest {
   #head: FakeCommit
   #changedFiles: ReadonlyArray<FakeChangedFile>
   readonly commits = new Map<string, FakeCommit>()
+  readonly mergeBases = new Map<string, string>()
   pendingReview: { readonly id: string; readonly drafts: Array<FakeDraft> } | undefined
   readonly reviewThreads: Array<FakeReviewThread> = []
   readonly comments: Array<FakeComment> = []
@@ -575,6 +576,7 @@ export class FakePullRequest {
     this.#head = published.head
     this.commits.set(published.base.sha, published.base)
     this.commits.set(published.head.sha, published.head)
+    this.mergeBases.set(published.head.sha, published.base.sha)
   }
 
   private publish(prefix: string, comment: FakeCommentSeed): FakeComment {

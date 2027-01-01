@@ -36,6 +36,7 @@ export const restoreReviewPosition = (
     file: null,
     repositoryFile: null,
     order: "path",
+    sinceLooked: false,
   }
 
   if (position.tab === "overview") return { view, notice: null }

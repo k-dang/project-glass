@@ -65,6 +65,9 @@ const MirroredPullRequest = Schema.Struct({
   headBranch: Schema.NullOr(Schema.String).pipe(
     Schema.withDecodingDefaultKey(Effect.succeed(null)),
   ),
+  baseBranch: Schema.NullOr(Schema.String).pipe(
+    Schema.withDecodingDefaultKey(Effect.succeed(null)),
+  ),
   checks: Checks,
   checksReadFailed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
   detailsReadFailed: Schema.Boolean.pipe(Schema.withDecodingDefaultKey(Effect.succeed(false))),
