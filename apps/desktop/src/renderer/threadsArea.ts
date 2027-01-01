@@ -580,8 +580,14 @@ export class LeadNote extends Data.Class<{
 }> {}
 
 export const writeNoteAtom = Atom.family(({ leadId, name }: LeadNote) =>
-  backendRuntime.fn((write: { readonly text: string; readonly version: number }) =>
+  backendRuntime.fn((write: { readonly text: string; readonly version: number | null }) =>
     Backend.use((backend) => backend.WriteNote({ threadId: leadId, name, ...write })),
+  ),
+)
+
+export const deleteNoteAtom = Atom.family(({ leadId, name }: LeadNote) =>
+  backendRuntime.fn((version: number) =>
+    Backend.use((backend) => backend.DeleteNote({ threadId: leadId, name, version })),
   ),
 )
 

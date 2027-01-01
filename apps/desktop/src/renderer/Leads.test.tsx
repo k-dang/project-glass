@@ -1507,6 +1507,55 @@ it("shows when a Note changed under the user's draft, and saves the draft only o
   expect(await within(rules).findByText("Use the glossary's words. Keep PRs small.")).toBeTruthy()
 })
 
+const withAPlan = {
+  seed: Effect.all([
+    itsThreads,
+    seedNotes(
+      noteOf("Mandate", "The desktop app.", null),
+      noteOf("Rules", "Use the glossary's words.", null),
+      noteOf("plan.md", "Ship the list.", lead.id),
+    ),
+  ]),
+}
+
+it("deletes a Note once the user confirms, and offers it for neither the Mandate nor the Rules", async () => {
+  const { user } = mount(withAPlan, `/threads/${lead.id}`)
+  const pane = await notesPage(user, 3)
+  const remove = { name: "Delete" }
+
+  for (const name of ["Mandate", "Rules"]) {
+    await user.click(within(pane).getByRole("button", { name: new RegExp(`^${name}`) }))
+    const note = within(pane).getByRole("region", { name })
+    expect(within(note).queryByRole("button", remove)).toBeNull()
+  }
+
+  await user.click(within(pane).getByRole("button", { name: /^plan\.md/ }))
+  await user.click(within(pane).getByRole("button", remove))
+  const dialog = await screen.findByRole("alertdialog", { name: "Delete plan.md?" })
+  await user.click(within(dialog).getByRole("button", { name: "Delete Note" }))
+
+  await waitFor(() => expect(within(pane).queryByText("plan.md")).toBeNull())
+  expect(within(pane).queryByRole("region", { name: "plan.md" })).toBeNull()
+})
+
+it("keeps the user's draft when its Note is deleted, and adds the Note again on Save", async () => {
+  const { user, call } = mount(withAPlan, `/threads/${lead.id}`)
+  const pane = await notesPage(user, 3)
+  const plan = await openNote(user, pane, "plan.md")
+  await user.type(within(plan).getByRole("textbox"), " Then Settings.")
+
+  await call((client) => client.DeleteNote({ threadId: lead.id, name: "plan.md", version: 1 }))
+
+  expect((await within(plan).findByRole("note")).textContent).toContain(
+    "plan.md was deleted while you were editing it.",
+  )
+  await user.click(within(plan).getByRole("button", { name: "Save" }))
+
+  const added = await within(pane).findByRole("button", { name: /^plan\.md/ })
+  expect(added).toBeTruthy()
+  expect(await within(pane).findByText("Ship the list. Then Settings.")).toBeTruthy()
+})
+
 it("counts a side chat that waits on you with the Lead that started its Thread", async () => {
   const sideChat = new Thread({
     ...threadFields,

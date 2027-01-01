@@ -3,9 +3,9 @@ import { Context, Effect, Option, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { LeadNotes, NoteForAgent } from "../LeadNotes"
 import { Threads } from "../Threads"
-import { acting, explained, GlassToolFailure, readOnly } from "./glassTools"
+import { acting, callingLead, explained, GlassToolFailure, readOnly } from "./glassTools"
 import { callingUnderLead } from "./leadCaller"
-import { forThreads } from "./toolAudience"
+import { forLeads, forThreads } from "./toolAudience"
 
 const NoteSummary = Schema.Struct({
   name: Schema.String,
@@ -59,13 +59,29 @@ const WriteNote = Tool.make("write_note", {
   failure: GlassToolFailure,
 }).annotateMerge(acting.pipe(Context.merge(forThreads)))
 
-export const NoteTools = Toolkit.make(ListNotes, ReadNote, WriteNote)
+const DeleteNote = Tool.make("delete_note", {
+  description:
+    "Permanently deletes one of your Notes. Delete a Note once nothing in it is still needed. Refused for the Mandate and the Rules, or if the Note changed since the version you read.",
+  parameters: Schema.Struct({
+    name: noteName,
+    version: Schema.Int.annotate({ description: "The version read_note gave you." }),
+  }),
+  success: Schema.Struct({ deleted: Schema.String }),
+  failure: GlassToolFailure,
+}).annotateMerge(acting.pipe(Context.add(Tool.Destructive, true), Context.merge(forLeads)))
+
+const notTheLead = new GlassToolFailure({
+  message: "Only the Lead can delete its Notes, and you aren't it.",
+})
+
+export const NoteTools = Toolkit.make(ListNotes, ReadNote, WriteNote, DeleteNote)
 
 export const NoteToolHandlers = NoteTools.toLayer(
   Effect.gen(function* () {
     const leadNotes = yield* LeadNotes
 
-    const calling = callingUnderLead(yield* Threads)
+    const threads = yield* Threads
+    const calling = callingUnderLead(threads)
 
     return NoteTools.of({
       list_notes: () =>
@@ -98,6 +114,13 @@ export const NoteToolHandlers = NoteTools.toLayer(
               .pipe(Effect.mapError(explained)),
           ),
           Effect.map((note) => ({ note: summaryOf(note) })),
+        ),
+      delete_note: ({ name, version }) =>
+        callingLead(threads, notTheLead).pipe(
+          Effect.flatMap((lead) =>
+            leadNotes.delete(lead.id, { name, version }).pipe(Effect.mapError(explained)),
+          ),
+          Effect.as({ deleted: name }),
         ),
     })
   }),

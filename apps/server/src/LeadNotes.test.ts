@@ -1,8 +1,11 @@
 import { assert, it } from "@effect/vitest"
 import {
+  localPlace,
   MAX_NOTE_CHARS,
   Note,
   NoteChanged,
+  Thread,
+  ThreadError,
   TurnDone,
   TurnEnded,
   TurnStarted,
@@ -10,6 +13,7 @@ import {
 import { DateTime, Deferred, Effect, Exit, Layer, Queue, Schema, Stream } from "effect"
 import type { Tool } from "effect/ai"
 import { SqlClient } from "effect/sql"
+import { TestClock } from "effect/testing"
 import { interruptedAt, signaled } from "../test/signalingSqlClient"
 import {
   callTool,
@@ -118,6 +122,27 @@ const anotherLead = Effect.gen(function* () {
 
 const threads = Layer.mock(Threads)({
   leadOf: (threadId) => Effect.succeedSome(threadId === "started" ? "thread" : threadId),
+  findLead: (threadId) =>
+    threadId === "started"
+      ? Effect.fail(new ThreadError({ message: "This Thread isn't a Lead." }))
+      : Effect.map(
+          DateTime.now,
+          (createdAt) =>
+            new Thread({
+              id: threadId,
+              name: threadId,
+              place: localPlace,
+              checkout: null,
+              branch: null,
+              harness: "pi",
+              model: null,
+              effort: null,
+              permissionMode: null,
+              localSkills: false,
+              createdAt,
+              sandbox: null,
+            }),
+        ),
 })
 
 const services = NoteToolHandlers.pipe(
@@ -272,7 +297,7 @@ it.effect("refuses a Note over the size limit, or one more than a Lead keeps, sa
     )
     assert.equal(
       oneMore,
-      "A Lead keeps at most 50 Notes, and this one has 50. Write into one of them instead.",
+      "A Lead keeps at most 50 Notes, and this one has 50. Write into one of them instead, or have the Lead delete one nothing needs.",
     )
     assert.lengthOf(yield* leadNotes.list("thread"), 50)
   }).pipe(Effect.provide(services)),
@@ -311,4 +336,62 @@ it.effect(
       )
       assert.deepStrictEqual((yield* listedBy(started)).at(-1), ["report.md", "thread"])
     }).pipe(Effect.provide(services)),
+)
+
+it.effect("lets only the Lead delete a Note, and nobody the Mandate or Rules", () =>
+  Effect.gen(function* () {
+    const { lead, started } = yield* aLead
+    const leadNotes = yield* LeadNotes
+    yield* callAs(started, "write_note", { name: "report.md", text: "Done.", version: null })
+    const before = yield* leadNotes.list("thread")
+
+    assert.equal(
+      yield* refusal(callAs(started, "delete_note", { name: "report.md", version: 1 })),
+      "Only the Lead can delete its Notes, and you aren't it.",
+    )
+
+    for (const { name, version } of before.slice(0, 2))
+      assert.equal(
+        yield* refusal(callAs(lead, "delete_note", { name, version })),
+        "The Mandate and the Rules can't be deleted.",
+      )
+
+    assert.deepStrictEqual(yield* leadNotes.list("thread"), before)
+    yield* callAs(lead, "delete_note", { name: "report.md", version: 1 })
+    assert.deepStrictEqual(yield* leadNotes.list("thread"), before.slice(0, 2))
+  }).pipe(Effect.provide(services)),
+)
+
+it.effect("refuses to delete or write from a version read before a change or a deletion", () =>
+  Effect.gen(function* () {
+    const { lead, started } = yield* aLead
+    const leadNotes = yield* LeadNotes
+    const name = "plan.md"
+
+    const write = (text: string, version: number | null) =>
+      callAs(started, "write_note", { name, text, version })
+
+    const remove = (version: number) => callAs(lead, "delete_note", { name, version })
+
+    yield* write("First.", null)
+    yield* write("Second.", 1)
+    const changed = yield* refusal(remove(1))
+    yield* remove(2)
+    const gone = yield* refusal(write("Third.", 2))
+
+    yield* TestClock.adjust("1 second")
+    yield* write("New.", null)
+    yield* refusal(write("Third.", 1))
+    yield* refusal(remove(1))
+
+    assert.equal(
+      changed,
+      '"plan.md" changed after you read it. Read it again before you delete it.',
+    )
+    assert.equal(
+      gone,
+      `"plan.md" was deleted after you read it. Add it as a new Note if it's still needed.`,
+    )
+    assert.equal(yield* leadNotes.text("thread", name), "New.")
+  }).pipe(Effect.provide(services)),
 )

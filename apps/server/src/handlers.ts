@@ -332,6 +332,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       WatchNotes: tracingValues(({ threadId }) => leadNotes.watch(threadId)),
       WriteNote: ({ threadId, name, text, version }) =>
         leadNotes.write(threadId, { name, text, version, writer: null }),
+      DeleteNote: ({ threadId, name, version }) => leadNotes.delete(threadId, { name, version }),
       RemoveThread: ({ threadId }) => threads.remove(threadId),
       RemoveSettledThreads: ({ threadIds, force }) => standings.removeSettled(threadIds, force),
       ReportRendererEvents: ({ events }) => reportRendererEvents(events),

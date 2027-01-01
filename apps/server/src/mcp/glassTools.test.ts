@@ -228,7 +228,7 @@ describe("Glass tools over MCP", () => {
 
       assert.sameMembers(
         (yield* glassToolRelay.tools).flatMap(({ name, leadsOnly }) => (leadsOnly ? [name] : [])),
-        ["ask_user", "answer_thread_question", "settle_thread", "stop_thread"],
+        ["ask_user", "answer_thread_question", "settle_thread", "stop_thread", "delete_note"],
       )
     }),
   )

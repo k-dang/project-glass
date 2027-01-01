@@ -708,6 +708,10 @@ export class GlassRpcs extends RpcGroup.make(
     success: Note,
     error: Schema.Union([NoteRefused, NoteChanged, ThreadError]),
   }),
+  Rpc.make("DeleteNote", {
+    payload: { threadId: Schema.String, name: Schema.String, version: Schema.Int },
+    error: Schema.Union([NoteRefused, ThreadError]),
+  }),
   Rpc.make("AnswerRequest", {
     payload: { threadId: Schema.String, requestId: Schema.String, answer: RequestAnswer },
     error: Schema.Union([ThreadNotFound, RequestNotWaiting, ThreadError]),
