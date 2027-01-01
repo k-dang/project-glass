@@ -55,9 +55,10 @@ const pickedUp = ({
         [
           {
             tools: [
-              bash(`git switch -c ${branch}`, {
-                prints: `Switched to a new branch '${branch}'\n`,
-                changes: (folder) => switchToNewBranch(folder, branch),
+              bash(`git switch -c ${branch}`, (folder) => {
+                switchToNewBranch(folder, branch)
+
+                return `Switched to a new branch '${branch}'\n`
               }),
             ],
           },

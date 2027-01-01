@@ -35,8 +35,7 @@ import {
 import { DateTime, Effect, Predicate, Schema, Struct, Tracer } from "effect"
 import { SqlClient } from "effect/sql"
 import { TestClock } from "effect/testing"
-import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
-import { dirname, join } from "node:path"
+import { join } from "node:path"
 import { ActivityLog } from "../src/ActivityLog"
 import { acceptedReviewOf, SUBMIT_REVIEW_TOOL, submitReview } from "../src/agentHost/reviewTools"
 import { GLASS_MCP_PREFIX, runningToolCall, toolOutput } from "../src/agentHost/toolCalls"
@@ -172,60 +171,14 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
 
   const runTool = (member: Member, { name, arguments: args, ran }: ToolCall) => {
     const { thread, folder, startedBy } = member
-    const file = (path: string) => join(folder, path)
+
+    if (ran) return Effect.sync(() => ran(folder))
+
     const { id } = thread
 
     const given = <A>(fields: Schema.Decoder<A>) => Schema.decodeUnknownSync(fields)(args)
 
     const tools = {
-      bash: () =>
-        Effect.sync(() => {
-          if (ran === undefined)
-            throw new Error(`The demo doesn't say what this prints: ${JSON.stringify(args)}`)
-
-          ran.changes?.(folder)
-
-          return ran.prints
-        }),
-      read: () =>
-        Effect.sync(() =>
-          readFileSync(file(given(Schema.Struct({ path: Schema.String })).path), "utf8"),
-        ),
-      write: () =>
-        Effect.sync(() => {
-          const { path, content } = given(
-            Schema.Struct({ path: Schema.String, content: Schema.String }),
-          )
-
-          mkdirSync(dirname(file(path)), { recursive: true })
-          writeFileSync(file(path), content)
-
-          return `Successfully wrote to ${path}`
-        }),
-      edit: () =>
-        Effect.sync(() => {
-          const { path, edits } = given(
-            Schema.Struct({
-              path: Schema.String,
-              edits: Schema.Array(
-                Schema.Struct({ oldText: Schema.String, newText: Schema.String }),
-              ),
-            }),
-          )
-
-          const edited = edits.reduce(
-            (text, { oldText, newText }) => {
-              if (!text.includes(oldText)) throw new Error(`${path} has no "${oldText}"`)
-
-              return text.replace(oldText, () => newText)
-            },
-            readFileSync(file(path), "utf8"),
-          )
-
-          writeFileSync(file(path), edited)
-
-          return `Successfully replaced ${edits.length} block(s) in ${path}.`
-        }),
       create_thread: () => {
         const asked = given(
           Schema.Struct({

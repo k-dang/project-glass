@@ -4,7 +4,6 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { join } from "node:path"
 import { counter } from "./counter.ts"
 import { type PiSettings, writePiLogin, writePiSettings } from "./piLogin.ts"
-import type { Ran } from "./demoScript.ts"
 import { listenLocally } from "./ports.ts"
 
 const request = Schema.fromJsonString(
@@ -54,7 +53,7 @@ export type FakeModelDelta =
         readonly id: string
         readonly name: string
         readonly arguments: Schema.JsonObject
-        readonly ran?: Ran
+        readonly ran?: (folder: string) => string
       }
     }
 

@@ -621,8 +621,11 @@ export const longThread = scriptedThread({
           tools: [
             bash(
               'git add -A && git -c user.name="Demo Agent" -c user.email=agent@example.invalid commit --quiet -m "Add a greeting CLI" && git log --stat -1',
-              {
-                prints: lines(
+              (folder) => {
+                gitIn(folder, "add", "-A")
+                gitIn(folder, "commit", "--quiet", "-m", "Add a greeting CLI")
+
+                return lines(
                   "commit 2dc087ad297ce5144c126b96393c82e441c27ca8",
                   "Author: Demo Agent <agent@example.invalid>",
                   "Date:   Fri Jan 1 09:00:00 2027 +0000",
@@ -636,11 +639,7 @@ export const longThread = scriptedThread({
                   " test/greet.test.js | 15 +++++++++++++++",
                   " 5 files changed, 60 insertions(+)",
                   "",
-                ),
-                changes: (folder) => {
-                  gitIn(folder, "add", "-A")
-                  gitIn(folder, "commit", "--quiet", "-m", "Add a greeting CLI")
-                },
+                )
               },
             ),
           ],

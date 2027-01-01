@@ -84,21 +84,20 @@ export const artifactsThread = scriptedThread({
             ),
             bash(
               `printf '\\0\\1\\2\\3' > limits.bin && dd if=/dev/zero of=poller.log bs=1 count=0 seek=${MAX_FILE_BYTES + 1} 2>/dev/null`,
-              {
-                prints: "(no output)",
-                changes: (folder) => {
+              (folder) => {
                   writeFileSync(join(folder, "limits.bin"), Buffer.from([0, 1, 2, 3]))
                   writeFileSync(join(folder, "poller.log"), "")
                   truncateSync(join(folder, "poller.log"), MAX_FILE_BYTES + 1)
-                },
+
+                return "(no output)"
               },
             ),
             bash(
               `cp '${demoImagePath(demoImages.recording).replaceAll("\\", "/")}' recording.webm`,
-              {
-                prints: "(no output)",
-                changes: (folder) =>
-                  copyFileSync(demoImagePath(demoImages.recording), join(folder, "recording.webm")),
+              (folder) => {
+                copyFileSync(demoImagePath(demoImages.recording), join(folder, "recording.webm"))
+
+                return "(no output)"
               },
             ),
           ],
