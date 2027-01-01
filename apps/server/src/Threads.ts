@@ -219,6 +219,23 @@ const reachOver = (from: Thread, to: Pick<Thread, "place" | "harness">): Permiss
     ? "bypassPermissions"
     : modeOf(from)
 
+const carriedMode = (thread: Thread, harness: AgentHarness, startedBy: Thread | undefined) => {
+  const mode = modeOf(thread)
+
+  const starterReaches =
+    startedBy !== undefined && !asksLessThan(mode, reachOver(startedBy, thread))
+
+  const starterMode = startedBy && reachOver(startedBy, { place: thread.place, harness })
+
+  return startingPermissionMode(
+    thread.place,
+    harness,
+    starterReaches && starterMode !== undefined && asksLessThan(mode, starterMode)
+      ? starterMode
+      : mode,
+  )
+}
+
 const refuseReach = (
   from: Pick<Thread, "place" | "permissionMode">,
   to: Pick<Thread, "place" | "permissionMode">,
@@ -1395,6 +1412,34 @@ export class Threads extends Context.Service<
         })
       })
 
+      const starterOf = ({ startedBy }: Thread) =>
+        startedBy === null
+          ? Effect.succeed(undefined)
+          : rowFor(startedBy).pipe(Effect.map((row) => row?.thread))
+
+      const settingsToCopy = Effect.fnUntraced(function* (thread: Thread) {
+        const copied = yield* transcripts.lastSession(thread.id)
+
+        if (copied !== null && copied.harness !== thread.harness)
+          return {
+            ...copied,
+            effort: null,
+            permissionMode: carriedMode(thread, copied.harness, yield* starterOf(thread)),
+          }
+
+        const { harness, model, effort, permissionMode } = thread
+
+        return { harness, model, effort, permissionMode }
+      })
+
+      const keepWithCopiedSession = Effect.fnUntraced(function* ({ thread }: ThreadRow) {
+        if (thread.sideChat === null || thread.sideChat.used) return
+
+        const settings = yield* settingsToCopy((yield* find(thread.sideChat.of)).thread)
+
+        if (settings.harness !== thread.harness) yield* update(thread.id, () => settings)
+      })
+
       const openSideChat = Effect.fn("Threads.openSideChat")((threadId: string) =>
         threadWriteLock.exclusive(
           threadId,
@@ -1413,23 +1458,9 @@ export class Threads extends Context.Service<
               (row) => row.thread.sideChat?.used === false,
             )
 
-            const copied = yield* transcripts.lastSession(threadId)
+            const settings = yield* settingsToCopy(thread)
 
-            const { harness, model, effort, permissionMode } =
-              copied === null || copied.harness === thread.harness
-                ? thread
-                : {
-                    ...copied,
-                    effort: null,
-                    permissionMode: startingPermissionMode(
-                      thread.place,
-                      copied.harness,
-                      modeOf(thread),
-                    ),
-                  }
-
-            if (unused !== undefined)
-              return yield* update(unused.thread.id, { harness, model, effort, permissionMode })
+            if (unused !== undefined) return yield* update(unused.thread.id, () => settings)
 
             const finished = yield* sql`
               SELECT 1 FROM thread_turn WHERE thread_id = ${threadId} AND ended IS NOT NULL LIMIT 1
@@ -1446,10 +1477,7 @@ export class Threads extends Context.Service<
                 thread: threadWith(thread, {
                   id: newId("side-chat"),
                   name: "Side chat",
-                  harness,
-                  model,
-                  effort,
-                  permissionMode,
+                  ...settings,
                   branch: null,
                   createdAt: yield* DateTime.now,
                   lead: null,
@@ -1507,15 +1535,18 @@ export class Threads extends Context.Service<
           return yield* findWritable(threadId)
         })
 
-        yield* writeTo(threadId, check, () =>
-          turns
-            .send(
-              threadId,
-              { message, images, context },
-              notes.take(threadNotes(threadId), feedback),
-              messageId,
-            )
-            .pipe(Effect.tap(() => markSideChatUsed(threadId, message))),
+        yield* writeTo(threadId, check, (row) =>
+          keepWithCopiedSession(row).pipe(
+            Effect.andThen(
+              turns.send(
+                threadId,
+                { message, images, context },
+                notes.take(threadNotes(threadId), feedback),
+                messageId,
+              ),
+            ),
+            Effect.tap(() => markSideChatUsed(threadId, message)),
+          ),
         ).pipe(Effect.catchTag("AlreadyAccepted", () => Effect.void))
       })
 
@@ -1637,9 +1668,10 @@ export class Threads extends Context.Service<
 
       const steer = Effect.fn("Threads.steer")(function* (threadId: string, input: MessageInput) {
         yield* writeTo(threadId, findWritable(threadId), (row) =>
-          turns
-            .steer(threadOf(row), { ...input, context: null })
-            .pipe(Effect.tap(() => markSideChatUsed(threadId, input.message))),
+          keepWithCopiedSession(row).pipe(
+            Effect.andThen(turns.steer(threadOf(row), { ...input, context: null })),
+            Effect.tap(() => markSideChatUsed(threadId, input.message)),
+          ),
         )
       })
 
@@ -1832,10 +1864,14 @@ export class Threads extends Context.Service<
 
       const update = Effect.fn("Threads.update")(function* (
         threadId: string,
-        change: Partial<Pick<Thread, "harness" | "model" | "effort" | "permissionMode">>,
+        changeTo: (
+          thread: Thread,
+        ) => Partial<Pick<Thread, "harness" | "model" | "effort" | "permissionMode">>,
       ) {
         const saved = yield* threadRowsLock.step({
-          check: find(threadId).pipe(Effect.map((found) => threadWith(found.thread, change))),
+          check: find(threadId).pipe(
+            Effect.map(({ thread }) => threadWith(thread, changeTo(thread))),
+          ),
           save: (next) =>
             sql`
               UPDATE thread SET harness = ${next.harness}, model = ${next.model}, effort = ${next.effort},
@@ -1850,12 +1886,11 @@ export class Threads extends Context.Service<
 
       const changeModel = Effect.fn("Threads.changeModel")(function* (
         threadId: string,
-        { harness, model, effort }: ThreadModelChoice,
+        choice: ThreadModelChoice,
       ) {
         const { thread, forReview } = yield* find(threadId)
 
-        if (harness === undefined || harness === thread.harness)
-          return yield* update(threadId, { model, effort })
+        if (choice.harness === thread.harness) return yield* update(threadId, () => choice)
 
         if (inSandbox(thread.place))
           return yield* new ThreadError({
@@ -1867,14 +1902,14 @@ export class Threads extends Context.Service<
             message: "This Thread can't switch to another Agent harness.",
           })
 
-        yield* usableModels(placementFor(thread.place), harness)
+        yield* usableModels(placementFor(thread.place), choice.harness)
 
-        return yield* update(threadId, {
-          harness,
-          model,
-          effort,
-          permissionMode: startingPermissionMode(thread.place, harness, modeOf(thread)),
-        })
+        const starter = yield* starterOf(thread)
+
+        return yield* update(threadId, (current) => ({
+          ...choice,
+          permissionMode: carriedMode(current, choice.harness, starter),
+        }))
       })
 
       const readImages = Effect.fn("Threads.readImages")(function* (
@@ -1955,7 +1990,7 @@ export class Threads extends Context.Service<
         if (!permissionModes.includes(permissionMode))
           return yield* new ThreadError({ message: `${name} doesn't offer that Permission mode.` })
 
-        return yield* update(threadId, { permissionMode })
+        return yield* update(threadId, () => ({ permissionMode }))
       })
 
       const answer = Effect.fn("Threads.answer")(function* (

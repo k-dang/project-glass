@@ -2535,7 +2535,9 @@ it("changes the open Thread's model from the composer, closing the picker", asyn
   await user.click(await modelOption("Thinker"))
 
   await waitFor(() =>
-    expect(changes).toEqual([{ threadId: thread.id, model: "glass-test/thinker", effort: null }]),
+    expect(changes).toEqual([
+      { threadId: thread.id, harness: "pi", model: "glass-test/thinker", effort: null },
+    ]),
   )
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull())
   expect(await screen.findByRole("button", { name: "pi: Thinker" })).toBeTruthy()

@@ -200,7 +200,7 @@ export function Transcript(props: {
               {(showsAll ? rows : rows.slice(-FIRST_ROWS)).map((row) => {
                 const latest = row === rows.at(-1)
                 const { id } = turnsOf(row)[0]
-                const handoff = handoffs.get(id)
+                const handoff = turnsOf(row).flatMap((turn) => handoffs.get(turn.id) ?? [])[0]
 
                 return (
                   <RevealsHidden key={id} value={row === soughtRow}>

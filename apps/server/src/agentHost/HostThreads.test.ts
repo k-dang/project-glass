@@ -909,8 +909,10 @@ it.effect("closes a Thread's old harness on a switch, ending the Turn it had sta
 
 it.effect("says a harness's session is fresh until it has taken a Turn", () =>
   Effect.gen(function* () {
+    let opened = 0
+
     const { threads } = yield* hostWith(() =>
-      Effect.map(Deferred.make<void>(), (exit) => ({ ...session(exit), fresh: true })),
+      Effect.map(Deferred.make<void>(), (exit) => ({ ...session(exit), fresh: opened++ === 0 })),
     )
 
     yield* threads.stop("a")
@@ -1072,7 +1074,7 @@ it.effect("waits a full idle period again once Glass starts a running Thread", (
 const sideChat: ThreadStart = { ...request("side"), sideChatOf: "a" }
 
 const besideTurn2 = (
-  open: (opened: number, session: HarnessSession) => StartedSession,
+  open: (opened: number, session: HarnessSession, copy: SessionCopy) => StartedSession,
   startTurn: HarnessSession["startTurn"] = () => Effect.succeed("taken"),
 ) =>
   Effect.gen(function* () {
@@ -1092,7 +1094,7 @@ const besideTurn2 = (
 
         if (opened === 1) yield* copy.leavesOut((yield* copy.runningTurn)?.id ?? null)
 
-        return yield* open(opened, { ...session(exit), startTurn })
+        return yield* open(opened, { ...session(exit), startTurn }, copy)
       }),
     )
 
@@ -1139,6 +1141,25 @@ it.effect("still names the left-out Turn once a side chat's saved copy opens aga
     yield* threads.stop("side")
     assert.deepStrictEqual(yield* threads.start(sideChat), { leftOut: "turn-2", fresh: false })
     assert.equal(opened(), 3)
+  }).pipe(Effect.scoped),
+)
+
+it.effect("names the running Turn to a side chat on another harness, without its mark", () =>
+  Effect.gen(function* () {
+    let beside: unknown
+
+    const { threads } = yield* besideTurn2((_opened, side, copy) =>
+      copy.runningTurn.pipe(
+        Effect.map((turn) => {
+          beside = turn
+
+          return side
+        }),
+      ),
+    )
+
+    yield* threads.start({ ...sideChat, harness: "codex" })
+    assert.deepStrictEqual(beside, { id: "turn-2", mark: null })
   }).pipe(Effect.scoped),
 )
 

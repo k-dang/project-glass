@@ -506,7 +506,7 @@ function Composer(props: { thread: Thread; dock: ReactNode; beam: boolean }) {
             placeKey={placeKey(thread.place)}
             model={thread.model}
             effort={thread.effort}
-            onChange={changeModel}
+            onChange={(choice) => changeModel({ ...choice, harness: thread.harness })}
             {...(harnessChoice !== undefined && { harnessChoice })}
           />
           {asksPermission(thread.place) && thread.permissionMode !== null && (

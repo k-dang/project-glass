@@ -331,9 +331,14 @@ export class HostThreads extends Context.Service<
                   thread: sideChatOf,
                   runningTurn: withThread(
                     sideChatOf,
-                    Effect.suspend(
-                      () => running.get(sideChatOf)?.session.runningTurn ?? Effect.succeed(null),
-                    ),
+                    Effect.gen(function* () {
+                      const beside = running.get(sideChatOf)
+                      const turn = beside === undefined ? null : yield* beside.session.runningTurn
+
+                      return turn !== null && beside?.harness !== harness
+                        ? { ...turn, mark: null }
+                        : turn
+                    }),
                   ),
                   leavesOut: (turnId) =>
                     Effect.sync(() => {

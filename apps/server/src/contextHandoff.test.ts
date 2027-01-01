@@ -4,7 +4,16 @@ import { Effect } from "effect"
 import { existsSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
 import { handoffTo, REFUSED_MESSAGE, SILENT_MESSAGE } from "../test/scriptedAdapter"
-import { type Fixture, holding, settled, threadsFixture } from "../test/threadsFixture"
+import {
+  createdBy,
+  type Fixture,
+  glassCall,
+  holding,
+  leadWithAThread,
+  settled,
+  thisDevice,
+  threadsFixture,
+} from "../test/threadsFixture"
 
 const switchTo = (f: Fixture, threadId: string, harness: AgentHarness) =>
   f.client.ChangeThreadModel({ threadId, harness, model: null, effort: null })
@@ -138,6 +147,34 @@ it.live("starts a side chat on the harness whose session it copies", () =>
 
     const refused = yield* switchTo(f, again.id, "pi").pipe(Effect.flip)
     assert.include(refused.message, "can't switch")
+  }),
+)
+
+it.live("copies the session a side chat's Thread has when its first message is sent", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const { id } = yield* f.start()
+    yield* f.transcript(id, settled(1))
+    const unused = yield* f.client.OpenSideChat({ threadId: id })
+    yield* switchTo(f, id, "codex")
+    yield* sentAndSettled(f, id, "Carry on", 2)
+
+    const asked = yield* sentAndSettled(f, unused.id, "What changed?", 1)
+    assert.equal(asked?.ranOn?.harness, "codex")
+  }),
+)
+
+it.live("keeps a Lead able to reach a Thread that leaves pi, which ran on bypass for it", () =>
+  Effect.gen(function* () {
+    const { f, fromLead } = yield* leadWithAThread({
+      harness: "claude-code",
+      permissionMode: "auto",
+    })
+
+    const pi = createdBy(yield* fromLead(glassCall("create_thread", thisDevice("Say hi"))))
+
+    assert.equal(pi.permissionMode, "bypassPermissions")
+    assert.equal((yield* switchTo(f, pi.id, "codex")).permissionMode, "auto")
   }),
 )
 

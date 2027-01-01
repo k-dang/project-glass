@@ -145,7 +145,7 @@ export type ModelChoice = typeof ModelChoice.Type
 
 export const ThreadModelChoice = Schema.Struct({
   ...ModelChoice.fields,
-  harness: Schema.optionalKey(AgentHarness),
+  harness: AgentHarness,
 })
 
 export type ThreadModelChoice = typeof ThreadModelChoice.Type

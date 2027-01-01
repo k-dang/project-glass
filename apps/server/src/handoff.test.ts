@@ -110,7 +110,7 @@ it("drops the oldest Turns first, but keeps the Thread's first message and says 
   const oldest = /^User: Message (\d+)\./m.exec(text)?.[1]
 
   assert.isAtMost(text.length, HANDOFF_CHARS)
-  assert.include(text, "from User: The first ask")
+  assert.include(text, "First message in this Thread:\nUser: The first ask")
   assert.include(text, "User: Message 49.")
   assert.include(text, `Left out: ${7 + Number(oldest)} earlier Turns`)
   assert.include(text, `threadId "thread-1" and before "turn-${oldest}"`)

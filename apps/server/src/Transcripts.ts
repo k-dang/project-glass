@@ -782,13 +782,18 @@ export class Transcripts extends Context.Service<
           Effect.map(([found]) => (found === undefined ? {} : ranOnOf(found))),
         )
 
-      const sessionRunsOn = (threadId: string) =>
+      const lastRanOn = (threadId: string, condition: Statement.Fragment) =>
         sql`
-          SELECT harness, model FROM thread_turn WHERE rowid = (${lastTurnWhere(threadId, answered)})
+          SELECT harness, model FROM thread_turn WHERE rowid = (${lastTurnWhere(threadId, condition)})
         `.pipe(
           Effect.flatMap(decodeRanOn),
-          Effect.flatMap(([last]) =>
-            last === undefined ? threadRunsOn(threadId) : Effect.succeed(ranOnOf(last)),
+          Effect.map(([last]) => last && ranOnOf(last)),
+        )
+
+      const sessionRunsOn = (threadId: string) =>
+        lastRanOn(threadId, answered).pipe(
+          Effect.flatMap((last) =>
+            last === undefined ? threadRunsOn(threadId) : Effect.succeed(last),
           ),
         )
 
@@ -1522,12 +1527,8 @@ export class Transcripts extends Context.Service<
           found.since > 0
             ? []
             : yield* sql`
-                ${pagedTurns} WHERE thread_id = ${threadId} AND message <> '' ORDER BY rowid LIMIT 1
-              `.pipe(
-                Effect.flatMap(decodePagedTurns),
-                Effect.flatMap((rows) => pageOf(threadId, rows)),
-                Effect.map((page) => page.turns),
-              )
+                ${pagedTurns} WHERE thread_id = ${threadId} ORDER BY rowid LIMIT 1
+              `.pipe(Effect.flatMap(decodePagedTurns))
 
         return { turns, earlier: found.unseen - turns.length, first: first ?? null }
       })
@@ -1688,12 +1689,8 @@ export class Transcripts extends Context.Service<
           ),
         lastSession: (threadId) =>
           stored("read what ran a Thread's last Turn")(
-            sql`
-              SELECT harness, model FROM thread_turn
-              WHERE rowid = (${lastTurnWhere(threadId, sql`t.ended IS NOT NULL AND ${answered}`)})
-            `.pipe(
-              Effect.flatMap(decodeRanOn),
-              Effect.map(([last]) => (last === undefined ? null : (ranOnOf(last).ranOn ?? null))),
+            lastRanOn(threadId, sql`t.ended IS NOT NULL AND ${replied}`).pipe(
+              Effect.map((last) => last?.ranOn ?? null),
             ),
           ),
         startedTurn: (threadId, turnId) =>

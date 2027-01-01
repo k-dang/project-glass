@@ -16,31 +16,25 @@ export const HANDOFF_CHARS = 64_000
 
 const INTRO_CHARS = 2_000
 
+type AskedTurn = Pick<Turn, "id" | "message" | "images" | "context" | "feedback">
+
 export interface UnseenTurns {
   readonly turns: Arr.NonEmptyReadonlyArray<Turn>
   readonly earlier: number
-  readonly first: Turn | null
+  readonly first: AskedTurn | null
 }
 
 const nameOf = ({ harness, model }: RanOn) =>
   `${harnessDefinitions[harness].name}${model === null ? "" : ` (${model})`}`
 
-const senderOf = ({ context }: Turn) => {
+const senderOf = ({ context }: AskedTurn) => {
   if (Predicate.isTagged(context, "AgentMessage")) return `Agent ${context.sender}`
 
   return Predicate.isTagged(context, "StartedByLead") ? `The Lead ${context.lead}` : "User"
 }
 
-const messageOf = (turn: Turn) =>
+const messageOf = (turn: AskedTurn) =>
   `${senderOf(turn)}: ${withoutLongMiddle(plainMessage(turn.message)) || "(no text)"}`
-
-const askedOf = (turn: Turn) => {
-  if (startedOnItsOwn(turn)) return "The agent went on by itself, without a message."
-
-  return Predicate.isTagged(turn.context, "Update")
-    ? "Glass sent the agent an Update on its Subscriptions or cut-off work."
-    : messageOf(turn)
-}
 
 const noteText = (note: FeedbackNote) =>
   Match.valueTags(note, {
@@ -49,10 +43,19 @@ const noteText = (note: FeedbackNote) =>
       `${Predicate.isTagged(page, "FilePage") ? page.path : page.url}: ${text}`,
   })
 
-const notesOf = ({ feedback }: Turn) =>
-  feedback.length === 0
-    ? []
-    : [withoutLongMiddle(`User's Feedback notes: ${feedback.map(noteText).join(" / ")}`)]
+const askedOf = (turn: AskedTurn) => {
+  if (startedOnItsOwn(turn)) return ["The agent went on by itself, without a message."]
+
+  if (Predicate.isTagged(turn.context, "Update"))
+    return ["Glass sent the agent an Update on its Subscriptions or cut-off work."]
+
+  const notes = turn.feedback.map(noteText).join(" / ")
+
+  return [
+    messageOf(turn),
+    ...(notes === "" ? [] : [withoutLongMiddle(`User's Feedback notes: ${notes}`)]),
+  ]
+}
 
 const endingText = (ending: TurnEnding) =>
   Match.valueTags(ending, {
@@ -80,7 +83,7 @@ const turnText = (turn: Turn, steps: ReadonlyArray<string>) =>
   [
     "",
     turn.ranOn === undefined ? "Turn" : `Turn on ${withoutBlockTags(nameOf(turn.ranOn))}`,
-    ...[askedOf(turn), ...notesOf(turn)].map(withoutBlockTags),
+    ...askedOf(turn).map(withoutBlockTags),
     ...steps,
     ...(turn.ended === null ? [] : [`Ended: ${withoutBlockTags(endingText(turn.ended.ending))}`]),
   ].join("\n")
@@ -117,13 +120,11 @@ export const handoffBlocks = (
   const firstMessage =
     first === null
       ? []
-      : ["", withoutBlockTags(`First message in this Thread, from ${messageOf(first)}`)]
+      : ["", "First message in this Thread:", ...askedOf(first).map(withoutBlockTags)]
 
   let room = HANDOFF_CHARS - INTRO_CHARS - firstMessage.join("\n").length
-  const last = newestText(newest, room)
-  const texts = [last]
-  let oldest = newest
-  room -= last.length
+  const texts = [newestText(newest, room)]
+  room -= texts.join("").length
 
   for (const turn of turns.slice(0, -1).toReversed()) {
     const text = turnText(turn, stepsOf(turn).steps)
@@ -132,10 +133,11 @@ export const handoffBlocks = (
     if (room < 0) break
 
     texts.unshift(text)
-    oldest = turn
   }
 
-  const leftOut = earlier + turns.length - texts.length
+  const skipped = turns.length - texts.length
+  const leftOut = earlier + skipped
+  const oldest = turns[skipped] ?? newest
 
   const from = turns.findLast(
     ({ ranOn }) => ranOn !== undefined && ranOn.harness !== harness,
