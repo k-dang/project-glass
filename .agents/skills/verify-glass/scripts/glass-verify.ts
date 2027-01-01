@@ -70,7 +70,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
 
   launch [--github real|fake] [--fake-mode ok|401|500|down|busy-500] [--no-credentials]
          [--real-agents] [--fail-backend-start] [--demo]
-         [--scenario everyday|empty|permission] [--scale <spec>] [--no-build] [--run <id>]
+         [--scenario everyday|empty|permission] [--scale <spec>] [--fresh] [--no-build] [--run <id>]
                                          build, start an isolated Glass, wait until ready
                                          every span the backend and agent host end goes to
                                          evidence/spans.jsonl

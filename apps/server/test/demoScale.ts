@@ -326,6 +326,8 @@ export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, 
         } else yield* copyTranscript(template, id, thread)
       }
 
+      let firstHeavy: { readonly id: string; readonly name: string } | undefined
+
       for (let thread = 1; thread <= scale.heavy; thread++) {
         const name = `heavy/transcript-${thread}`
         const id = newId(name)
@@ -340,10 +342,19 @@ export const seedScaledThreads = Effect.fnUntraced(function* (scale: FakeScale, 
           branch: null,
         })
 
-        yield* transcripts.save(
-          id,
-          transcriptOf(scale.turns, createdAt, TurnDone.make({}), heavyParts(name)),
-        )
+        if (firstHeavy === undefined) {
+          yield* transcripts.save(
+            id,
+            transcriptOf(scale.turns, createdAt, TurnDone.make({}), heavyParts(name)),
+          )
+          firstHeavy = { id, name }
+        } else {
+          yield* copyTranscript({ id: firstHeavy.id, thread }, id, thread)
+          yield* sql`
+            UPDATE thread_turn_part SET part = replace(part, ${firstHeavy.name}, ${name})
+            WHERE turn_id IN (SELECT id FROM thread_turn WHERE thread_id = ${id})
+          `
+        }
       }
     }),
   )
