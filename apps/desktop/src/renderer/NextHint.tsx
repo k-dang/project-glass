@@ -1,5 +1,4 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
-import { referenceText } from "@glass/contracts"
 import { useNavigate, useRouterState } from "@tanstack/react-router"
 import { Atom, type AtomRegistry } from "effect/reactivity"
 import { ArrowRight, Check, CornerDownRight } from "lucide-react"
@@ -17,7 +16,6 @@ import { minimisedAtom, selectedRequestAtom } from "./leadRequests"
 import {
   cursorAtom,
   followView,
-  isQueued,
   type NextItem,
   nextItemsAtom,
   type Place,
@@ -83,8 +81,6 @@ function useGoNext() {
         registry.set(requestedPaneAtom(place.threadId), "chat")
 
         return navigate({ to: "/threads/$threadId", params: { threadId: place.threadId } })
-      case "queue":
-        return navigate({ to: "/reviews/$owner/$repo/$number", params: place.ref })
       case "globalChat":
         showWaiting(globalChat.composerKey)
 
@@ -171,10 +167,8 @@ function useNext() {
   return { goNext, items }
 }
 
-const nameOf = ({ title, from, place }: NextItem) =>
-  place.in === "queue"
-    ? `Queue: ${referenceText(place.ref)} ${title}`
-    : [from, title].filter((part) => part !== null).join(": ")
+const nameOf = ({ title, from }: NextItem) =>
+  [from, title].filter((part) => part !== null).join(": ")
 
 export function NextHint() {
   const registry = useContext(RegistryContext)
@@ -194,7 +188,6 @@ export function NextHint() {
   }, [registry, hint])
 
   const next = last?.next === true ? upcoming : undefined
-  const asking = items.filter((item) => !isQueued(item)).length
 
   return (
     <output
@@ -215,7 +208,9 @@ export function NextHint() {
         >
           <ArrowRight aria-hidden className="size-3.5 shrink-0" />
           <span className="min-w-0 truncate text-foreground">{nameOf(next)}</span>
-          {asking > 1 && <span className="shrink-0 tabular-nums">{asking} waiting</span>}
+          {items.length > 1 && (
+            <span className="shrink-0 tabular-nums">{items.length} waiting</span>
+          )}
           <Kbd aria-hidden>{shortcutLabel(".")}</Kbd>
         </Button>
       )}

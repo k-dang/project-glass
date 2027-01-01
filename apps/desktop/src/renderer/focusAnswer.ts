@@ -15,8 +15,6 @@ const shownElement = (selector: string) =>
   [...document.querySelectorAll<HTMLElement>(selector)].find(isShown)
 
 const focusIn = (registry: AtomRegistry.AtomRegistry, place: Place) => {
-  if (place.in === "queue") return true
-
   const answers = answersOf(place)
 
   if (answers !== null) {

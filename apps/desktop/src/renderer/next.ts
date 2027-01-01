@@ -1,11 +1,4 @@
-import {
-  decisionSummary,
-  holdsTurn,
-  type NeedsYouItem,
-  type PullRequestRef,
-  referenceKey,
-  type Thread,
-} from "@glass/contracts"
+import { decisionSummary, holdsTurn, type NeedsYouItem, type Thread } from "@glass/contracts"
 import { DateTime, Equal, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { artifactViewAtom } from "./artifactView"
@@ -15,7 +8,6 @@ import { titleOf } from "./inboxItem"
 import { decisionView } from "./leadDecisions"
 import { askedKey, requestKey, selectedRequestAtom, startedThread } from "./leadRequests"
 import { isAboutNoThread, needsYouItemsAtom } from "./needsYou"
-import { savedQueueAtom } from "./queue"
 import { standingsAtom, unseenEndOf } from "./standing"
 import { threadsAtom } from "./threadsArea"
 
@@ -30,7 +22,6 @@ export type Place =
     }
   | { readonly in: "thread"; readonly threadId: string; readonly answers: string | null }
   | { readonly in: "globalChat" }
-  | { readonly in: "queue"; readonly ref: PullRequestRef }
 
 export interface NextItem {
   readonly key: string
@@ -105,7 +96,6 @@ const itemsNeeding = (
 
 export const nextItemsAtom = Atom.make((get): ReadonlyArray<NextItem> => {
   const threads = Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => nothing)
-  const queue = Option.getOrElse(AsyncResult.value(get(savedQueueAtom)), () => nothing)
   const standingOf = get(standingsAtom)
 
   const blocking = itemsOf(get(watchedInboxAtom)).flatMap((item): ReadonlyArray<NextItem> =>
@@ -152,28 +142,12 @@ export const nextItemsAtom = Atom.make((get): ReadonlyArray<NextItem> => {
       place: { in: "thread", threadId: thread.id, answers: null },
     }))
 
-  return [
-    ...blocking,
-    ...asks,
-    ...replies,
-    ...queue.map(({ pullRequest }): NextItem => ({
-      key: `queue-${referenceKey(pullRequest.ref)}`,
-      title: pullRequest.title,
-      from: "Queue",
-      place: { in: "queue", ref: pullRequest.ref },
-    })),
-  ]
+  return [...blocking, ...asks, ...replies]
 }).pipe(Atom.withEquality(Equal.asEquivalence()))
 
-export const isQueued = ({ place }: NextItem) => place.in === "queue"
-
-const isOnlyRead = ({ place }: NextItem) => place.in === "thread" && place.answers === null
-
-const isAnswerable = (item: NextItem) => !isQueued(item) && !isOnlyRead(item)
+const isAnswerable = ({ place }: NextItem) => answersOf(place) !== null
 
 export const answersOf = (place: Place): string | null => {
-  if (place.in === "queue") return null
-
   if (place.in === "globalChat") return globalChat.composerKey
 
   if (place.in === "lead") return place.card
@@ -222,9 +196,6 @@ export const viewedKeyAtom = Atom.family((path: string) =>
       if (place.in === "inbox") return path === "/inbox" && place.id === selected
 
       if (place.in === "checkIn") return path === `/inbox/check-ins/${place.id}`
-
-      if (place.in === "queue")
-        return path === `/reviews/${place.ref.owner}/${place.ref.repo}/${place.ref.number}`
 
       if (place.in === "thread") return path === `/threads/${place.threadId}`
 
