@@ -1,6 +1,7 @@
 import { RegistryContext, useAtomValue } from "@effect/atom-react"
 import type { PullRequest, PullRequestRef, PullRequestWorkspace } from "@glass/contracts"
 import { useNavigate } from "@tanstack/react-router"
+import { cn } from "cn"
 import { Option } from "effect"
 import { AsyncResult } from "effect/reactivity"
 import { FileDiff, Maximize2 } from "lucide-react"
@@ -31,9 +32,14 @@ import { ProblemAlert } from "./ProblemAlert"
 import { settledProblem } from "./problems"
 import { LineCounts, lineCountsOf } from "./LineCounts"
 import { useLivePullRequest } from "./liveStatus"
-import { useNoteMerged } from "./mergedPullRequests"
+import { useNoteState } from "./finishedPullRequests"
 import { plural } from "./plural"
-import { PullRequestStateIcon, ReloadPullRequest, StatusChips } from "./PullRequestStatus"
+import {
+  PullRequestStateIcon,
+  pullRequestStateTone,
+  ReloadPullRequest,
+  StatusChips,
+} from "./PullRequestStatus"
 import { currentWorkspaceAtom, preloadAtom, reloadPreloaded } from "./reviewsArea"
 import { useFullFiles } from "./useFullFiles"
 import type { WorkspaceFeedback } from "./workspaceFeedback"
@@ -48,9 +54,9 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; canWrite: 
   const problem = settledProblem(result)
   const preloaded = Option.getOrNull(AsyncResult.value(result))
   const loaded = preloaded === null ? null : (current ?? preloaded)
-  const { pullRequest, changed } = useLivePullRequest(loaded?.workspace ?? null)
+  const { pullRequest, status, changed } = useLivePullRequest(loaded?.workspace ?? null)
 
-  useNoteMerged(props.pullRequest, pullRequest?.state === "merged")
+  useNoteState(props.pullRequest, pullRequest?.state === "merged", status)
 
   return (
     <>
@@ -68,7 +74,7 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; canWrite: 
                     href={pullRequest.url}
                     target="_blank"
                     rel="noreferrer"
-                    className="shrink-0 text-added hover:underline"
+                    className={cn("shrink-0 hover:underline", pullRequestStateTone(pullRequest))}
                   >
                     #{number}
                   </a>

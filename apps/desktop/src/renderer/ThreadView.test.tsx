@@ -141,7 +141,7 @@ import { foundFilesAtom, NamedPathsKey } from "./ThreadFiles"
 import { BackgroundToolCalls } from "./toolCalls"
 import { PartView } from "./TurnParts"
 import { base, diff, seedGreeting } from "../../test/pullRequests"
-import { pullRequestRef, revision } from "../../test/workspace"
+import { pullRequestFields, pullRequestRef, revision } from "../../test/workspace"
 import { openWith } from "../../../server/test/openWith"
 
 const sentAt = DateTime.makeUnsafe("2026-10-26T12:00:00Z")
@@ -2258,26 +2258,33 @@ it("lists a Thread's PRs from the header under the most urgent status, and opens
   await waitFor(() => expect(screen.queryByRole("dialog", { name: "Pull requests" })).toBeNull())
 })
 
+const listedElsewhere = (state: ThreadPullRequest["state"], threadId = otherThread.id) =>
+  new ThreadPullRequest({
+    threadId,
+    ref: pullRequestRef,
+    url: pullRequestUrl,
+    title: "Greet the world",
+    state,
+  })
+
 it("marks a PR's tab as merged when another Thread's PR list says so, and keeps it after that Thread is removed", async () => {
   const merged = PullRequestMerged.make({ mergedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z") })
   const listMerged = Deferred.makeUnsafe<void>()
   const removeThread = Deferred.makeUnsafe<void>()
 
-  const listed = (state: ThreadPullRequest["state"]) =>
-    new ThreadPullRequest({
-      threadId: otherThread.id,
-      ref: new PullRequestRef({ owner: "octo-org", repo: "hello-world", number: 42 }),
-      url: pullRequestUrl,
-      title: "Greet the world",
-      state,
-    })
-
   const { user } = mount({
     seed: Effect.andThen(seedGreeting(), filedPullRequest),
     handlers: {
       WatchThreadPullRequests: () =>
-        Stream.make([listed(openWith("passing"))]).pipe(
-          Stream.concat(Stream.fromEffect(Effect.as(Deferred.await(listMerged), [listed(merged)]))),
+        Stream.make([listedElsewhere(openWith("passing"))]).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Effect.as(Deferred.await(listMerged), [
+                listedElsewhere(merged),
+                listedElsewhere(openWith("passing"), "thread-not-caught-up"),
+              ]),
+            ),
+          ),
           Stream.concat(
             Stream.fromEffect(
               Effect.as(Deferred.await(removeThread), [
@@ -2300,6 +2307,127 @@ it("marks a PR's tab as merged when another Thread's PR list says so, and keeps 
   Deferred.doneUnsafe(removeThread, Effect.void)
   await screen.findByRole("link", { name: "Open PR #264, checks passing" })
   expect(tab.title).toContain("merged")
+})
+
+const liveStatus = (state: "closed" | "open") => ({
+  status: new PullRequestStatus({ ...pullRequestFields, state }),
+  changed: false,
+})
+
+it("marks a PR's tab as closed once its pane loads it, and as open again when it is reopened", async () => {
+  const reopen = Deferred.makeUnsafe<void>()
+
+  const { user } = mount({
+    seed: Effect.andThen(seedGreeting(), filedPullRequest),
+    handlers: {
+      WatchPullRequestStatus: () =>
+        Stream.make(liveStatus("closed")).pipe(
+          Stream.concat(Stream.fromEffect(Effect.as(Deferred.await(reopen), liveStatus("open")))),
+          Stream.concat(Stream.never),
+        ),
+    },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const tab = await screen.findByRole("tab", { name: "#42", description: /closed$/ })
+
+  Deferred.doneUnsafe(reopen, Effect.void)
+  await waitFor(() => expect(tab.title).not.toContain("closed"))
+})
+
+it("follows another Thread's PR list as a PR closes and reopens", async () => {
+  const close = Deferred.makeUnsafe<void>()
+  const reopen = Deferred.makeUnsafe<void>()
+
+  const closed = PullRequestClosed.make({ closedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z") })
+
+  const { user } = mount({
+    seed: Effect.andThen(seedGreeting(), filedPullRequest),
+    handlers: {
+      WatchThreadPullRequests: () =>
+        Stream.make([listedElsewhere(openWith("passing"))]).pipe(
+          Stream.concat(
+            Stream.fromEffect(Effect.as(Deferred.await(close), [listedElsewhere(closed)])),
+          ),
+          Stream.concat(
+            Stream.fromEffect(
+              Effect.as(Deferred.await(reopen), [listedElsewhere(openWith("passing"))]),
+            ),
+          ),
+          Stream.concat(Stream.never),
+        ),
+    },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const tab = await screen.findByRole("tab", { name: "#42" })
+
+  Deferred.doneUnsafe(close, Effect.void)
+  await waitFor(() => expect(tab.title).toContain("closed"))
+
+  Deferred.doneUnsafe(reopen, Effect.void)
+  await waitFor(() => expect(tab.title).not.toContain("closed"))
+})
+
+it("keeps a PR's tab closed when its pane opens on an older copy that was still open", async () => {
+  const closed = PullRequestClosed.make({ closedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z") })
+
+  const { user } = mount({
+    seed: Effect.andThen(seedGreeting(), filedPullRequest),
+    handlers: {
+      WatchPullRequestStatus: () => Stream.never,
+      WatchThreadPullRequests: () =>
+        Stream.concat(Stream.succeed([listedElsewhere(closed)]), Stream.never),
+    },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const pane = await screen.findByRole("tabpanel", { name: "#42" })
+  await within(pane).findByLabelText("Open")
+
+  expect(screen.getByRole("tab", { name: "#42" }).title).toContain("closed")
+})
+
+it("marks a PR's tab as open when its pane hears so again after a PR list said closed", async () => {
+  const close = Deferred.makeUnsafe<void>()
+  const closed = PullRequestClosed.make({ closedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z") })
+
+  const { user } = mount({
+    seed: Effect.andThen(seedGreeting(), filedPullRequest),
+    handlers: {
+      WatchPullRequestStatus: () => Stream.concat(Stream.succeed(liveStatus("open")), Stream.never),
+      WatchThreadPullRequests: () =>
+        Stream.make([listedElsewhere(openWith("passing"))]).pipe(
+          Stream.concat(
+            Stream.fromEffect(Effect.as(Deferred.await(close), [listedElsewhere(closed)])),
+          ),
+          Stream.concat(Stream.never),
+        ),
+    },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const tab = await screen.findByRole("tab", { name: "#42" })
+  const pane = await screen.findByRole("tabpanel", { name: "#42" })
+  await within(pane).findByText("No conflicts")
+
+  await user.click(screen.getByRole("button", { name: "New tab" }))
+  Deferred.doneUnsafe(close, Effect.void)
+  await waitFor(() => expect(tab.title).toContain("closed"))
+
+  await user.click(tab)
+  await waitFor(() => expect(tab.title).not.toContain("closed"))
+})
+
+it("marks a PR's tab as merged from the loaded PR while its live status is missing", async () => {
+  const { user } = mount({
+    seed: Effect.andThen(seedGreeting({ state: "MERGED" }), filedPullRequest),
+    handlers: { WatchPullRequestStatus: () => Stream.never },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const tab = await screen.findByRole("tab", { name: "#42" })
+  await waitFor(() => expect(tab.title).toContain("merged"))
 })
 
 it("loads the Thread's PR again when its pane opens after the early load failed", async () => {

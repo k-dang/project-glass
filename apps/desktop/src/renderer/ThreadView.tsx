@@ -47,8 +47,7 @@ import { type PaneTab, TabbedSidePanel } from "./TabbedSidePanel"
 import { fileName } from "./fileName"
 import { ThreadSubscriptions } from "./ThreadSubscriptions"
 import { PullRequestPane } from "./PullRequestPane"
-import { useIsMerged } from "./mergedPullRequests"
-import { mergedLabel } from "./status"
+import { useFinishedState } from "./finishedPullRequests"
 import { type PaneChoice, PanePicker } from "./PanePicker"
 import { PreloadPullRequest } from "./preloadPullRequest"
 import {
@@ -231,7 +230,7 @@ const OpenThread = memo(function OpenThread(props: {
 
   const pullRequests = useThreadPullRequests(thread.id)
   const pullRequest = currentPullRequest(pullRequests)
-  const isMerged = useIsMerged()
+  const finishedState = useFinishedState()
 
   const sideChats = useAtomValue(sideChatsAtom(thread.id))
 
@@ -444,22 +443,27 @@ const OpenThread = memo(function OpenThread(props: {
             />
           ),
         }),
-        pullRequest: (tab) => ({
-          label: `#${tab.pullRequest.number}`,
-          ...(isMerged(tab.pullRequest)
-            ? {
-                hint: `${referenceText(tab.pullRequest)}, merged`,
-                icon: mergedLabel.icon,
-                tone: mergedLabel.tone,
-              }
-            : { hint: referenceText(tab.pullRequest), icon: GitPullRequest }),
-          content: (
-            <PullRequestPane
-              pullRequest={tab.pullRequest}
-              canWrite={!isGone(thread.sandbox?.reach)}
-            />
-          ),
-        }),
+        pullRequest: (tab) => {
+          const finished = finishedState(tab.pullRequest)
+          const reference = referenceText(tab.pullRequest)
+
+          return {
+            label: `#${tab.pullRequest.number}`,
+            ...(finished === undefined
+              ? { hint: reference, icon: GitPullRequest }
+              : {
+                  hint: `${reference}, ${finished.label.toLowerCase()}`,
+                  icon: finished.icon,
+                  tone: finished.tone,
+                }),
+            content: (
+              <PullRequestPane
+                pullRequest={tab.pullRequest}
+                canWrite={!isGone(thread.sandbox?.reach)}
+              />
+            ),
+          }
+        },
         sideChat: (tab) => {
           const sideChat = sideChats.find((listed) => listed.thread.id === tab.threadId)?.thread
 
