@@ -9,7 +9,7 @@ import {
 } from "@glass/contracts"
 import { DateTime, Effect, Predicate, Schema } from "effect"
 import { GlobalChatCaller } from "../src/mcp/McpCredentials"
-import type { FakeCheck, FakePullRequest } from "./fakePullRequest"
+import type { FakeCheck, FakePullRequest, FakePullRequestSeed } from "./fakePullRequest"
 import { connectMcp, decodeStructured } from "./mcpClient"
 import { glassCall, settled, type threadsFixture } from "./threadsFixture"
 import { threadWithPullRequest } from "./threadWithPullRequest"
@@ -86,6 +86,11 @@ export const running = (name: string): FakeCheck => ({
   status: "IN_PROGRESS",
 })
 
+export const checksRunning = {
+  checks: "PENDING",
+  checkContexts: [running("lint")],
+} satisfies Partial<FakePullRequestSeed>
+
 export const minutesFromNow = (minutes: number) =>
   DateTime.now.pipe(Effect.map((now) => DateTime.formatIso(DateTime.add(now, { minutes }))))
 
@@ -100,8 +105,7 @@ export const pass = (pullRequest: FakePullRequest) => {
 }
 
 export const rerun = (pullRequest: FakePullRequest) => {
-  pullRequest.checks = "PENDING"
-  pullRequest.checkContexts = [running("lint")]
+  Object.assign(pullRequest, checksRunning)
 }
 
 export const told = (turn: Turn | undefined) =>

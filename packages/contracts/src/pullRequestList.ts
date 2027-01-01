@@ -2,16 +2,12 @@ import { Schema } from "effect"
 import { ActivityLogError } from "./activity"
 import { ConnectionError, GitHubUnavailable } from "./connection"
 import { FollowedRepository } from "./followedRepository"
-import { PullRequestRef } from "./pullRequest"
+import { Checks, PullRequestRef } from "./pullRequest"
 import { SettingsError } from "./settings"
 
 export const PullRequestList = Schema.Literals(["needs-review", "my-prs", "reviewing"])
 
 export type PullRequestList = typeof PullRequestList.Type
-
-export const Checks = Schema.Literals(["passing", "failing", "running", "unavailable"])
-
-export type Checks = typeof Checks.Type
 
 export class PullRequestSummary extends Schema.Class<PullRequestSummary>("PullRequestSummary")({
   ref: PullRequestRef,

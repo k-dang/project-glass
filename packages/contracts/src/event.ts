@@ -1,5 +1,5 @@
 import { Schema, Struct } from "effect"
-import { PullRequestRef } from "./pullRequest"
+import { Checks, PullRequestRef } from "./pullRequest"
 import { AskedQuestion } from "./question"
 
 export class EventLogError extends Schema.TaggedError<EventLogError>()("EventLogError", {
@@ -86,9 +86,20 @@ const endedTurn = {
   endedAt: Schema.DateTimeUtcFromString,
 }
 
+export const OpenPullRequestChecks = Schema.Struct({
+  head: Schema.optionalKey(Schema.NullOr(Schema.String)),
+  pullRequest: PullRequestRef,
+  checks: Checks,
+})
+
+export type OpenPullRequestChecks = typeof OpenPullRequestChecks.Type
+
 export const ThreadFinishedEvent = Schema.TaggedStruct("ThreadFinished", {
   ...endedTurn,
   lastMessage: Schema.optionalKey(Schema.String),
+  openPullRequests: Schema.optionalKey(
+    Schema.Union([Schema.Array(OpenPullRequestChecks), Schema.Literal("unread")]),
+  ),
   planFor: Schema.optionalKey(
     Schema.String.annotate({
       description:

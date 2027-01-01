@@ -62,6 +62,7 @@ import {
   watchBackend,
 } from "./backend"
 import { changeOrToast } from "./changeOrToast"
+import { localStorageBooleanAtom } from "./localStorageBooleanAtom"
 import { problemOf } from "./problems"
 import { newThreadComposer, updateComposed, withAdded } from "./composer"
 import { showWhileSending, showWhileSendingQueued } from "./sentMessages"
@@ -76,7 +77,7 @@ export const threadsPanelOpenAtom = Atom.make(
 
 export const renamingThreadAtom = Atom.make<string | null>(null)
 
-export const threadDetailsPinnedAtom = Atom.make(true).pipe(Atom.keepAlive)
+export const threadDetailsPinnedAtom = localStorageBooleanAtom("glass.threadDetailsPinned", true)
 
 export const workingOpenAtom = Atom.make(false).pipe(Atom.keepAlive)
 
@@ -442,7 +443,7 @@ export const agentModelsAtom = (harness: AgentHarness, key: string) =>
 class NewThreadOf extends Data.Class<{
   readonly harness: AgentHarness
   readonly place: string
-  readonly repository: ThreadRepository
+  readonly repository: ThreadRepository | null
   readonly localSkills: boolean
 }> {}
 
@@ -479,7 +480,7 @@ const newThreadCommandsFamily = Atom.family((newThread: NewThreadOf) =>
 export const newThreadCommandsAtom = (
   harness: AgentHarness,
   place: string,
-  repository: ThreadRepository,
+  repository: ThreadRepository | null,
   localSkills: boolean,
 ) => newThreadCommandsFamily(new NewThreadOf({ harness, place, repository, localSkills }))
 

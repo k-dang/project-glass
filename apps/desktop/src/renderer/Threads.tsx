@@ -9,6 +9,7 @@ import {
   type FailedRemoval,
   harnessDefinitions,
   type Thread,
+  type ThreadStart,
   isGone,
   isOutOfReach,
   type PlaceTag,
@@ -118,7 +119,6 @@ import { Mark } from "./leadMark"
 import {
   isBusy,
   markerOf,
-  pullRequestOpenLook,
   StandingIcon,
   standingsAtom,
   threadsWithStandingAtom,
@@ -640,7 +640,7 @@ function FoldedSection(props: {
     >
       <div data-shift-key={`section:${props.name}`} className="group/section relative">
         <h2>
-          <CollapsibleTrigger className="group/trigger flex w-full items-center gap-1.5 rounded-sm px-2 py-1 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+          <CollapsibleTrigger className="group/trigger flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-100 ease-out group-hover/section:bg-foreground/5 group-hover/section:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
             {props.name}
             <span
               className={cn(
@@ -692,7 +692,7 @@ function SettledSection(props: {
             disabled={removing}
             onClick={() => setRemoval({ threads })}
             className={cn(
-              "absolute inset-y-0 right-5.5 my-auto group-hover/section:opacity-100 focus-visible:opacity-100",
+              "absolute inset-y-0 right-5.5 my-auto text-muted-foreground hover:bg-foreground/10 dark:hover:bg-foreground/10 group-hover/section:opacity-100 focus-visible:opacity-100",
               removing ? "disabled:opacity-100" : "opacity-0",
             )}
           >
@@ -842,19 +842,15 @@ function LeadRow(
   )
 
   const counts = [
-    { count: needing, text: `${needing} waiting on you`, look: waitingLook },
-    { count: working, text: `${working} working`, look: workingLook },
-    {
-      count: openPullRequests,
-      text: plural(openPullRequests, "open PR"),
-      look: pullRequestOpenLook,
-    },
+    { count: needing, text: `${needing} waiting on you` },
+    { count: working, text: `${working} working` },
+    { count: openPullRequests, text: plural(openPullRequests, "open PR") },
   ].filter(({ count }) => count > 0)
 
   const ownMarker =
     marker === waitingLook || (needing > 0 && marker === turnEndingLooks.Done) ? null : marker
 
-  const look = ownMarker ?? counts[0]?.look ?? null
+  const look = needing > 0 ? waitingLook : marker
 
   const fold = () =>
     setFolded((current) => {
@@ -950,14 +946,22 @@ const StartedRow = memo(function StartedRow(props: ThreadPosition & { thread: Th
   )
 })
 
-function Origin(props: { id?: string; baseBranch: string | null }) {
-  const Icon = props.baseBranch === null ? Folder : GitBranch
+const originOf = (from: ThreadStart | null) => {
+  if (from === null) return { Icon: Folder, text: "in a folder of its own" }
+
+  return isLocalFolder(from)
+    ? { Icon: Folder, text: "in your folder" }
+    : { Icon: GitBranch, text: `from ${from.baseBranch}` }
+}
+
+function Origin(props: { id?: string; from: ThreadStart | null }) {
+  const { Icon, text } = originOf(props.from)
 
   return (
     <>
       <Icon aria-hidden className="size-3.5 shrink-0" />
       <span id={props.id} className="min-w-0 flex-1 truncate">
-        {props.baseBranch === null ? "in your folder" : `from ${props.baseBranch}`}
+        {text}
       </span>
     </>
   )
@@ -965,6 +969,7 @@ function Origin(props: { id?: string; baseBranch: string | null }) {
 
 function StartingRow(props: { starting: StartingThread }) {
   const { startId, input } = props.starting
+  const from = input.checkout
   const arrival = useArrival<HTMLLIElement>(true)
 
   return (
@@ -977,9 +982,7 @@ function StartingRow(props: { starting: StartingThread }) {
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
         <FolderGit2 aria-hidden className="size-3.5 shrink-0" />
         <span className="min-w-0 flex-1 truncate">
-          {repositoryName(
-            isLocalFolder(input.checkout) ? input.checkout : input.checkout.repository,
-          )}
+          {repositoryName(from && (isLocalFolder(from) ? from : from.repository))}
         </span>
         <span
           className={cn(
@@ -998,7 +1001,7 @@ function StartingRow(props: { starting: StartingThread }) {
         {readableText(input.message)}
       </span>
       <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <Origin baseBranch={isLocalFolder(input.checkout) ? null : input.checkout.baseBranch} />
+        <Origin from={from} />
         <AgentHarnessIcon harness={input.harness} className="size-3 shrink-0" />
         <span className="sr-only">{harnessDefinitions[input.harness].name}</span>
       </span>
@@ -1113,7 +1116,7 @@ const ThreadRow = memo(function ThreadRow(
         />
         <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
           {sandboxText === null ? (
-            <Origin id={originId} baseBranch={thread.checkout?.baseBranch ?? null} />
+            <Origin id={originId} from={thread.usersFolder ?? thread.checkout} />
           ) : (
             <span
               id={originId}

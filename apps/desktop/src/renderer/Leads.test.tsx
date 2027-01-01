@@ -176,6 +176,9 @@ const agentHost = {
   WatchNeedsYou: () => waitingOn(asking),
 }
 
+const leadIcon = (leads: HTMLElement, name: string) =>
+  within(leads).getByRole("link", { name }).parentElement?.querySelector(":scope > svg") ?? null
+
 it("lists Leads apart, each with its mark, name and Threads waiting on you, its Threads nested and foldable", async () => {
   const { user } = mount({ seed: itsThreads, handlers: agentHost }, "/threads")
 
@@ -186,6 +189,7 @@ it("lists Leads apart, each with its mark, name and Threads waiting on you, its 
       description: "1 waiting on you · 1 working",
     }),
   ).toBeTruthy()
+  expect(leadIcon(leads, "Desktop")?.classList).toContain("text-modified")
 
   const nested = within(leads).getByRole("list", { name: "Threads of Desktop" })
   expect(
@@ -275,9 +279,41 @@ it("marks a Lead by its own Thread's state, counting its own Question and the De
   expect(
     await within(leads).findByRole("link", { name: "Server", description: "Working" }),
   ).toBeTruthy()
+  expect(leadIcon(leads, "Server")?.classList).toContain("text-info")
   expect(
     await within(leads).findByRole("link", { name: "Docs", description: "Finished" }),
   ).toBeTruthy()
+})
+
+it.each([
+  ["working", StandingWorking.make({})],
+  [
+    "failed",
+    StandingIdle.make({
+      ended: { at: since, ending: TurnFailed.make({ reason: "It broke." }) },
+      unseen: true,
+    }),
+  ],
+])("marks a %s Lead as waiting on you while one of its Threads asks", async (_, standing) => {
+  mount(
+    {
+      seed: itsThreads,
+      handlers: {
+        WatchThreadStandings: () =>
+          Stream.make([
+            standingOf(lead, standing),
+            standingOf(asking, StandingWaiting.make({})),
+            standingOf(working, idle),
+          ]),
+        WatchNeedsYou: () => waitingOn(asking),
+      },
+    },
+    "/threads",
+  )
+
+  const leads = await screen.findByRole("region", { name: "Leads" })
+  await within(leads).findByRole("link", { name: lead.name, description: /1 waiting on you$/ })
+  expect(leadIcon(leads, lead.name)?.classList).toContain("text-modified")
 })
 
 it("keeps showing a Lead's Thread whose last Turn failed as Failed once that ending is seen", async () => {
@@ -1004,7 +1040,7 @@ const pullRequestOf = (
     state,
   })
 
-it("lists a Lead's PRs with what GitHub says of each, open ones first, and groups the Threads that have one, asking nothing of you", async () => {
+it("lists a Lead's PRs with what GitHub says of each, open ones first, and its Threads by their own status, asking nothing of you", async () => {
   const pullRequests = [
     pullRequestOf(asking.id, 510, "Drop the old list", PullRequestMerged.make({ mergedAt: since })),
     pullRequestOf(asking.id, 511, "Rename a Schedule", openWith("passing")),
@@ -1031,9 +1067,9 @@ it("lists a Lead's PRs with what GitHub says of each, open ones first, and group
   )
 
   const pane = await screen.findByRole("tabpanel", { name: "Lead" })
-  const open = within(await within(pane).findByRole("region", { name: "Open PRs" }))
-  await open.findByRole("link", { name: /schedule-note.*#511 Checks passing/ })
-  expect(open.getByRole("link", { name: /schedule-list.*#512 Thread still working/ })).toBeTruthy()
+  const inProgress = within(await within(pane).findByRole("region", { name: "In progress" }))
+  await inProgress.findByRole("link", { name: /^agent\/schedule-note PR open/ })
+  expect(inProgress.getByRole("link", { name: /^agent\/schedule-list Working/ })).toBeTruthy()
 
   expect(within(pane).queryByRole("region", { name: "Needs you" })).toBeNull()
   expect(screen.queryByRole("region", { name: "Lead requests" })).toBeNull()
@@ -1046,6 +1082,7 @@ it("lists a Lead's PRs with what GitHub says of each, open ones first, and group
       description: "1 working · 4 open PRs",
     }),
   ).toBeTruthy()
+  expect(leadIcon(leads, lead.name)).toBeNull()
 
   await openPage(user, pane, "Pull requests")
   const page = await within(pane).findByRole("list", { name: "Pull requests" })

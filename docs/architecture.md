@@ -57,7 +57,7 @@ agent takes. The side chat works in its Thread's folder and is removed with it.
 files, and deletes its rows. Every step is safe to repeat, so a removal that Glass quit in the middle of runs again at the
 next launch. Deleting the files is slow, so Glass saves a new path beside it, `<folder>.removed-…`, renames the folder to it, and deletes
 it in the background; whatever paths are still saved at the next launch, it deletes then. The user's own folder is never
-deleted.
+deleted, nor is the folder Glass made for a Thread without a repository, unless the Thread is a Lead.
 
 Code: [`turnState.ts`](../apps/server/src/turnState.ts), [`LocalAgentHost.ts`](../apps/server/src/LocalAgentHost.ts),
 [`Sandboxes.ts`](../apps/server/src/Sandboxes.ts), [`protocol.ts`](../apps/server/src/agentHost/protocol.ts),
@@ -83,14 +83,15 @@ Code: [`glassTools.ts`](../apps/server/src/mcp/glassTools.ts), [`toolAudience.ts
 
 ![Sources write Events to one log, and Subscriptions tell Threads and Leads about them in Updates](architecture/events.svg)
 
-| Subject          | Subscribed by                                           | Ends when                                  |
-| ---------------- | ------------------------------------------------------- | ------------------------------------------ |
-| A PR             | The agent, or the user with the toggle on a Thread's PR | The PR merges or closes, or Glass gives up |
-| A started Thread | Glass, for the Thread that started or messaged it       | The Thread is removed                      |
-| A messaged Lead  | Glass, for the Thread that messaged it                  | The Lead replies                           |
-| A set time       | The agent, while it carries out a message               | It comes due once, or someone ends it      |
+| Subject          | Subscribed by                                                                                         | Ends when                                  |
+| ---------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| A PR             | Glass, for the Thread that opened it when a Lead started that Thread; the agent; or the user's toggle | The PR merges or closes, or Glass gives up |
+| A started Thread | Glass, for the Thread that started or messaged it                                                     | The Thread is removed                      |
+| A messaged Lead  | Glass, for the Thread that messaged it                                                                | The Lead replies                           |
+| A set time       | The agent, while it carries out a message                                                             | It comes due once, or someone ends it      |
 
-An agent or the user can end any of them early. Glass gives up on a PR after too many Updates in a row without
+An agent or the user can end any of them early. Glass subscribes a Thread to its PR only once, when it first saves the PR
+as that Thread's, so a Subscription someone ended stays off. Glass gives up on a PR after too many Updates in a row without
 a word from the user, and the last one says so. A Settled Thread
 hears only that a PR it follows merged or closed, and a Settled Lead hears nothing. The Global chat has no Subscriptions: it works only when the user
 writes to it.
@@ -111,6 +112,11 @@ Work that has to wait is in the Lead's Notes.
   withdraws it, or you or the Lead settle the Thread it is about. A merge that settles the Thread leaves it for the Lead to
   withdraw. You discuss a Plan with that Thread, and the Lead isn't woken until you approve it. Approving it settles that
   Thread.
+- **A Thread finishes with an open PR.** Glass tells the Lead once the PR's checks have ended, or after 15 minutes if they
+  still run or Glass couldn't read them. The Thread is subscribed to its PR and the Lead isn't, so failed checks go to
+  the Thread first. The Lead hears once the Thread has worked on them, or at once when the Thread won't hear of them, such
+  as after Glass gave up or you turned its Subscription off. If they still fail, the Lead can send the PR back without
+  telling you.
 - **The Lead has reviewed a PR.** It tells you in its chat. Glass keeps no record of the review.
 - **You merge the PR.** That settles its Thread, unless it has another PR open. The Lead hears of every merge in an
   Update, so it can start what waited for it.

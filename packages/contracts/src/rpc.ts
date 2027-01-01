@@ -577,7 +577,7 @@ export class GlassRpcs extends RpcGroup.make(
     payload: {
       harness: AgentHarness,
       place: ThreadPlace,
-      repository: ThreadRepository,
+      repository: Schema.NullOr(ThreadRepository),
       localSkills: Schema.Boolean,
     },
     success: Schema.Array(AgentCommand),

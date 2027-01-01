@@ -13,7 +13,15 @@ import {
 import { cn } from "cn"
 import { Array as Arr, type Equivalence, Match, Predicate } from "effect"
 import { Bot, Brain, Layers, LoaderCircle, Wrench } from "lucide-react"
-import { type ComponentProps, memo, type ReactNode, use, useContext, useState } from "react"
+import {
+  type ComponentProps,
+  createContext,
+  memo,
+  type ReactNode,
+  use,
+  useContext,
+  useState,
+} from "react"
 import {
   type Components,
   defaultComponents,
@@ -181,7 +189,7 @@ const toolStatus = {
   done: { label: "Done", line: undefined, standing: "done" },
   failed: { label: "Failed", line: "error", standing: "failed" },
   stopped: { label: "Stopped", line: undefined, standing: "stopped" },
-  background: { label: "Running in the background", line: "running", standing: "running" },
+  background: { label: "Running in the background", line: undefined, standing: "running" },
 } as const
 
 const standingOf = (call: typeof ToolCallPart.Type, inBackground: ReadonlySet<string>) =>
@@ -233,15 +241,10 @@ const partGroups: Record<
   {
     readonly icon: ReactNode
     readonly title: (parts: ReadonlyArray<TurnPart>, inBackground: ReadonlySet<string>) => string
-    readonly running: (call: typeof ToolCallPart.Type, inBackground: ReadonlySet<string>) => boolean
   }
 > = {
-  steps: { icon: <Layers />, title: stepsTitle, running: () => false },
-  subagents: {
-    icon: <Bot />,
-    title: subagentsTitle,
-    running: (call, inBackground) => standingOf(call, inBackground) === "running",
-  },
+  steps: { icon: <Layers />, title: stepsTitle },
+  subagents: { icon: <Bot />, title: subagentsTitle },
 }
 
 const usePartKind = () => {
@@ -284,6 +287,8 @@ export function TurnParts(props: {
   )
 }
 
+const Still = createContext(false)
+
 const workingIcon = <LoaderCircle className="animate-spin" />
 
 function WorkingLine(props: { title: string }) {
@@ -306,12 +311,12 @@ function GroupedParts(props: {
   const kindOf = usePartKind()
   const runs = groupParts(props.items, kindOf)
   const last = runs.at(-1)
-  const workingSteps = props.working !== undefined && last?.kind === "steps" ? last : undefined
+  const workingGroup = props.working !== undefined && last?.kind !== null ? last : undefined
 
   const shown = runs.map((run) => {
     const [first, ...rest] = run.kind === null ? [run.item] : run.items
 
-    if (run.kind === null || (rest.length === 0 && run !== workingSteps))
+    if (run.kind === null || (rest.length === 0 && run !== workingGroup))
       return (
         <PartView
           key={first.index}
@@ -328,18 +333,18 @@ function GroupedParts(props: {
         kind={run.kind}
         items={run.items}
         eagerMarkdown={props.eagerMarkdown}
-        working={run === workingSteps ? props.working : undefined}
+        working={run === workingGroup ? props.working : undefined}
       />
     )
   })
 
   return (
-    <>
+    <Still value={props.working === undefined}>
       {shown}
-      {props.working !== undefined && workingSteps === undefined && (
+      {props.working !== undefined && workingGroup === undefined && (
         <WorkingLine title={props.working} />
       )}
-    </>
+    </Still>
   )
 }
 
@@ -357,15 +362,11 @@ const PartGroup = memo(
     const source = hasDoneToolCall(parts) ? calls : emptyBackgroundToolCallsAtom
     const title = useAtomValue(source, (inBackground) => group.title(parts, inBackground))
 
-    const running = useAtomValue(source, (inBackground) =>
-      toolCallsOf(parts).some((call) => group.running(call, inBackground)),
-    )
-
     return (
       <Trace>
         <TraceCollapsible>
           <TraceCollapsibleTrigger>
-            <TraceLine status={running || working !== undefined ? "running" : undefined}>
+            <TraceLine status={working === undefined ? undefined : "running"}>
               <TraceIcon>{working === undefined ? group.icon : workingIcon}</TraceIcon>
               <TraceTitle>{working === undefined ? title : `${working} · ${title}`}</TraceTitle>
             </TraceLine>
@@ -578,13 +579,29 @@ export function ThreadMarkdown(props: {
   )
 }
 
+export const agentMessagePreview = (message: string, images: ReadonlyArray<Image>) =>
+  firstParagraph(message, "first-block") || (images.length > 0 ? "Image" : "")
+
+export function AgentMessageBody(props: { message: string; images: ReadonlyArray<Image> }) {
+  return (
+    <>
+      <AttachedImages images={props.images} />
+      {props.message !== "" && (
+        <FileLinks value={null}>
+          <ThreadMarkdown text={props.message} leadText />
+        </FileLinks>
+      )}
+    </>
+  )
+}
+
 export function MessageFromAgent(props: {
   label: string | undefined
   message: string
   images: ReadonlyArray<Image>
 }) {
   const { label, message, images } = props
-  const preview = firstParagraph(message, "first-block") || (images.length > 0 ? "Image" : "")
+  const preview = agentMessagePreview(message, images)
 
   return (
     <TraceCollapsible className="text-sm">
@@ -597,12 +614,7 @@ export function MessageFromAgent(props: {
         )}
       </TraceCollapsibleTrigger>
       <TraceCollapsibleContent className="flex flex-col gap-2.5 text-foreground">
-        <AttachedImages images={images} />
-        {message !== "" && (
-          <FileLinks value={null}>
-            <ThreadMarkdown text={message} leadText />
-          </FileLinks>
-        )}
+        <AgentMessageBody message={message} images={images} />
       </TraceCollapsibleContent>
     </TraceCollapsible>
   )
@@ -616,18 +628,20 @@ function ToolCallPartView(props: {
   const { call } = props
   const toolCallView = useToolCallView()
   const inBackground = useToolCallInBackground(call)
+  const still = use(Still)
   const shown = toolCallView(call)
 
   if (shown !== null) return shown
 
   const shownStatus = inBackground ? "background" : call.status
   const status = toolStatus[shownStatus]
+  const line = still && status.line === "running" ? undefined : status.line
 
   return (
     <Trace>
       <TraceCollapsible>
         <TraceCollapsibleTrigger>
-          <TraceLine status={status.line}>
+          <TraceLine status={line}>
             <TraceIcon>
               <Wrench />
             </TraceIcon>

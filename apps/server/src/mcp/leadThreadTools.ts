@@ -39,7 +39,7 @@ const PresentPlan = Tool.make(PRESENT_PLAN_TOOL, {
   parameters: Schema.Struct({
     doc: Schema.String.annotate({
       description:
-        "The name, without .md, of the Doc that holds the whole plan, saved with save_glass_doc.",
+        "The name, without .md, of the Doc that holds the whole plan, saved with save_glass_doc: what it recommends, the questions only the user can answer with what each option gains and costs, the steps, what it settled itself, what stays untouched, and the risks, in enough detail for an agent that sees only the Doc to build it.",
     }),
     plan: Plan.annotate({
       description:

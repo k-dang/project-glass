@@ -728,7 +728,9 @@ export class Sandboxes extends Context.Service<
           }),
           place: Effect.fnUntraced(function* (_threadId, from) {
             if (from === null)
-              return yield* new ThreadError({ message: "A Lead in a Sandbox needs a repository." })
+              return yield* new ThreadError({
+                message: "A Thread in a Sandbox needs a repository.",
+              })
 
             const { repository } = yield* githubStart(from)
 

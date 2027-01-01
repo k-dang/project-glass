@@ -3,8 +3,9 @@
 A desktop work hub for reviewing GitHub pull requests and working with coding agents.
 
 - **Single user**: Kevin is Glass's only user, with one install and no releases. A migration only has to carry his one database forward; backward-compatibility shims and tests for already-run migrations protect nobody.
+- **What Glass should and shouldn't become** is in [`STRATEGY.md`](STRATEGY.md). Read it before proposing or designing a feature.
 - **Domain words** come from [`GLOSSARY.md`](GLOSSARY.md); use them in code, UI copy, and specs.
-- **Decisions** are recorded in [`docs/adr/`](docs/adr/). Check there before changing a design. Edit an ADR in place only when the decision itself changes; new behavior doesn't belong in one. Follow the format in [`docs/README.md`](docs/README.md#writing-an-adr), even when a skill gives another.
+- **Decisions** are recorded in [`docs/adr/`](docs/adr/). Check there before changing a design. Before writing or editing one, read [`docs/README.md`](docs/README.md#writing-an-adr); its format wins over any skill's.
 - **How the parts work** is drawn in [`docs/architecture.md`](docs/architecture.md). When you move a box or an arrow in one of its pictures, update it in the same PR.
 
 ## Comments
@@ -16,14 +17,6 @@ A desktop work hub for reviewing GitHub pull requests and working with coding ag
 The repo uses Effect 4, whose APIs differ from the Effect 3 most examples show (`effect/rpc`, `effect/http`, `effect/process` subpaths; `Context.Service`). Read the installed source and its `AGENTS.md` and `ai-docs/` under `node_modules/.pnpm/effect@*/node_modules/effect/` as the truth.
 
 - Expected failures are tagged errors in the error channel; services stay transport-agnostic and RPC handlers stay thin (`apps/server/src/handlers.ts`).
-
-## ui-sdk
-
-Before using ui-sdk (`@ui-sdk/react`, `@ui-sdk/core` in `apps/desktop`), read `apps/desktop/node_modules/@ui-sdk/react/docs/llms.txt`. To build a new component, also search `docs/core.md` there by heading, and read `docs/rendering.md` next to it.
-
-- Renderer font sizes come from the theme scale (`text-2xs`, `text-xs`, `text-sm`, …); when none fits, add a `--text-*` token to `@theme inline` in `apps/desktop/src/renderer/styles.css` instead of an arbitrary `text-[Npx]` (`glass/text-sizes` rejects those).
-- Build renderer controls from the `components/ui` parts, not raw elements: a pressed control is `Toggle`, a fold is `CollapsibleTrigger`, and a clickable row, card or inline link is `<Button variant="bare">` with its own classes (`glass/shared-buttons` rejects a raw `<button>`).
-- Don't put `:has()` on the parent of a `*` or `:not()` selector: Chromium then restyles the whole page each time any element is inserted. Tailwind's `group-has-*` compiles to that (`glass/group-has` rejects it). Style from a prop or an `in-*` variant, or add a flat `@custom-variant` like `row-action-focused` in `styles.css`.
 
 ## Gotchas
 
@@ -41,4 +34,4 @@ Before using ui-sdk (`@ui-sdk/react`, `@ui-sdk/core` in `apps/desktop`), read `a
 - When what Glass sends an agent changes, or a pinned agent version moves, re-record with `pnpm --filter @glass/server record:sessions` or `record:runners`. They use Kevin's logins and cost a few cents.
 - Vitest shuffles test order. Before calling a failure flaky, rerun with the printed `--sequence.seed`; a test that fails on that seed or alone with `-t` depends on an earlier test, so fix it.
 - Server test files share worker processes, so module state outlives a file. Undo what a test changes. `vi.stubEnv` is undone for you (`apps/server/test/restoreEnv.ts`). In a shared test helper, a top-level `afterEach` registers only for the first file that imports it, so put it in a setup file.
-- When a test turns out flaky (fails, then passes on a quick rerun with no code change), skip it so it stops blocking work, put a one-line `// Flaky: <what you saw>` comment above it, and list it in [`docs/flaky-tests.md`](docs/flaky-tests.md).
+- When a test turns out flaky (fails, then passes on a quick rerun with no code change), skip and record it as [`docs/flaky-tests.md`](docs/flaky-tests.md) says.

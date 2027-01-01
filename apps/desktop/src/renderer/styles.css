@@ -704,7 +704,7 @@
   & > :not(:has([data-slot="lead-dock"])),
   & > [data-slot="message-box"] > * > :not(:has([data-slot="lead-dock"])),
   & [data-slot="lead-dock"] ~ * {
-    border-radius: var(--radius-lg);
+    border-radius: var(--radius-2xl);
     background-color: var(--background);
     /* Fills the gap below each part, so no line of chat shows between it and the dock. */
     box-shadow: 0 0.5rem var(--background);
@@ -793,6 +793,10 @@
 
 .title-strip :is(a, button, input, select, textarea, [role="button"], [tabindex]) {
   app-region: no-drag;
+}
+
+.title-strip [role="tooltip"] {
+  app-region: initial;
 }
 
 .title-strip-clear-controls {

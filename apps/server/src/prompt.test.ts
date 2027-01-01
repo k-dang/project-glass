@@ -570,6 +570,35 @@ it("tells a Lead a finished Thread's last message, without letting it close its 
   )
 })
 
+it.each([
+  ["passing", "The checks on its PR glass-demo/greeter#7 passed."],
+  ["failing", "Checks failed on its PR glass-demo/greeter#7."],
+  [
+    "running",
+    "Checks still run on its PR glass-demo/greeter#7. Glass stopped waiting for them and tells you about them again only if one fails.",
+  ],
+  ["unavailable", "Glass found no checks on its PR glass-demo/greeter#7."],
+] as const)("tells a Lead that a finished Thread's checks are %s", (checks, line) => {
+  const pullRequest = new PullRequestRef({ owner: "glass-demo", repo: "greeter", number: 7 })
+
+  assert.include(
+    finishedUpdate(
+      ThreadFinishedEvent.make({ ...finished, openPullRequests: [{ pullRequest, checks }] }),
+    ),
+    `finished its Turn.\n${line}`,
+  )
+})
+
+it("tells a Lead to look at a finished Thread's checks when Glass couldn't read them, and only then", () => {
+  const line = "Glass couldn't read the checks on this Thread's PR"
+
+  assert.include(
+    finishedUpdate(ThreadFinishedEvent.make({ ...finished, openPullRequests: "unread" })),
+    line,
+  )
+  assert.notInclude(finishedUpdate(ThreadFinishedEvent.make(finished)), line)
+})
+
 it("tells a Lead how to read a last message that was cut short, and only then", () => {
   const howToRead =
     "call read_thread_transcript with threadId t1 and turns 1. It is in the Turn whose endedAt is 2026-12-03T00:00:00.000Z: if you get a newer Turn, call it again with that Turn's id as before."

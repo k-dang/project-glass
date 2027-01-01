@@ -1,5 +1,5 @@
 import { RegistryContext, useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
-import { decisionSummary, type Note, type PullRequestRef, referenceKey } from "@glass/contracts"
+import { decisionSummary, type Note, referenceKey } from "@glass/contracts"
 import { Link } from "@tanstack/react-router"
 import { TabsIndicator, TabsList, TabsTab } from "@ui-sdk/react/tabs"
 import { cn } from "cn"
@@ -45,7 +45,7 @@ interface LeadWork {
   readonly notes: ReadonlyArray<Note>
 }
 
-const groupOrder: ReadonlyArray<LeadThreadGroup> = ["Open PRs", "In progress", "Settled"]
+const groupOrder: ReadonlyArray<LeadThreadGroup> = ["In progress", "Settled"]
 
 function PullRequestLine(props: { pullRequest: LeadPullRequest; name: string }) {
   const { ref, title, status } = props.pullRequest
@@ -145,8 +145,7 @@ function NeedsYou({ lead }: LeadWork) {
   )
 }
 
-function ThreadRow(props: { grouped: GroupedThread; nameOf: (ref: PullRequestRef) => string }) {
-  const { thread, group, pullRequests } = props.grouped
+function ThreadRow({ thread, group }: GroupedThread) {
   const ownLook = useAtomValue(standingLooksAtom, (lookOf) => lookOf(thread.id))
   const busy = useAtomValue(busyThreadsAtom, (ids) => ids.has(thread.id))
   const look = busy ? workingLook : ownLook
@@ -164,15 +163,7 @@ function ThreadRow(props: { grouped: GroupedThread; nameOf: (ref: PullRequestRef
         >
           {thread.name}
         </span>
-        <span className="flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground tabular-nums">
-          {pullRequests.length === 0 && <span className="break-words">{look.label}</span>}
-          {pullRequests.map(({ ref, status }) => (
-            <span key={referenceKey(ref)} className="flex items-center gap-1">
-              <StatusIcon status={status} className="size-3 shrink-0" />
-              {props.nameOf(ref)} {status.label}
-            </span>
-          ))}
-        </span>
+        <span className="text-xs text-muted-foreground">{look.label}</span>
       </span>
       <Age at={thread.createdAt} className="shrink-0 text-xs text-muted-foreground tabular-nums" />
     </Link>
@@ -187,7 +178,6 @@ function ThreadsPage(props: LeadWork) {
   const { lead } = props
   const grouped = useAtomValue(groupedThreadsAtom(lead.id))
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
-  const nameOf = usePullRequestLabel(lead.id)
 
   return (
     <>
@@ -200,7 +190,7 @@ function ThreadsPage(props: LeadWork) {
             <Group key={group} label={group} count={listed.length}>
               {listed.map((row) => (
                 <li key={row.thread.id}>
-                  <ThreadRow grouped={row} nameOf={nameOf} />
+                  <ThreadRow {...row} />
                 </li>
               ))}
             </Group>
@@ -210,7 +200,7 @@ function ThreadsPage(props: LeadWork) {
       {grouped.length === 0 && asks.length === 0 && (
         <Empty>No Threads yet. Message {lead.name} with what you want done.</Empty>
       )}
-      <SettleRow lead={lead} />
+      <SettleLeadButton lead={lead} />
     </>
   )
 }
@@ -287,16 +277,17 @@ function PageTabs(props: {
       <TabsIndicator
         onTransitionEnd={() => setSlidTo(null)}
         className={cn(
-          "pointer-events-none absolute bottom-0 left-0 h-0.5 w-px origin-left transform-[translateX(calc(var(--active-tab-left)+var(--tab-inset)))_scaleX(calc((var(--active-tab-width)-2*var(--tab-inset))/1px))] bg-foreground",
+          "pointer-events-none absolute bottom-0 left-[calc(var(--active-tab-left)+var(--tab-inset))] h-0.5 w-[calc(var(--active-tab-width)-2*var(--tab-inset))] bg-foreground",
+          // WARNING: Sliding with transform runs on Chromium's compositor, which leaves white specks behind when another click cuts the slide short.
           slidTo === open &&
-            "transition-transform duration-180 ease-in-out motion-reduce:transition-none",
+            "transition-[left,width] duration-180 ease-in-out motion-reduce:transition-none",
         )}
       />
     </TabsList>
   )
 }
 
-function SettleRow(props: { lead: ThreadWithLead }) {
+function SettleLeadButton(props: { lead: ThreadWithLead }) {
   const { lead } = props
   const registry = useContext(RegistryContext)
   const settled = useAtomValue(settledThreadsAtom, (ids) => ids.has(lead.id))
@@ -304,11 +295,12 @@ function SettleRow(props: { lead: ThreadWithLead }) {
 
   return (
     <Button
-      variant="bare"
-      className={cn(leadRow, "mt-auto text-muted-foreground hover:text-foreground")}
+      variant="ghost"
+      size="sm"
+      className="mt-auto max-w-full self-end text-muted-foreground"
       onClick={() => void (settled ? bringBackThread : settle)(registry, lead)}
     >
-      <Icon aria-hidden className="size-3.5 shrink-0" />
+      <Icon aria-hidden />
       <span className="min-w-0 truncate">
         {settled ? "Bring back" : "Settle"} {lead.name}
       </span>

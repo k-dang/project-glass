@@ -165,6 +165,7 @@ export class PullRequestLists extends Context.Service<
   {
     readonly list: () => Effect.Effect<PullRequestListings, SettingsError | ConnectionError>
     readonly watch: () => Stream.Stream<LatestPullRequestListings>
+    readonly failedRefreshes: Stream.Stream<unknown>
     readonly refreshSoon: Effect.Effect<void>
     readonly refreshRepository: (repository: FollowedRepository) => Effect.Effect<void>
   }
@@ -391,6 +392,9 @@ export class PullRequestLists extends Context.Service<
 
       return PullRequestLists.of({
         list,
+        failedRefreshes: SubscriptionRef.changes(lastSync).pipe(
+          Stream.filter(({ problem }) => problem !== null),
+        ),
         refreshSoon,
         refreshRepository,
         watch: () =>

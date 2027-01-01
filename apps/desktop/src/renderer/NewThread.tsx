@@ -62,7 +62,7 @@ function useRevisits() {
 type Start = Data.TaggedEnum<{
   Draft: {}
   Failed: { readonly problem: Problem }
-  Starting: { readonly sent: MessageInput; readonly startsIn: ThreadStart }
+  Starting: { readonly sent: MessageInput; readonly startsIn: ThreadStart | null }
 }>
 
 const Start = Data.taggedEnum<Start>()
@@ -104,9 +104,7 @@ function Draft(props: { setup: Setup }) {
   const left = useLeft()
 
   const send = async (message: MessageInput) => {
-    if (input === null || input.checkout === null) return false
-
-    const { checkout } = input
+    if (input === null) return false
 
     await startViewTransition({
       types: ["start-thread"],
@@ -115,13 +113,13 @@ function Draft(props: { setup: Setup }) {
           setStart(
             Start.Starting({
               sent: message,
-              startsIn: checkout,
+              startsIn: input.checkout,
             }),
           ),
         ),
     }).updateCallbackDone
 
-    const exit = await createThread(registry, { ...input, checkout, ...message })
+    const exit = await createThread(registry, { ...input, ...message })
 
     if (Exit.isFailure(exit)) {
       const problem = problemOf(exit.cause)
@@ -148,7 +146,7 @@ function Draft(props: { setup: Setup }) {
   return (
     <ThreadFrame
       label="New Thread"
-      className="[&_[data-slot=input-group]]:bg-card [&_[data-slot=input-group]]:[view-transition-name:new-thread-composer]"
+      className="[&_[data-slot=input-group]]:[view-transition-name:new-thread-composer]"
       heading={
         <h1 className="truncate font-medium">
           {starting === null ? "New Thread" : "Starting Thread…"}
@@ -198,7 +196,7 @@ function Draft(props: { setup: Setup }) {
             recall={null}
             onStop={null}
             commands={commands}
-            fileSource={startsIn === null ? undefined : { place: where.place, from: startsIn }}
+            fileSource={startsIn ? { place: where.place, from: startsIn } : undefined}
             place={where.place}
             pickers={props.setup.pickers}
           >

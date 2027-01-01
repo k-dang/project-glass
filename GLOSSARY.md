@@ -183,9 +183,10 @@ _Avoid_: Integration, feed, provider (a Sandbox provider makes Sandboxes)
 **Subscription**:
 A standing instruction that a Thread be told about the Events on one subject, such as a PR or a
 Thread it started, with a note in plain words on what to do about them. A Thread's agent makes one
-for itself, Glass makes one for a Thread that starts another, and the user can turn one on for a
-Thread's open PR. One about a PR ends after a few Updates in a row without a word from the user, and
-stays off until someone turns it on again. The Global chat has none.
+for itself, Glass makes one for a Thread that starts another and one for a Thread a Lead started, to
+the PR it opens, and the user can turn one on for a Thread's open PR. One about a PR ends after a few
+Updates in a row without a word from the user, and stays off until someone turns it on again. The
+Global chat has none.
 _Avoid_: Watch, trigger, rule, hook
 
 **Update**:
@@ -212,7 +213,7 @@ _Avoid_: Task, action item
 **Thread**:
 The named, lasting history of the user's work with one agent from Glass, run by an Agent harness
 and a model and working in one place: a worktree on this device, a Sandbox, a checkout of an
-Agent review's Revision, the user's own folder when it isn't a git repository, or, for a Lead without a repository, a plain folder on this device. The user starts one, or the Global chat or another
+Agent review's Revision, the user's own folder when it isn't a git repository, or, without a repository, a folder of its own on this device. The user starts one, or the Global chat or another
 Thread's agent does for them. Any Thread can create and message other Threads through Glass's
 tools, but never one that asks the user less than it does, and never itself; one in a Sandbox can
 reach only Threads in a Sandbox. A Thread it creates gets its own Permission mode, or the broadest
@@ -285,8 +286,9 @@ _Avoid_: Past chat, Past conversation, history, archived chat
 An Update carrying the Events of a Thread another Thread started: it finished for the
 first time or in answer to a message, failed, asks a Question, one of its PRs merged or closed, or, unless
 the starter is a Lead, it waits on a Permission request. A Turn that ends with background tasks still
-running isn't a finish. Messaging a Thread counts as starting work, except when a Thread messages the one
-that started it.
+running isn't a finish. A Lead hears of a finish once the checks on that Thread's open PRs have ended, or
+after 15 minutes. Messaging a Thread counts as starting work, except when a Thread messages the one that
+started it.
 _Avoid_: Global chat update, notification, event, wake-up
 
 **Lead**:

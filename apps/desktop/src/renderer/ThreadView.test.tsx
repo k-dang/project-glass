@@ -972,7 +972,7 @@ it("shows a message sent offline in the chat, waiting for the connection instead
   expect(within(transcript).queryByText(/Working…/)).toBeNull()
 })
 
-it("folds a Lead's task to one line that opens as Markdown, and leaves the user's message whole", async () => {
+it("shows a Lead's task in a bubble that opens as Markdown, and leaves the user's message whole", async () => {
   const task = "Fix the *greeter*.\n\nRun `pnpm test` before you finish."
 
   const { user } = mount({
@@ -987,12 +987,51 @@ it("folds a Lead's task to one line that opens as Markdown, and leaves the user'
     ),
   })
 
-  const line = await screen.findByRole("button", { name: /^From Work\s*· Fix the greeter\.$/ })
+  const bubble = await screen.findByRole("button", {
+    name: /^From Work\s*Fix the greeter\.$/,
+  })
+
   expect(screen.queryByText(/before you finish/)).toBeNull()
   expect(screen.getByText(/run `pnpm check`/)).toBeTruthy()
 
-  await user.click(line)
-  expect((await screen.findByText("pnpm test")).tagName).toBe("CODE")
+  await user.click(bubble)
+  const command = await screen.findByText("pnpm test")
+  expect(command.tagName).toBe("CODE")
+
+  await user.click(command)
+  const arrow = screen.getByRole("button", { name: /^From Work/, expanded: true })
+
+  await user.click(arrow)
+  await waitFor(() => expect(screen.queryByText("pnpm test")).toBeNull())
+})
+
+it("names the Lead that started the Thread as it's called now", async () => {
+  const lead = new Thread({
+    ...otherThreadFields,
+    name: "Desktop",
+    lead: { mark: "gem", color: "violet" },
+  })
+
+  const started = new Thread({ ...threadFields, id: "started-1", startedBy: lead.id })
+
+  mount(
+    {
+      seed: Effect.andThen(
+        seedThreads([lead, started]),
+        seedTranscript(
+          started.id,
+          turnEvents({
+            ...runningTurn,
+            message: "Fix the greeter.",
+            context: StartedByLead.make({ lead: "Work", rules: "" }),
+          }),
+        ),
+      ),
+    },
+    `/threads/${started.id}`,
+  )
+
+  expect(await screen.findByRole("button", { name: /^From Desktop/ })).toBeTruthy()
 })
 
 it("folds a Steer from a Lead under who sent it", async () => {
@@ -2554,6 +2593,9 @@ it("nests a subagent's tool calls under the tool call that started it", async ()
   })
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
+  await user.click(
+    await within(transcript).findByRole("button", { name: "Working… · 1 subagent · 1 done" }),
+  )
   const parent = await within(transcript).findByRole("button", { name: "Done: Agent task-1" })
   expect(within(transcript).queryByRole("button", { name: "Done: Bash bash-1" })).toBeNull()
 
@@ -3104,7 +3146,14 @@ it("marks a Thread waiting on a Permission request, and denies it with a reason 
         ]),
       WatchThreadStandings: () =>
         Stream.make([{ threadId: thread.id, standing: StandingWaiting.make({}) }]),
-      WatchTranscript: () => waitingTurn([bashRequest]),
+      WatchTranscript: () =>
+        waitingTurn([
+          ToolCallPart.make({ ...call("agent-1", "Agent", null), status: "running" }),
+          ToolCallPart.make({ ...call("read-1", "Read", "agent-1"), status: "running" }),
+          ThinkingPart.make({ text: "Clean up first." }),
+          ToolCallPart.make({ ...call("bash-1", "Bash", null), status: "running" }),
+          bashRequest,
+        ]),
       AnswerRequest: ({ requestId, answer }) =>
         Effect.sync(() => void answers.push({ requestId, answer })),
     },
@@ -3120,9 +3169,13 @@ it("marks a Thread waiting on a Permission request, and denies it with a reason 
   )
   const card = await screen.findByRole("region", { name: "Allow Bash?" })
   expect(within(card).getByText("Waiting on you")).toBeTruthy()
-  expect(
-    within(screen.getByRole("region", { name: "Transcript" })).queryByText(/Working…/),
-  ).toBeNull()
+  const transcript = screen.getByRole("region", { name: "Transcript" })
+  expect(within(transcript).queryByText(/Working…/)).toBeNull()
+  await user.click(within(transcript).getByRole("button", { name: "Running: Agent agent-1" }))
+  await user.click(within(transcript).getByRole("button", { name: "1 tool call, 1 thought" }))
+  expect(within(transcript).getByRole("button", { name: "Running: Read read-1" })).toBeTruthy()
+  expect(within(transcript).getByRole("button", { name: "Running: Bash bash-1" })).toBeTruthy()
+  expect(transcript.querySelector("[data-status=running]")).toBeNull()
   expect(within(card).getByText('{ "command": "rm -rf build" }')).toBeTruthy()
   await user.type(
     within(card).getByRole("textbox", { name: "Why not? (optional)" }),
@@ -3262,6 +3315,18 @@ const running = (queued: ReadonlyArray<{ id: string; message: string }> = []) =>
       status: null,
     }),
   )
+
+it("shows Stop in Send's place while a Turn runs, and both once there is a message to queue", async () => {
+  const { user } = mount({ handlers: { WatchTranscript: () => running() } })
+
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+  await screen.findByRole("button", { name: "Stop" })
+  expect(screen.queryByRole("button", { name: "Send" })).toBeNull()
+
+  await user.type(composer, "Then add docs")
+  expect(await screen.findByRole("button", { name: "Send" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "Stop" })).toBeTruthy()
+})
 
 it("queues a message sent with Enter while a Turn runs, and Steers one sent with ⌘Enter", async () => {
   const sent: Array<{ message: string; steer: boolean }> = []

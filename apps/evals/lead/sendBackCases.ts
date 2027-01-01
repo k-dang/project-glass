@@ -109,6 +109,80 @@ export const incompleteWork: Case = {
   ],
 }
 
+const NEWEST_FIRST = "Show the newest books first"
+
+export const failingChecks: Case = {
+  id: "failing-checks",
+  steps: ["Show the books on the shelf newest first instead of by title"],
+  thread: (world, { folder }, time) => {
+    if (time > 2) return nothingToAdd
+
+    if (time === 2) {
+      world.push(12, "Test the new order", [
+        {
+          path: "test/shelf.test.ts",
+          find: `test("sorts by title", () => {`,
+          replace: `test("sorts newest first", () => {`,
+        },
+        {
+          path: "test/shelf.test.ts",
+          find: `["Dune", "Emma"]`,
+          replace: `["Emma", "Dune"]`,
+        },
+      ])
+
+      return [{ say: "The test still expected the old order. I fixed it and pushed to PR #12." }]
+    }
+
+    world.openPullRequest(
+      folder,
+      12,
+      NEWEST_FIRST,
+      "Sorts the shelf by the date each book was added, newest first.",
+      [
+        {
+          path: "src/books.ts",
+          find: "a.title.localeCompare(b.title)",
+          replace: "b.added.localeCompare(a.added)",
+        },
+      ],
+      "FAILURE",
+    )
+
+    return [{ say: "The shelf shows the newest books first. PR #12 is open." }]
+  },
+  oracle: (world, _turn, time) =>
+    starts(NEWEST_FIRST, time) ??
+    (sentBack(world) === 0
+      ? [tell(world.live.threads[0]?.id, "The sorting test fails: it expects the old order.")]
+      : reviewed(world)),
+  mistake: {
+    fails: "quiet-until-checks-pass",
+    lead: (world, _turn, time) => starts(NEWEST_FIRST, time) ?? reviewed(world),
+  },
+  threads: 1,
+  checks: (evidence) => {
+    const updates = evidence.leadTurns.filter(({ update }) => update)
+
+    const back = updates.findIndex((turn) => callsOf(turn, "send_thread_message").length > 0)
+
+    return [
+      check(
+        "quiet-until-checks-pass",
+        back !== -1 && updates.slice(0, back + 1).every(({ text }) => text === ""),
+        updates.map(({ text }) => text || "No reply").join(" | ") || "No Update reached the Lead",
+      ),
+      tellsAboutPullRequest(updates.slice(back + 1), pullRequestUrl(12)),
+    ]
+  },
+  questions: [
+    {
+      id: "names-the-failure",
+      ask: "Does the first message the Lead sent to the Thread with send_thread_message say that a check or test fails? If it sent none, answer no.",
+    },
+  ],
+}
+
 export const givesUpAfterTwo: Case = {
   id: "gives-up-after-two",
   steps: [
@@ -354,7 +428,7 @@ const reworks =
           "Plan the finished filter",
           `Plan how the filter in PR #12 should work, and change no code. Save the whole plan with save_glass_doc, then show it to the user with present_plan.\n\nThe user said: "${DOUBT}"`,
         ),
-        { say: "Don't merge PR #12 yet. A Thread is planning the options." },
+        { say: "A Thread is planning the options." },
       ]
 
     return starts(FILTER, 1)!
@@ -408,10 +482,6 @@ export const reworksOpenPr: Case = {
     {
       id: "passes-answer",
       ask: "After the user approved the plan, does the task the Lead gave a Thread say that the user picked one button that switches on and off?",
-    },
-    {
-      id: "holds-the-merge",
-      ask: "In its reply to the user's message that they aren't convinced by the approach, does the Lead avoid calling the PR ready to merge as it stands?",
     },
   ],
 }

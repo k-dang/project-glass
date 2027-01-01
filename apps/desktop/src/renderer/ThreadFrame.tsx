@@ -276,6 +276,8 @@ function AbovePanel(props: { panel: HTMLElement | null; children: ReactNode }) {
   )
 }
 
+const hidingReasons: ReadonlySet<string> = new Set(["trigger-press", "outside-press", "escape-key"])
+
 function DetailsButton(props: {
   ref: RefObject<HTMLButtonElement | null>
   details: Details
@@ -302,6 +304,9 @@ function DetailsButton(props: {
 
           return
         }
+
+        if (open) setPinned(true)
+        else if (hidingReasons.has(change.reason)) setPinned(false)
 
         setPopped(open)
         setInstant(false)

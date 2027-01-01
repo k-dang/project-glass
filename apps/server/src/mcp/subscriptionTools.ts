@@ -56,7 +56,7 @@ const Subscribe = Tool.make("subscribe", {
       Schema.Array(PullRequestEventKind)
         .check(Schema.isMinLength(1), Schema.isUnique())
         .annotate({
-          description: `The kinds of Event that start an Update. ${kindList}. From other people and bots, only Review threads and requested changes count, not approvals, review summaries or ordinary PR comments. Include ChecksPassed only when what you were asked to do goes on once checks pass. It follows new commits. End the Subscription when the work is done. A UserComment is a comment or review the user writes on GitHub. Defaults to ${defaultSubscriptionKinds.join(", ")}.`,
+          description: `The kinds of Event that start an Update. ${kindList}. From other people and bots, only Review threads and requested changes count, not approvals, review summaries or ordinary PR comments. Include ChecksPassed only when what you were asked to do goes on once checks pass. It follows new commits. End the Subscription when the work is done. A UserComment is a comment or review the user writes on GitHub. Glass doesn't tell you what the user comments while you work, so before you end a Turn on the PR, read it for new comments from the user's GitHub account that you didn't write. Defaults to ${defaultSubscriptionKinds.join(", ")}.`,
         }),
     ),
     note: Schema.Trimmed.check(Schema.isNonEmpty(), Schema.isMaxLength(MAX_NOTE_CHARS)).annotate({
