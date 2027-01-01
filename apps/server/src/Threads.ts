@@ -131,7 +131,7 @@ import {
 } from "./threadRows"
 import { threadRemovals } from "./threadRemoval"
 import { threadSettling } from "./threadSettling"
-import { onlyDuringItsTurn, type ClaimedThread, ThreadTurns } from "./ThreadTurns"
+import { type ClaimedThread, ThreadTurns } from "./ThreadTurns"
 import { LeadNotes } from "./LeadNotes"
 import { threadNotes, FeedbackNotes } from "./FeedbackNotes"
 import {
@@ -150,7 +150,7 @@ import { type FilePart, type PlacedFile, ReviewBrief } from "./agentHost/protoco
 import { LocalSkills } from "./LocalSkills"
 import { ToDos } from "./ToDos"
 import { leadQuestions } from "./leadQuestions"
-import { Transcripts, type WaitingRequest } from "./Transcripts"
+import { onlyDuringItsTurn, Transcripts, type WaitingRequest } from "./Transcripts"
 import {
   reviewThreadHosting,
   reviewColumns,
@@ -1882,6 +1882,9 @@ export class Threads extends Context.Service<
         changeTo: (
           thread: Thread,
         ) => Partial<Pick<Thread, "harness" | "model" | "effort" | "permissionMode">>,
+        saveWith: (save: Effect.Effect<void, ThreadError>) => Effect.Effect<void, ThreadError> = (
+          save,
+        ) => save,
       ) {
         const saved = yield* threadRowsLock.step({
           check: find(threadId).pipe(
@@ -1892,7 +1895,7 @@ export class Threads extends Context.Service<
               UPDATE thread SET harness = ${next.harness}, model = ${next.model}, effort = ${next.effort},
                 permission_mode = ${next.permissionMode}
               WHERE id = ${threadId}
-            `.pipe(stored("save a Thread's settings")),
+            `.pipe(stored("save a Thread's settings"), Effect.asVoid, saveWith),
           apply: (next) => replace(next).pipe(Effect.as(next)),
         })
 
@@ -1919,13 +1922,17 @@ export class Threads extends Context.Service<
       const switchHarness = Effect.fnUntraced(function* (
         thread: Thread,
         choice: ThreadModelChoice,
+        saveWith?: Parameters<typeof update>[2],
       ) {
         const starter = yield* starterOf(thread)
 
-        return yield* update(thread.id, (current) =>
-          choice.harness === current.harness
-            ? choice
-            : { ...choice, permissionMode: carriedMode(current, choice.harness, starter) },
+        return yield* update(
+          thread.id,
+          (current) =>
+            choice.harness === current.harness
+              ? choice
+              : { ...choice, permissionMode: carriedMode(current, choice.harness, starter) },
+          saveWith,
         )
       })
 
@@ -1951,11 +1958,15 @@ export class Threads extends Context.Service<
         yield* settling.refuseFromSettledLead(threadId)
 
         return yield* writeTo(threadId, findWritable(threadId), () =>
-          turns.handOff(
-            threadId,
-            turnId,
-            writtenByAgent(input, messageFromEarlierAgent(threadId, running.harness)),
-            switchHarness(row.thread, choice),
+          Effect.asVoid(
+            switchHarness(row.thread, choice, (save) =>
+              transcripts.queueHandoff(
+                threadId,
+                turnId,
+                writtenByAgent(input, messageFromEarlierAgent(threadId, running.harness)),
+                save,
+              ),
+            ),
           ),
         )
       })

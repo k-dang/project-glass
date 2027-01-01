@@ -134,11 +134,6 @@ const startFailure = (error: HostCallError): TurnEvent => {
     : refused(error)
 }
 
-export const onlyDuringItsTurn = () =>
-  new ThreadError({
-    message: "Only the Turn that runs now can hand the Thread over, and it has ended.",
-  })
-
 const steerReplyLost = () =>
   new ThreadError({
     message:
@@ -166,12 +161,6 @@ export class ThreadTurns extends Context.Service<
       threadId: string,
       effect: Effect.Effect<A, E>,
     ) => Effect.Effect<A, E | ThreadBusy | ThreadError>
-    readonly handOff: <A, E>(
-      threadId: string,
-      turnId: string,
-      sent: MessageWithContext,
-      switchHarness: Effect.Effect<A, E>,
-    ) => Effect.Effect<void, E | RequestWaiting | ThreadError>
     readonly send: (
       threadId: string,
       message: MessageWithContext,
@@ -645,19 +634,6 @@ export class ThreadTurns extends Context.Service<
 
               return yield* effect
             }),
-          ),
-        handOff: (threadId, turnId, sent, switchHarness) =>
-          refuseWhileWaiting(threadId).pipe(
-            Effect.andThen(
-              withThread(
-                threadId,
-                transcripts.queueHandoff(threadId, turnId, sent).pipe(
-                  Effect.filterOrFail((queued) => queued, onlyDuringItsTurn),
-                  Effect.andThen(switchHarness),
-                  Effect.asVoid,
-                ),
-              ),
-            ),
           ),
         send: Effect.fn("ThreadTurns.send")(function* (threadId, sent, feedback, messageId) {
           yield* refuseWhileWaiting(threadId)

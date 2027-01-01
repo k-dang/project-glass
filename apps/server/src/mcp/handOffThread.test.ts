@@ -150,10 +150,10 @@ it.live("hands nothing over for a Turn that was stopped first", () =>
     yield* f.client.StopTurn({ threadId: id })
     yield* f.transcript(id, settled(1))
 
-    assert.include((yield* handOff()).text, "it has ended")
+    assert.include((yield* handOff()).text, "still running can hand")
     yield* f.send(id, "hold:second")
     yield* f.transcript(id, (turns) => turns.length === 2 && holding(turns))
-    assert.include((yield* handOff()).text, "it has ended")
+    assert.include((yield* handOff()).text, "still running can hand")
     yield* f.release("second")
 
     assert.deepStrictEqual(runs(yield* f.transcript(id, settled(2))), [

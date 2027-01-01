@@ -18,7 +18,6 @@ export type ThreadEvent =
       readonly type: "handOff"
       readonly message: QueuedMessage
       readonly threadId: string
-      readonly turnId: string
     }
   | {
       readonly type: "startIfIdle"
@@ -98,18 +97,15 @@ export const stepThread = (state: ThreadState, event: ThreadEvent): ThreadStep =
         state.running === null
           ? { outcome: { type: "started" }, writes: [{ type: "startTurn", message }] }
           : { outcome: { type: "queued" }, writes: [{ type: "enqueue", message }] },
-      handOff: ({ message, threadId, turnId }) =>
-        state.running === turnId
-          ? {
-              outcome: { type: "queued" },
-              writes: [
-                ...state.queued
-                  .filter((queued) => isHandoffMessage(queued, threadId))
-                  .map(({ id }) => ({ type: "dequeue" as const, queuedId: id })),
-                { type: "prepend", messages: [message] },
-              ],
-            }
-          : unchanged,
+      handOff: ({ message, threadId }) => ({
+        outcome: { type: "queued" },
+        writes: [
+          ...state.queued
+            .filter((queued) => isHandoffMessage(queued, threadId))
+            .map(({ id }) => ({ type: "dequeue" as const, queuedId: id })),
+          { type: "prepend", messages: [message] },
+        ],
+      }),
       sendQueued: ({ queuedId, threadId }) => {
         const chosen = state.queued.find(({ id }) => id === queuedId)
 

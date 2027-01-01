@@ -367,6 +367,11 @@ const stored = storedOr(
     }),
 )
 
+export const onlyDuringItsTurn = () =>
+  new ThreadError({
+    message: "Only a Turn that is still running can hand its Thread over. Nothing changed.",
+  })
+
 const queuedAgain = (input: MessageWithContext): QueuedMessage => ({
   ...input,
   feedback: [],
@@ -484,11 +489,12 @@ export class Transcripts extends Context.Service<
       feedback?: Effect.Effect<ReadonlyArray<FeedbackNote>, ThreadError>,
       messageId?: string,
     ) => Effect.Effect<MessageDelivery, ThreadError>
-    readonly queueHandoff: (
+    readonly queueHandoff: <E>(
       threadId: string,
       turnId: string,
       input: MessageWithContext,
-    ) => Effect.Effect<boolean, ThreadError>
+      switchHarness: Effect.Effect<void, E>,
+    ) => Effect.Effect<void, E | ThreadError>
     readonly answerAsync: (
       threadId: string,
       requestId: string,
@@ -2036,18 +2042,28 @@ export class Transcripts extends Context.Service<
               }),
             ),
           ),
-        queueHandoff: (threadId, turnId, sent) =>
+        queueHandoff: (threadId, turnId, sent, switchHarness) =>
           stored("hand a Thread over")(
-            changeWith(
+            change(
               threadId,
-              step(threadId, {
-                type: "handOff",
-                message: queuedAgain(sent),
-                threadId,
-                turnId,
-              }).pipe(
-                Effect.map(({ outcome, updates }) => [outcome.type === "queued", updates] as const),
-              ),
+              Effect.gen(function* () {
+                const [running] = yield* states(
+                  threadId,
+                  sql`id = ${turnId} AND ended IS NULL AND phase <> 'stopping'`,
+                )
+
+                if (running === undefined) return yield* onlyDuringItsTurn()
+
+                yield* switchHarness
+
+                const { updates } = yield* step(threadId, {
+                  type: "handOff",
+                  message: queuedAgain(sent),
+                  threadId,
+                })
+
+                return updates
+              }),
             ),
           ),
         answerAsync: (threadId, requestId, given) =>
