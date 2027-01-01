@@ -376,7 +376,22 @@ export const AgentMessage = Schema.TaggedStruct("AgentMessage", {
   ),
 })
 
-export const QueuedContext = Schema.Union([PullRequestContext, ThreadContext, AgentMessage])
+export const DecisionAnswered = Schema.TaggedStruct("DecisionAnswered", {
+  asked: Schema.String,
+  isPlan: Schema.Boolean,
+  answer: Schema.optionalKey(
+    Schema.String.annotate({
+      description: "What the user answered; absent for a plan or several questions.",
+    }),
+  ),
+})
+
+export const QueuedContext = Schema.Union([
+  PullRequestContext,
+  ThreadContext,
+  AgentMessage,
+  DecisionAnswered,
+])
 
 export const MessageWithContext = Schema.Struct({
   ...SentMessage.fields,
@@ -422,6 +437,7 @@ export const MessageContext = Schema.Union([
   ThreadContext,
   StartedByLead,
   AgentMessage,
+  DecisionAnswered,
 ])
 
 export type MessageContext = typeof MessageContext.Type
@@ -434,6 +450,7 @@ export const TurnContext = Schema.Union([
   AgentReviewTurn,
   StartedByLead,
   AgentMessage,
+  DecisionAnswered,
 ])
 
 export type TurnContext = typeof TurnContext.Type
@@ -461,6 +478,9 @@ type AcceptedMessage = typeof AcceptedMessage.Type
 export const isFromAgent = (context: TurnContext | null) =>
   Predicate.isTagged(context, "AgentMessage") || Predicate.isTagged(context, "StartedByLead")
 
+export const saidDirectly = (context: TurnContext | null) =>
+  context === null || Predicate.isTagged(context, "DecisionAnswered")
+
 export const startedOnItsOwn = ({
   message,
   images,
@@ -476,6 +496,10 @@ export const TextPart = Schema.TaggedStruct("Text", { text: Schema.String })
 export const ThinkingPart = Schema.TaggedStruct("Thinking", { text: Schema.String })
 
 export const SUBAGENT_TOOL = "Agent"
+
+export const CREATE_THREAD_TOOL = "create_thread"
+
+export const SEND_THREAD_MESSAGE_TOOL = "send_thread_message"
 
 const ToolCallStatus = Schema.Literals(["running", "done", "failed", "stopped"])
 
@@ -984,6 +1008,7 @@ export const AnswerLeadQuestionInput = Schema.Struct({
   askedAt: Schema.DateTimeUtcFromString,
   messageId: Schema.String.check(Schema.isUUID()),
   message: MessageText,
+  answer: DecisionAnswered.fields.answer,
 })
 
 export type ThreadMessageInput = Omit<typeof SendThreadMessage.Type, "threadId" | "messageId">

@@ -1,19 +1,24 @@
 import {
+  CREATE_THREAD_TOOL,
+  type DecisionAnswered,
   type Event,
+  isWaiting,
   type PullRequestRef,
+  SEND_THREAD_MESSAGE_TOOL,
   type Turn,
   type TurnEnd,
   type TurnPart,
   type Update,
   type UpdatedSubscription,
 } from "@glass/contracts"
-import { Array as Arr, Option, Predicate, Filter } from "effect"
-import { Bell, ChevronRight } from "lucide-react"
-import { callStatus } from "./toolCalls"
+import { Array as Arr, DateTime, Match, Option, Predicate, Filter } from "effect"
+import { Bell, ChevronRight, LoaderCircle } from "lucide-react"
+import { callStatus, toolCallsOf } from "./toolCalls"
 import { FileLinks } from "./ThreadFiles"
 import { ThreadMarkdown, TurnParts } from "./TurnParts"
 import { firstParagraph } from "./firstParagraph"
 import { eventText, GAVE_UP_TEXT, subjectText } from "./UpdateMessage"
+import { UserMessage } from "./UserMessage"
 import { plural } from "./plural"
 import { usePullRequestLabel } from "./pullRequestLabel"
 import { useAtomValue } from "@effect/atom-react"
@@ -22,7 +27,7 @@ import { threadsAtom } from "./threadsArea"
 import type { ThreadWithLead } from "./Leads"
 import { Mark } from "./leadMark"
 import { Link } from "@tanstack/react-router"
-import { Fragment } from "react"
+import { Fragment, type ReactNode } from "react"
 import { useHoldScrollPosition } from "@/components/message-scroller"
 import { Collapsible, CollapsibleTrigger, CollapsibleContent } from "@/components/ui/collapsible"
 import {
@@ -150,12 +155,16 @@ type CompletedUpdate = {
 type ReplyTurn = CompletedUpdate & { context: Update }
 
 type BackgroundTurn = CompletedUpdate & {
-  background: UpdatedSubscription[]
-  steps: readonly TurnPart[]
+  message: string
+  context: Update | typeof DecisionAnswered.Type
+  parts: readonly TurnPart[]
 }
+
+type RunningAnswer = Turn & { context: typeof DecisionAnswered.Type; ended: null }
 
 export type Row =
   | { chain: Chain }
+  | { running: RunningAnswer; lead: ThreadWithLead }
   | { reply: ReplyTurn; lead: ThreadWithLead }
   | { background: Arr.NonEmptyArray<BackgroundTurn>; lead: ThreadWithLead }
 
@@ -192,20 +201,56 @@ function splitUpdates(subscriptions: Update["subscriptions"]) {
   return { visible, background }
 }
 
+const steeredByUser = (parts: readonly TurnPart[]) =>
+  parts.some(
+    (part) =>
+      Predicate.isTagged(part, "Steer") && !Predicate.isTagged(part.context, "DecisionAnswered"),
+  )
+
 export function transcriptRows(
   chains: Chain[],
   lead: ThreadWithLead | null | undefined,
   running: ReadonlySet<string>,
   isShown: (part: TurnPart) => boolean,
-) {
+): Row[] {
+  if (!lead) return chains.map((chain) => ({ chain }))
+
   const rows: Row[] = []
+
+  const fold = (folded: BackgroundTurn) => {
+    const previous = rows.at(-1)
+
+    if (previous && "background" in previous) previous.background.push(folded)
+    else rows.push({ background: [folded], lead })
+  }
 
   for (const chain of chains) {
     const [turn] = chain
-    const { context, ended, parts } = turn
+    const { id, sentAt, message, context, ended, parts } = turn
 
     if (
-      !lead ||
+      chain.length === 1 &&
+      Predicate.isTagged(context, "DecisionAnswered") &&
+      !steeredByUser(parts)
+    ) {
+      if (ended === null && !parts.some(isWaiting))
+        rows.push({
+          running: {
+            ...turn,
+            context,
+            ended,
+            parts: parts.filter((part) => !Predicate.isTagged(part, "Text")),
+          },
+          lead,
+        })
+      else if (ended !== null && Predicate.isTagged(ended.ending, "Done"))
+        fold({ id, sentAt, ended, message, context, parts, reply: [] })
+      else rows.push({ chain })
+
+      continue
+    }
+
+    if (
       chain.length !== 1 ||
       !Predicate.isTagged(context, "Update") ||
       ended === null ||
@@ -221,11 +266,6 @@ export function transcriptRows(
       continue
     }
 
-    const [reply, steps] = Arr.partition(
-      parts,
-      Filter.fromPredicate((part) => Predicate.isTagged(part, "Text") || isShown(part)),
-    )
-
     const { visible, background } = splitUpdates(context.subscriptions)
 
     const onlyAcknowledgesMerge =
@@ -234,11 +274,11 @@ export function transcriptRows(
       !parts.some((part) => Predicate.isTagged(part, "ToolCall"))
 
     const update = {
-      id: turn.id,
-      sentAt: turn.sentAt,
+      id,
+      sentAt,
       ended,
-      reply: reply.filter(
-        (part) => !Predicate.isTagged(part, "Text") || part.text.trim().length > 0,
+      reply: parts.filter((part) =>
+        Predicate.isTagged(part, "Text") ? part.text.trim().length > 0 : isShown(part),
       ),
     }
 
@@ -253,11 +293,7 @@ export function transcriptRows(
       continue
     }
 
-    const folded = { ...update, background, steps: [...steps, ...update.reply] }
-    const previous = rows.at(-1)
-
-    if (previous && "background" in previous) previous.background.push(folded)
-    else rows.push({ background: [folded], lead })
+    fold({ ...update, message, context, parts })
   }
 
   return rows
@@ -288,45 +324,141 @@ export function LeadReply({ turn, lead }: { turn: ReplyTurn; lead: ThreadWithLea
   )
 }
 
-function backgroundTitle(
-  subscriptions: UpdatedSubscription[],
-  label: (ref: PullRequestRef) => string,
-) {
-  const merges = subscriptions.flatMap((sub) =>
-    sub.events.flatMap(({ event }) =>
-      isMerge(event) ? [`${label(event.pullRequest)} merged`] : [],
-    ),
-  )
+const leadDid = (parts: ReadonlyArray<TurnPart>) => {
+  const called = (name: string) =>
+    toolCallsOf(parts).some((call) => call.name === name && call.status === "done")
 
-  const count = subscriptions.reduce((total, sub) => total + sub.events.length, 0)
+  if (called(SEND_THREAD_MESSAGE_TOOL)) return "passed it on"
 
-  return [plural(count, "background update"), ...new Set(merges)].join(" · ")
+  if (called(CREATE_THREAD_TOOL)) return "started a Thread"
+
+  return parts.some((part) => Predicate.isTagged(part, "Text") && part.text.trim() !== "")
+    ? "replied"
+    : null
 }
 
-export function BackgroundUpdates({ leadId, turns }: { leadId: string; turns: BackgroundTurn[] }) {
-  const events = turns.flatMap((turn) => turn.background)
-  const label = usePullRequestLabel(leadId)
+function backgroundTitle(
+  turns: ReadonlyArray<BackgroundTurn>,
+  label: (ref: PullRequestRef) => string,
+) {
+  const merges = turns.flatMap(({ context }) =>
+    Predicate.isTagged(context, "Update")
+      ? context.subscriptions.flatMap(({ events }) =>
+          events.flatMap(({ event }) =>
+            isMerge(event) ? [`${label(event.pullRequest)} merged`] : [],
+          ),
+        )
+      : [],
+  )
+
+  return [plural(turns.length, "background update"), ...new Set(merges)].join(" · ")
+}
+
+function LeadFold(props: { title: ReactNode; className?: string; children: ReactNode }) {
   const holdScrollPosition = useHoldScrollPosition()
 
   return (
-    <Collapsible className="border-t pt-3" onOpenChange={holdScrollPosition}>
-      <CollapsibleTrigger className="group flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground">
+    <Collapsible className={props.className} onOpenChange={holdScrollPosition}>
+      <CollapsibleTrigger className="group flex max-w-full items-center gap-1 text-left text-xs text-muted-foreground hover:text-foreground">
         <ChevronRight
           aria-hidden
-          className="size-3.5 transition-transform duration-150 ease-out group-data-open:rotate-90 motion-reduce:transition-none"
+          className="size-3.5 shrink-0 transition-transform duration-150 ease-out group-data-open:rotate-90 motion-reduce:transition-none"
         />
-        {events.length > 0 ? backgroundTitle(events, label) : "Background updates"}
+        {props.title}
       </CollapsibleTrigger>
       <CollapsibleContent className="h-auto [interpolate-size:allow-keywords] overflow-hidden transition-[height,opacity] duration-150 ease-out data-starting-style:opacity-0 data-ending-style:opacity-0 motion-safe:data-starting-style:h-0 motion-safe:data-ending-style:h-0">
-        <div className="flex flex-col gap-3 pt-3">
-          {turns.map((turn) => (
-            <div key={turn.id}>
-              {turn.background.length > 0 && <LeadUpdate subscriptions={turn.background} compact />}
-              <TurnParts parts={turn.steps} />
-            </div>
-          ))}
-        </div>
+        <div className="flex flex-col gap-3 pt-3">{props.children}</div>
       </CollapsibleContent>
     </Collapsible>
+  )
+}
+
+export function BackgroundUpdates({
+  lead,
+  turns,
+}: {
+  lead: ThreadWithLead
+  turns: ReadonlyArray<BackgroundTurn>
+}) {
+  const label = usePullRequestLabel(lead.id)
+
+  return (
+    <LeadFold className="border-t pt-3" title={backgroundTitle(turns, label)}>
+      {turns.map((turn) => (
+        <BackgroundUpdate key={turn.id} turn={turn} lead={lead} />
+      ))}
+    </LeadFold>
+  )
+}
+
+export const answeredText = ({ asked, isPlan, answer }: typeof DecisionAnswered.Type) => {
+  if (isPlan) return `You approved the plan “${asked}”`
+
+  return answer === undefined ? `You answered “${asked}”` : `${asked} → ${answer}`
+}
+
+export function BackgroundUpdate({
+  turn,
+  lead,
+}: {
+  turn: BackgroundTurn | RunningAnswer
+  lead: ThreadWithLead
+}) {
+  const { context, ended, message, parts } = turn
+  const participants = useAtomValue(participantsAtom)
+  const at = DateTime.toDateUtc(turn.sentAt)
+  const did = leadDid(parts)
+
+  const updatedText = (updated: UpdatedSubscription) => {
+    const { subject, events } = updated
+
+    const name = Predicate.isTagged(subject, "Thread")
+      ? participants.get(subject.threadId)?.name
+      : undefined
+
+    const news = new Set(events.map(({ event }) => eventText(event)))
+
+    return `${name ?? subjectText(updated)} ${[...news].join(", ")}`
+  }
+
+  const whatHappened = Match.valueTags(context, {
+    Update: ({ subscriptions }) =>
+      subscriptions.map(updatedText).join(" · ") || "Update from Glass",
+    DecisionAnswered: answeredText,
+  })
+
+  return (
+    <LeadFold
+      title={
+        <>
+          {ended === null && (
+            <>
+              <LoaderCircle
+                aria-hidden
+                className="mr-1 size-3.5 shrink-0 animate-spin motion-reduce:animate-none"
+              />
+              <span className="sr-only">Working</span>
+            </>
+          )}
+          <time
+            dateTime={at.toISOString()}
+            title={at.toLocaleString()}
+            className="mr-1 shrink-0 tabular-nums"
+          >
+            {at.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}
+          </time>
+          <span className="truncate">
+            {did === null ? whatHappened : `${whatHappened} · ${lead.name} ${did}`}
+          </span>
+        </>
+      }
+    >
+      {Predicate.isTagged(context, "Update") ? (
+        <LeadUpdate {...context} compact />
+      ) : (
+        <UserMessage message={message} images={[]} />
+      )}
+      <TurnParts parts={parts} />
+    </LeadFold>
   )
 }

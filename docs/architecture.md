@@ -118,6 +118,8 @@ Work that has to wait is in the Lead's Notes.
   as after Glass gave up or you turned its Subscription off. If they still fail, the Lead can send the PR back without
   telling you.
 - **The Lead has reviewed a PR.** It tells you in its chat. Glass keeps no record of the review.
+- **You answer a Decision or approve a Plan.** The Lead acts on it. Its chat folds that Turn, reply included, under the
+  same line as the Updates it had nothing to say about, such as "3 background updates".
 - **You merge the PR.** That settles its Thread, unless it has another PR open. The Lead hears of every merge in an
   Update, so it can start what waited for it.
 - **A Thread finishes without a PR.** The Lead tells you what came of it, then settles it.

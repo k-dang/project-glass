@@ -41,6 +41,17 @@ export const decisionMessage = (
     ),
   ].join("\n")
 
+export const onlyAnswer = (
+  { decision, planDoc }: LeadQuestion,
+  answers: ReadonlyArray<QuestionAnswer>,
+): string | undefined => {
+  const [question, ...others] = decision.questions
+
+  return question === undefined || others.length > 0 || planDoc !== undefined
+    ? undefined
+    : written(question, answers[0])
+}
+
 export const answerLabel = ({ planDoc }: LeadQuestion) =>
   planDoc === undefined ? "Answer" : "Approve and build"
 

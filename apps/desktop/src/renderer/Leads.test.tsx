@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import {
   AnswerQuestion,
+  DecisionAnswered,
   type Event,
   NeedsYouThread,
   LoggedEvent,
@@ -26,6 +27,8 @@ import {
   StandingWorking,
   ThreadSubject,
   Update,
+  TranscriptSnapshot,
+  type Turn,
   TurnDone,
   type TurnPart,
   TurnFailed,
@@ -741,6 +744,9 @@ it("folds a finish the Lead had nothing to say about over its agent's last messa
   expect(screen.queryByText(/Kept the next run/)).toBeNull()
 
   await user.click(fold)
+  await user.click(
+    await screen.findByRole("button", { name: new RegExp(`${working.name} finished$`) }),
+  )
   const update = within(await screen.findByRole("list", { name: "Update from Glass" }))
   expect(update.getByRole("link", { name: working.name })).toBeTruthy()
 
@@ -892,7 +898,7 @@ it("keeps every saved Turn visible when its Update holds no Events", async () =>
   )
 
   expect(await screen.findByText("Kept the Thread open.")).toBeTruthy()
-  expect(screen.getByRole("button", { name: "Background updates" })).toBeTruthy()
+  expect(screen.getByRole("button", { name: "1 background update" })).toBeTruthy()
 })
 
 it.each([
@@ -935,10 +941,12 @@ it.each([
     `/threads/${lead.id}`,
   )
 
-  if (folded)
+  if (folded) {
     await user.click(
       await screen.findByRole("button", { name: "1 background update · #512 merged" }),
     )
+    await user.click(await screen.findByRole("button", { name: /#512 merged · Desktop replied$/ }))
+  }
 
   expect(await screen.findByText("That completes the work.")).toBeTruthy()
   expect(screen.queryAllByRole("button", { name: /background update/ })).toHaveLength(
@@ -947,6 +955,100 @@ it.each([
   expect(screen.queryAllByTitle("Latency by week")).toHaveLength(
     calls.includes(shownVisualization) ? 1 : 0,
   )
+})
+
+it("folds what the Lead does with your answers with the Updates beside them", async () => {
+  const answered = (
+    id: string,
+    context: typeof DecisionAnswered.Type,
+    parts: ReadonlyArray<TurnPart> = [],
+  ) =>
+    turnEvents({
+      id,
+      message: `- ${context.asked} docs/`,
+      context,
+      sentAt: since,
+      ended: { at: since, ending: TurnDone.make({}) },
+      parts,
+    })
+
+  const started = ToolCallPart.make({
+    toolCallId: "call",
+    name: "create_thread",
+    inputSummary: "",
+    input: "{}",
+    output: "",
+    status: "done",
+    parentToolCallId: null,
+  })
+
+  const events = [
+    ...answered(
+      "folder",
+      DecisionAnswered.make({ asked: "Which folder?", isPlan: false, answer: "docs/" }),
+      [started, TextPart.make({ text: "You picked docs." })],
+    ),
+    ...toldTurn(
+      "told",
+      ThreadFinishedEvent.make({ threadId: working.id, name: working.name, endedAt: since }),
+    ),
+    ...answered("plan", DecisionAnswered.make({ asked: "Keep the docs fresh", isPlan: true })),
+    ...answered("several", DecisionAnswered.make({ asked: "Which license?", isPlan: false })),
+  ]
+
+  const { user } = mount(
+    { seed: Effect.andThen(itsThreads, seedTranscript(lead.id, events)) },
+    `/threads/${lead.id}`,
+  )
+
+  await user.click(await screen.findByRole("button", { name: "4 background updates" }))
+  expect(screen.queryByText("You picked docs.")).toBeNull()
+  expect(
+    await screen.findByRole("button", { name: /You approved the plan “Keep the docs fresh”$/ }),
+  ).toBeTruthy()
+  expect(screen.getByRole("button", { name: /You answered “Which license\?”$/ })).toBeTruthy()
+
+  await user.click(
+    screen.getByRole("button", {
+      name: /Which folder\? → docs\/ · Desktop started a Thread$/,
+    }),
+  )
+  expect(await screen.findByText("- Which folder? docs/")).toBeTruthy()
+  expect(screen.getByText("You picked docs.")).toBeTruthy()
+})
+
+it("shows what the Lead is doing with your answer as one working line", async () => {
+  const turn: Turn = {
+    id: "folder",
+    message: "- Which folder? docs/",
+    images: [],
+    feedback: [],
+    context: DecisionAnswered.make({ asked: "Which folder?", isPlan: false, answer: "docs/" }),
+    sentAt: since,
+    ended: null,
+    parts: [TextPart.make({ text: "You picked docs." })],
+  }
+
+  mount(
+    {
+      seed: itsThreads,
+      handlers: {
+        WatchTranscript: () =>
+          Stream.concat(
+            Stream.make(TranscriptSnapshot.make({ turns: [turn], queued: [], status: null })),
+            Stream.never,
+          ),
+      },
+    },
+    `/threads/${lead.id}`,
+  )
+
+  const transcript = within(await screen.findByRole("region", { name: "Transcript" }))
+  expect(
+    await transcript.findByRole("button", { name: /^Working .*Which folder\? → docs\/$/ }),
+  ).toBeTruthy()
+  expect(transcript.queryByText("- Which folder? docs/")).toBeNull()
+  expect(transcript.queryByText("Working…")).toBeNull()
 })
 
 it("keeps an unfinished answer while paging through a Lead’s requests and routes it to the asking Thread", async () => {

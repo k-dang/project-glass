@@ -74,6 +74,7 @@ import type { HostEvent } from "./agentHost/protocol"
 import type { SavedThrough } from "./hostJournal"
 import { type Held, WriteLock } from "./writeLock"
 import { givenBack, type OwedWork, owedWork } from "./cutOffTurns"
+import { saidDirectlySql } from "./saidDirectlySql"
 import {
   stateOf,
   stepTurn,
@@ -224,6 +225,7 @@ const messageContextTags: ReadonlyArray<MessageContext["_tag"]> = [
   "Thread",
   "StartedByLead",
   "AgentMessage",
+  "DecisionAnswered",
 ]
 
 const decodeContexts = Schema.decodeUnknownEffect(
@@ -1056,7 +1058,7 @@ export class Transcripts extends Context.Service<
           WHERE t.thread_id = ${threadId} AND ${stillGoing}
             AND t.rowid >= COALESCE(
               (${lastTurnWhere(isUpdate)}),
-              (${lastTurnWhere(sql`t.unprompted = 0 AND t.context IS NULL AND json_extract(t.ended, '$.ending.undelivered') IS NULL`)}),
+              (${lastTurnWhere(sql`t.unprompted = 0 AND ${saidDirectlySql(sql, sql`t.context`)} AND json_extract(t.ended, '$.ending.undelivered') IS NULL`)}),
               0
             )
           ORDER BY t.rowid

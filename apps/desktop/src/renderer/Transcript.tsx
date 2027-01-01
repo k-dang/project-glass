@@ -59,6 +59,8 @@ import {
   LeadUpdate,
   LeadName,
   LeadReply,
+  answeredText,
+  BackgroundUpdate,
   BackgroundUpdates,
   type Row,
   transcriptRows,
@@ -216,8 +218,12 @@ export function Transcript(props: {
                       <MessageScrollerItem messageId={id} scrollAnchor={false} exactHeight={latest}>
                         {"reply" in row ? (
                           <LeadReply turn={row.reply} lead={row.lead} />
+                        ) : "running" in row ? (
+                          <div className="border-t pt-3">
+                            <BackgroundUpdate turn={row.running} lead={row.lead} />
+                          </div>
                         ) : (
-                          <BackgroundUpdates leadId={row.lead.id} turns={row.background} />
+                          <BackgroundUpdates lead={row.lead} turns={row.background} />
                         )}
                         <TurnHighlights turnIds={turnsOf(row).map((turn) => turn.id)} />
                       </MessageScrollerItem>
@@ -258,6 +264,8 @@ export function Transcript(props: {
 
 const turnsOf = (row: Row) => {
   if ("chain" in row) return row.chain
+
+  if ("running" in row) return [row.running] as const
 
   return "reply" in row ? ([row.reply] as const) : row.background
 }
@@ -372,6 +380,7 @@ const turnLabel = (turn: Turn) =>
         Thread: () => messageLabel(turn),
         AgentMessage: () => messageLabel(turn),
         StartedByLead: () => messageLabel(turn),
+        DecisionAnswered: answeredText,
         Update: ({ subscriptions, cutOff }) =>
           subscriptions.length === 0
             ? cutOff
@@ -412,7 +421,7 @@ const railTurnsOf = (
   backgroundCalls: ReadonlySet<string>,
 ) =>
   rows.map((row, index): RailTurn => {
-    if (!("chain" in row)) {
+    if ("reply" in row || "background" in row) {
       const turn = "reply" in row ? row.reply : row.background[0]
 
       return {
@@ -424,7 +433,7 @@ const railTurnsOf = (
       }
     }
 
-    const { chain } = row
+    const chain: Chain = "running" in row ? [row.running] : row.chain
     const first = Arr.headNonEmpty(chain)
     const parts = chain.flatMap((turn) => turn.parts)
 
