@@ -264,7 +264,7 @@ describe("DraftStore", () => {
     expect(store.hasUnsaved()).toBe(false)
   })
 
-  it("locks by saving unsaved text, then ignores changes until unlocked", async () => {
+  it("drains by saving unsaved text, and ignores changes until unlocked", async () => {
     const {
       store,
       updates,
@@ -274,14 +274,15 @@ describe("DraftStore", () => {
 
     store.edit(loaded!, "Hi!")
 
-    const locked = store.lock()
+    store.lock()
+    const drained = store.drain()
 
     const update = await next(updates)
 
     expect(update.payload).toEqual({ id: loaded, body: "Hi!" })
 
     update.answer(Effect.void)
-    await locked
+    await drained
 
     expect(store.hasUnsaved()).toBe(false)
 
@@ -297,7 +298,7 @@ describe("DraftStore", () => {
     expect((await next(updates)).payload).toEqual({ id: loaded, body: "Hi?" })
   })
 
-  it("locks by also saving text edited while an earlier save was out", async () => {
+  it("drains by also saving text edited while an earlier save was out", async () => {
     const {
       store,
       updates,
@@ -307,13 +308,14 @@ describe("DraftStore", () => {
     save(store, loaded!, "Hi!")
     const first = await next(updates)
     store.edit(loaded!, "Hi?")
-    const locked = store.lock()
+    store.lock()
+    const drained = store.drain()
     first.answer(Effect.void)
 
     const second = await next(updates)
     expect(second.payload).toEqual({ id: loaded, body: "Hi?" })
     second.answer(Effect.void)
-    await locked
+    await drained
 
     expect(store.hasUnsaved()).toBe(false)
   })
@@ -559,13 +561,14 @@ describe("DraftStore", () => {
       const submit = phase === "submitting" ? await next(submits) : null
       expect(store.submission().type).toBe(phase)
 
-      const locked = store.lock().then(() => store.submission().type)
+      store.lock()
+      const drained = store.drain().then(() => store.submission().type)
 
       if (phase === "draining") update.answer(Effect.void)
 
       ;(submit ?? (await next(submits))).answer(Effect.fail(new ReviewRejected({ message: "No" })))
       await submitting
-      expect(await locked).toBe("editable")
+      expect(await drained).toBe("editable")
 
       expect(store.locked()).toBe(true)
       expect(await store.submit("approve", "")).toEqual({ type: "blocked" })

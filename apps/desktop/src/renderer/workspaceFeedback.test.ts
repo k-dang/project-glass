@@ -150,6 +150,37 @@ it("releases a cancelled Reload without releasing the overlapping leave hold", a
   feedback.dispose()
 })
 
+it("holds Drafts and Replies at once, saving an unsaved Draft before asking to leave", async () => {
+  const updates: Array<HeldCall<"UpdateDraft">> = []
+  const choices: Array<Parked<ReadonlyArray<string>, boolean>> = []
+
+  const { registry, workspace, draft, reviewThread } = await seeded({ UpdateDraft: hold(updates) })
+
+  const feedback = new WorkspaceFeedback(workspace, registry, () => {})
+
+  feedback.drafts.edit(draft, "Unsaved")
+  const leaving = Effect.runPromise(feedback.prepareLeave(park(choices)))
+
+  feedback.drafts.edit(draft, "Too late")
+  feedback.replies.edit(reviewThread, "Too late")
+
+  const update = await next(updates)
+
+  expect(update.payload.body).toBe("Unsaved")
+  expect(choices).toHaveLength(0)
+  update.proceed()
+
+  const choice = await next(choices)
+
+  expect(choice.payload).toEqual([])
+  choice.answer(Effect.succeed(false))
+  expect(await leaving).toBe(false)
+  expect(feedback.drafts.view(draft)?.body).toBe("Unsaved")
+  expect(feedback.replies.view(reviewThread).body).toBe("")
+  expect(updates).toHaveLength(0)
+  feedback.dispose()
+})
+
 it("releases holds when confirmation defects or is interrupted", async () => {
   const { registry, workspace, draft, reviewThread } = await seeded()
 
