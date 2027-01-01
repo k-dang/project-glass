@@ -502,6 +502,11 @@ export const saidDirectly = (context: TurnContext | null) =>
   Predicate.isTagged(context, "DecisionAnswered") ||
   (Predicate.isTagged(context, "QuestionAnswered") && context.lead === undefined)
 
+const isCapturedContext = Schema.is(CapturedContext)
+
+export const isWrittenByUser = (context: TurnContext | null) =>
+  context === null || isCapturedContext(context)
+
 export const startedOnItsOwn = ({
   message,
   images,

@@ -1,6 +1,7 @@
 import {
   backgroundReplyText,
   type FeedbackNote,
+  type PagePart,
   plainMessage,
   type QuestionReply,
   type Turn,
@@ -22,14 +23,12 @@ export const withoutLongMiddle = (text: string) => cutMiddle(text, MAX_TEXT_CHAR
 
 export const hasCutMiddle = (text: string) => text.includes(CUT_MIDDLE)
 
-const MAX_LAST_MESSAGE_CHARS = 10_000
+export const MAX_TOLD_CHARS = 10_000
 
 const CUT_SHORT = "… (cut short)"
 
 export const withoutLongEnd = (message: string) =>
-  message.length > MAX_LAST_MESSAGE_CHARS
-    ? `${message.slice(0, MAX_LAST_MESSAGE_CHARS)}${CUT_SHORT}`
-    : message
+  message.length > MAX_TOLD_CHARS ? `${message.slice(0, MAX_TOLD_CHARS)}${CUT_SHORT}` : message
 
 export const isCutShort = (message: string) => message.endsWith(CUT_SHORT)
 
@@ -49,11 +48,20 @@ export const writerOf = (context: TurnContext | null) => {
     : "User"
 }
 
+const partText = (part: PagePart) => {
+  const pointedAt = Match.valueTags(part, {
+    PageText: ({ excerpt }) => `“${excerpt}”`,
+    PageElement: ({ label }) => label,
+  })
+
+  return ` on ${pointedAt}${part.heading === null ? "" : ` under “${part.heading}”`}`
+}
+
 const noteText = (note: FeedbackNote) =>
   Match.valueTags(note, {
     LineNote: ({ path, start, text }) => `${path} line ${start}: ${text}`,
-    PageNote: ({ page, text }) =>
-      `${Predicate.isTagged(page, "FilePage") ? page.path : page.url}: ${text}`,
+    PageNote: ({ page, part, text }) =>
+      `${Predicate.isTagged(page, "FilePage") ? page.path : page.url}${partText(part)}: ${text}`,
   })
 
 export const feedbackText = (notes: ReadonlyArray<FeedbackNote>) => notes.map(noteText).join(" / ")

@@ -97,6 +97,12 @@ export type OpenPullRequestChecks = typeof OpenPullRequestChecks.Type
 export const ThreadFinishedEvent = Schema.TaggedStruct("ThreadFinished", {
   ...endedTurn,
   lastMessage: Schema.optionalKey(Schema.String),
+  userWrote: Schema.optionalKey(
+    Schema.String.annotate({
+      description:
+        "What the user wrote directly to this Thread since its Lead last heard it finish, oldest first.",
+    }),
+  ),
   openPullRequests: Schema.optionalKey(
     Schema.Union([Schema.Array(OpenPullRequestChecks), Schema.Literal("unread")]),
   ),

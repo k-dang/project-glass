@@ -454,6 +454,53 @@ it.live(
     }),
 )
 
+it.live("tells a Lead once what the user wrote to its Thread, and not what the Lead wrote", () =>
+  Effect.gen(function* () {
+    const { f, lead, fromLead, thread } = yield* leadWithAThread()
+
+    const toldAfter = Effect.fnUntraced(function* (count: number) {
+      const ended = yield* f.transcript(thread.id, settled(count))
+      const [at] = endedAt(ended, [count - 1])
+
+      const told = yield* f.transcript(lead.id, (turns) =>
+        finishTimes(turns, thread.id).includes(at!),
+      )
+
+      const event = finishesTold(told, thread.id).find(
+        (one) => DateTime.formatIso(one.endedAt) === at,
+      )
+
+      assert.isDefined(event)
+
+      return event.userWrote
+    })
+
+    assert.isUndefined(yield* toldAfter(1))
+
+    yield* fromLead(
+      glassCall("send_thread_message", { threadId: thread.id, message: "Redo it\nhold:redo" }),
+    )
+    yield* f.transcript(thread.id, (turns) => turns.length === 2 && holding(turns))
+    yield* f.client.Steer({
+      threadId: thread.id,
+      message: "Leave the signup page alone",
+      images: [],
+    })
+    yield* f.release("redo")
+
+    assert.strictEqual(yield* toldAfter(2), "Leave the signup page alone")
+
+    yield* f.send(thread.id, "Use a blue button")
+
+    assert.strictEqual(yield* toldAfter(3), "Use a blue button")
+
+    yield* fromLead(
+      glassCall("send_thread_message", { threadId: thread.id, message: "Anything left?" }),
+    )
+    assert.isUndefined(yield* toldAfter(4))
+  }),
+)
+
 const takeEveryUpdateSlot = Effect.fnUntraced(function* (f: Fixture) {
   const pullRequest = f.github.seedPullRequest(greeterPullRequest(8, "feature/busy"))
 
@@ -884,6 +931,11 @@ it.live(
       assert.sameOrderedMembers(
         (yield* finished).map(({ planFor }) => planFor ?? null),
         [null, lead.id, lead.id, null, null],
+      )
+
+      assert.sameOrderedMembers(
+        (yield* finished).map(({ userWrote }) => userWrote?.includes("Why bonjour?") ?? null),
+        [true, null, null, false, null],
       )
 
       const heard = (turns: Parameters<typeof threadEventsTold>[0]) =>
