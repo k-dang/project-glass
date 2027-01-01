@@ -1,11 +1,12 @@
 import { assert, it } from "@effect/vitest"
-import { isWaiting, type PermissionMode, SandboxPlace } from "@glass/contracts"
+import { AgentMessage, isWaiting, type PermissionMode, SandboxPlace } from "@glass/contracts"
 import { Effect, type Schema } from "effect"
 import { readFileSync } from "node:fs"
 import { join } from "node:path"
 import { connectGlobalChat, toolText } from "../../test/mcpClient"
 import { handoffTo } from "../../test/scriptedAdapter"
 import {
+  calledBy,
   callsFrom,
   createdBy,
   type Fixture,
@@ -51,6 +52,36 @@ it.live("lets a Thread hand another it may message to another harness, with its 
   }),
 )
 
+it.live("lets a Thread hand itself over, once its Turn ends", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const { id } = yield* f.start("Remember heron")
+    yield* f.transcript(id, settled(1))
+
+    const asked = switching("this", { harness: "codex" }, "Add the tests")
+    yield* f.send(id, asked)
+    const [, asking, taken] = yield* f.transcript(id, settled(3))
+
+    const sent = calledBy(asking)
+    assert.deepStrictEqual(sent, { status: "done", text: '{"delivery":"queued"}' })
+    assert.equal(asking?.ranOn?.harness, "pi")
+    assert.equal(taken?.ranOn?.harness, "codex")
+    assert.equal(taken?.message, "Add the tests")
+    assert.deepStrictEqual(
+      taken?.context,
+      AgentMessage.make({ sender: "pi in this Thread", threadId: id }),
+    )
+
+    const told = readFileSync(join(f.gates, handoffTo(taken?.id ?? "")), "utf8")
+    assert.include(told, "User: Remember heron")
+    assert.include(told, "came from this Thread's earlier agent (pi in this Thread), not the user")
+
+    yield* f.send(id, glassCall("list_started_work", {}))
+    const listed = calledBy((yield* f.transcript(id, settled(4))).at(-1))
+    assert.include(listed.text, '"items":[]')
+  }),
+)
+
 it.live("switches nothing when the message is refused", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixture
@@ -65,7 +96,8 @@ it.live("switches nothing when the message is refused", () =>
       yield* callsFrom(f, asking.id)(switching(target.id, toCodex)),
       yield* fromBypassing(switching(target.id, { ...toCodex, steer: true })),
       yield* fromBypassing(switching(target.id, { ...toCodex, model: "unknown" })),
-      yield* fromBypassing(switching(bypassing.id, toCodex)),
+      yield* fromBypassing(switching("this", {})),
+      yield* fromBypassing(switching(bypassing.id, { harness: "pi" })),
     ]
 
     yield* f.send(target.id, "ask a question")
@@ -76,6 +108,7 @@ it.live("switches nothing when the message is refused", () =>
       "asks the user less than you do",
       "Leave out steer",
       'no model "unknown"',
+      "can't send a message to itself",
       "can't send a message to itself",
       "waiting for the user to answer",
     ].entries()) {

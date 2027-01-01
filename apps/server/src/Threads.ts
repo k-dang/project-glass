@@ -248,6 +248,12 @@ const refuseReach = (
 const messageFrom = ({ id, name }: { readonly id?: string; readonly name: string }) =>
   AgentMessage.make({ sender: name, ...(id !== undefined && { threadId: id }) })
 
+const messageFromEarlierAgent = ({ id, harness }: Thread) =>
+  messageFrom({ id, name: `${harnessDefinitions[harness].name} in this Thread` })
+
+const sameChoice = (one: ThreadModelChoice, other: ThreadModelChoice) =>
+  one.harness === other.harness && one.model === other.model && one.effort === other.effort
+
 const isThread = Schema.is(Thread)
 
 export type AgentSender =
@@ -1654,24 +1660,26 @@ export class Threads extends Context.Service<
       ) {
         const sender = "name" in source ? source : (yield* find(source.threadId)).thread
 
-        if (isThread(sender) && sender.id === threadId)
-          return yield* new ThreadError({
-            message: "A Thread can't send a message to itself.",
-          })
-
         const row = yield* find(threadId)
         const target = row.thread
+        const toItself = isThread(sender) && sender.id === threadId
 
-        if (isThread(sender)) yield* refuseMessage(sender, target)
+        if (isThread(sender) && !toItself) yield* refuseMessage(sender, target)
 
         const choice = choose === undefined ? null : yield* choose(target)
+
+        if (toItself && (choice === null || sameChoice(choice, target)))
+          return yield* new ThreadError({
+            message:
+              "A Thread can't send a message to itself, except to change its harness, model or Effort.",
+          })
 
         if (choice !== null) yield* refuseSwitch(row, choice.harness)
 
         const deliver = ({ thread }: ThreadRow) =>
           turns.sendAfter(
             threadId,
-            writtenByAgent(input, messageFrom(sender)),
+            writtenByAgent(input, toItself ? messageFromEarlierAgent(sender) : messageFrom(sender)),
             choice === null
               ? Effect.void
               : saveChoice(thread, choice, isThread(sender) ? [sender] : []),

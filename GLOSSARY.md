@@ -227,8 +227,8 @@ What Glass tells a Thread's agent when the Thread moves to another Agent harness
 Turns that harness hasn't seen. The Thread's first message, the newest message and the newest reply
 get their room first, then the newest Turns. It comes with the next message, so choosing the harness
 starts nothing. An agent whose harness lost its session gets the same history, which is not a Context
-handoff and isn't shown as one. The user can move a Thread, or ask an agent to move another one it may
-message. The branch, folder and transcript stay; background tasks stop, and the Permission mode never asks less. A
+handoff and isn't shown as one. The user can move a Thread, or ask an agent to move its own or another
+one it may message. The branch, folder and transcript stay; background tasks stop, and the Permission mode never asks less. A
 Thread in a Sandbox, a Side chat and an Agent review's Thread stay on the harness they started with.
 _Avoid_: Handoff (alone), transfer, provider switch
 
