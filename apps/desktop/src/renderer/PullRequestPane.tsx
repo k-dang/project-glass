@@ -54,9 +54,9 @@ export function PullRequestPane(props: { pullRequest: PullRequestRef; canWrite: 
   const problem = settledProblem(result)
   const preloaded = Option.getOrNull(AsyncResult.value(result))
   const loaded = preloaded === null ? null : (current ?? preloaded)
-  const { pullRequest, liveState, changed } = useLivePullRequest(loaded?.workspace ?? null)
+  const { pullRequest, status, changed } = useLivePullRequest(loaded?.workspace ?? null)
 
-  useNoteState(props.pullRequest, liveState)
+  useNoteState(props.pullRequest, pullRequest?.state === "merged", status)
 
   return (
     <>

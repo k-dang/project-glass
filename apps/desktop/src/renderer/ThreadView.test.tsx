@@ -2388,6 +2388,48 @@ it("keeps a PR's tab closed when its pane opens on an older copy that was still 
   expect(screen.getByRole("tab", { name: "#42" }).title).toContain("closed")
 })
 
+it("marks a PR's tab as open when its pane hears so again after a PR list said closed", async () => {
+  const close = Deferred.makeUnsafe<void>()
+  const closed = PullRequestClosed.make({ closedAt: DateTime.makeUnsafe("2026-12-01T10:00:00Z") })
+
+  const { user } = mount({
+    seed: Effect.andThen(seedGreeting(), filedPullRequest),
+    handlers: {
+      WatchPullRequestStatus: () => Stream.concat(Stream.succeed(liveStatus("open")), Stream.never),
+      WatchThreadPullRequests: () =>
+        Stream.make([listedElsewhere(openWith("passing"))]).pipe(
+          Stream.concat(
+            Stream.fromEffect(Effect.as(Deferred.await(close), [listedElsewhere(closed)])),
+          ),
+          Stream.concat(Stream.never),
+        ),
+    },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const tab = await screen.findByRole("tab", { name: "#42" })
+  const pane = await screen.findByRole("tabpanel", { name: "#42" })
+  await within(pane).findByText("No conflicts")
+
+  await user.click(screen.getByRole("button", { name: "New tab" }))
+  Deferred.doneUnsafe(close, Effect.void)
+  await waitFor(() => expect(tab.title).toContain("closed"))
+
+  await user.click(tab)
+  await waitFor(() => expect(tab.title).not.toContain("closed"))
+})
+
+it("marks a PR's tab as merged from the loaded PR while its live status is missing", async () => {
+  const { user } = mount({
+    seed: Effect.andThen(seedGreeting({ state: "MERGED" }), filedPullRequest),
+    handlers: { WatchPullRequestStatus: () => Stream.never },
+  })
+
+  await user.click(await screen.findByRole("link", { name: pullRequestUrl }))
+  const tab = await screen.findByRole("tab", { name: "#42" })
+  await waitFor(() => expect(tab.title).toContain("merged"))
+})
+
 it("loads the Thread's PR again when its pane opens after the early load failed", async () => {
   const loads: Array<Loading> = []
 

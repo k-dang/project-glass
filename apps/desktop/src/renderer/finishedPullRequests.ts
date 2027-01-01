@@ -2,6 +2,7 @@ import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import {
   type PullRequestRef,
   type PullRequestState,
+  type PullRequestStatus,
   referenceKey,
   type ThreadPullRequest,
   type ThreadPullRequestState,
@@ -23,8 +24,6 @@ const listedState = (state: ThreadPullRequestState) =>
     Closed: (): PullRequestState => "closed",
   })
 
-const seenAtom = Atom.make(noStates).pipe(Atom.keepAlive)
-
 const note = (states: States, key: string, state: PullRequestState) =>
   HashMap.modifyAt(states, key, (known) =>
     Option.contains(known, "merged") ? known : Option.some(state),
@@ -43,27 +42,31 @@ const withChanges = (latest: States, before: States, now: States) =>
 
 interface Known {
   readonly listed: States
-  readonly seen: States
   readonly latest: States
 }
 
-const knownAtom = Atom.make((get): Known => {
-  const before = Option.getOrElse(get.self<Known>(), (): Known => ({
-    listed: noStates,
-    seen: noStates,
-    latest: noStates,
-  }))
+interface Noted {
+  readonly key: string
+  readonly state: PullRequestState
+}
 
-  const rows = Option.getOrUndefined(AsyncResult.value(get(threadPullRequestsAtom)))
-  const listed = listedStates(Array.from(rows?.values() ?? []).flat())
-  const seen = get(seenAtom)
+const knownAtom: Atom.Writable<Known, Noted> = Atom.writable(
+  (get): Known => {
+    const before = Option.getOrElse(get.self<Known>(), (): Known => ({
+      listed: noStates,
+      latest: noStates,
+    }))
 
-  return {
-    listed,
-    seen,
-    latest: withChanges(withChanges(before.latest, before.listed, listed), before.seen, seen),
-  }
-}).pipe(Atom.keepAlive)
+    const rows = Option.getOrUndefined(AsyncResult.value(get(threadPullRequestsAtom)))
+    const listed = listedStates(Array.from(rows?.values() ?? []).flat())
+
+    return { listed, latest: withChanges(before.latest, before.listed, listed) }
+  },
+  (ctx, { key, state }: Noted) => {
+    const known = ctx.get(knownAtom)
+    ctx.setSelf({ ...known, latest: note(known.latest, key, state) })
+  },
+).pipe(Atom.keepAlive)
 
 export const useFinishedState = () => {
   const latest = useAtomValue(knownAtom, (known) => known.latest)
@@ -72,11 +75,17 @@ export const useFinishedState = () => {
     finishedStates[Option.getOrElse(HashMap.get(latest, referenceKey(ref)), () => "open" as const)]
 }
 
-export const useNoteState = (ref: PullRequestRef, state: PullRequestState | undefined) => {
-  const setSeen = useAtomSet(seenAtom)
+export const useNoteState = (
+  ref: PullRequestRef,
+  merged: boolean,
+  status: PullRequestStatus | null | undefined,
+) => {
+  const noteState = useAtomSet(knownAtom)
   const key = referenceKey(ref)
 
   useEffect(() => {
-    if (state !== undefined) setSeen(HashMap.set(key, state))
-  }, [state, key, setSeen])
+    const state = merged ? "merged" : status?.state
+
+    if (state !== undefined) noteState({ key, state })
+  }, [merged, status, key, noteState])
 }
