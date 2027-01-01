@@ -10,6 +10,7 @@ import {
   decodeCall,
   glassCall,
   lastSettled,
+  lastText,
   leadWithAThread,
   presentingPlan,
   questionWhen,
@@ -112,6 +113,50 @@ describe("A Lead's question", () => {
       }),
   )
 
+  it.live(
+    "with several questions records what it asked, and the Lead gets the user's answers",
+    () =>
+      Effect.gen(function* () {
+        const { f, lead, fromLead, thread } = yield* leadWithAThread()
+
+        const layout = {
+          ask: "How should it lay out the days?",
+          options: [{ label: "List", recommended: true as const }, { label: "Columns" }],
+        }
+
+        const unit = {
+          ask: "Which unit?",
+          options: [{ label: "Celsius", recommended: true as const }, { label: "Fahrenheit" }],
+          skippable: true as const,
+        }
+
+        yield* fromLead(
+          askingUserAbout(thread.id, {
+            answer: "Show the days as a list.",
+            questions: [layout, unit],
+          }),
+        )
+        const asked = yield* questionWhen(f, thread.id)
+        assert(asked !== null)
+
+        const message = `- ${layout.ask} Columns\n- ${unit.ask} Celsius (the default)`
+        yield* f.client.AnswerLeadQuestion({
+          threadId: thread.id,
+          askedAt: asked.askedAt,
+          messageId: crypto.randomUUID(),
+          message,
+        })
+
+        const turn = (yield* f.transcript(lead.id, lastSettled(message))).at(-1)
+        assert.deepStrictEqual(
+          turn?.context,
+          DecisionAnswered.make({ asked: layout.ask, isPlan: false }),
+        )
+        assert.include(lastText(turn)?.text, message)
+        assert.notInclude(lastText(turn)?.text, "Show the days as a list.")
+      }),
+  )
+
   it.live("is listed with its Thread in list_threads", () =>
     Effect.gen(function* () {
       const { f, lead, fromLead, thread } = yield* leadWithAThread()
@@ -132,7 +177,7 @@ describe("A Lead's question", () => {
 
   it.live("that is a plan settles its Thread once the user approves it", () =>
     Effect.gen(function* () {
-      const { f, thread } = yield* leadWithAThread()
+      const { f, lead, thread } = yield* leadWithAThread()
       const fromThread = callsFrom(f, thread.id)
       yield* fromThread(glassCall("save_glass_doc", { name: "french-plan", text: "The plan." }))
       yield* fromThread(presentingPlan("french-plan"))
@@ -143,8 +188,18 @@ describe("A Lead's question", () => {
         threadId: thread.id,
         askedAt: asked.askedAt,
         messageId: crypto.randomUUID(),
-        message: "I approve the plan.",
+        message: "I approve the plan:\n- Which greeting? Salut",
       })
+
+      const turn = (yield* f.transcript(
+        lead.id,
+        lastSettled("I approve the plan:\n- Which greeting? Salut"),
+      )).at(-1)
+
+      assert.deepStrictEqual(
+        turn?.context,
+        DecisionAnswered.make({ asked: "Which greeting?", isPlan: true }),
+      )
 
       assert.deepStrictEqual(yield* settledWhen(f.client, (ids) => ids.length > 0), [thread.id])
       assert.isNull(yield* questionWhen(f, thread.id, () => true))

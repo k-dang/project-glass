@@ -960,12 +960,13 @@ it.each([
 it("folds what the Lead does with your answers with the Updates beside them", async () => {
   const answered = (
     id: string,
+    message: string,
     context: typeof DecisionAnswered.Type,
     parts: ReadonlyArray<TurnPart> = [],
   ) =>
     turnEvents({
       id,
-      message: `- ${context.asked} docs/`,
+      message,
       context,
       sentAt: since,
       ended: { at: since, ending: TurnDone.make({}) },
@@ -985,6 +986,7 @@ it("folds what the Lead does with your answers with the Updates beside them", as
   const events = [
     ...answered(
       "folder",
+      "- Which folder? docs/",
       DecisionAnswered.make({ asked: "Which folder?", isPlan: false, answer: "docs/" }),
       [started, TextPart.make({ text: "You picked docs." })],
     ),
@@ -992,8 +994,16 @@ it("folds what the Lead does with your answers with the Updates beside them", as
       "told",
       ThreadFinishedEvent.make({ threadId: working.id, name: working.name, endedAt: since }),
     ),
-    ...answered("plan", DecisionAnswered.make({ asked: "Keep the docs fresh", isPlan: true })),
-    ...answered("several", DecisionAnswered.make({ asked: "Which license?", isPlan: false })),
+    ...answered(
+      "plan",
+      "I approve the plan in the Doc docs-plan:\n- How often? Weekly\n  On Mondays",
+      DecisionAnswered.make({ asked: "How often?", isPlan: true }),
+    ),
+    ...answered(
+      "several",
+      'For "Forecast card":\n- Which layout? Columns\n- Which unit? Celsius (the default)',
+      DecisionAnswered.make({ asked: "Which layout?", isPlan: false }),
+    ),
   ]
 
   const { user } = mount(
@@ -1004,9 +1014,15 @@ it("folds what the Lead does with your answers with the Updates beside them", as
   await user.click(await screen.findByRole("button", { name: "4 background updates" }))
   expect(screen.queryByText("You picked docs.")).toBeNull()
   expect(
-    await screen.findByRole("button", { name: /You approved the plan “Keep the docs fresh”$/ }),
+    await screen.findByRole("button", {
+      name: /You approved the plan: How often\? Weekly On Mondays$/,
+    }),
   ).toBeTruthy()
-  expect(screen.getByRole("button", { name: /You answered “Which license\?”$/ })).toBeTruthy()
+  expect(
+    screen.getByRole("button", {
+      name: /You answered: Which layout\? Columns · Which unit\? Celsius \(the default\)$/,
+    }),
+  ).toBeTruthy()
 
   await user.click(
     screen.getByRole("button", {

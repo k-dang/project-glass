@@ -16,6 +16,7 @@ import { Bell, ChevronRight, LoaderCircle } from "lucide-react"
 import { callStatus, toolCallsOf } from "./toolCalls"
 import { FileLinks } from "./ThreadFiles"
 import { ThreadMarkdown, TurnParts } from "./TurnParts"
+import { answersIn } from "./decisionAnswer"
 import { firstParagraph } from "./firstParagraph"
 import { eventText, GAVE_UP_TEXT, subjectText } from "./UpdateMessage"
 import { UserMessage } from "./UserMessage"
@@ -391,11 +392,13 @@ export function BackgroundUpdates({
   )
 }
 
-export const answeredText = ({ asked, isPlan, answer }: typeof DecisionAnswered.Type) => {
-  if (isPlan) return `You approved the plan “${asked}”`
-
-  return answer === undefined ? `You answered “${asked}”` : `${asked} → ${answer}`
-}
+export const answeredText = (
+  { asked, isPlan, answer }: typeof DecisionAnswered.Type,
+  message: string,
+) =>
+  answer === undefined
+    ? `${isPlan ? "You approved the plan" : "You answered"}: ${answersIn(message)}`
+    : `${asked} → ${answer}`
 
 export function BackgroundUpdate({
   turn,
@@ -424,7 +427,7 @@ export function BackgroundUpdate({
   const whatHappened = Match.valueTags(context, {
     Update: ({ subscriptions }) =>
       subscriptions.map(updatedText).join(" · ") || "Update from Glass",
-    DecisionAnswered: answeredText,
+    DecisionAnswered: (answered) => answeredText(answered, message),
   })
 
   return (
