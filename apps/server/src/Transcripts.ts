@@ -16,6 +16,7 @@ import {
   isFromAgent,
   isRequestPart,
   isWaiting,
+  isWrittenByUser,
   Image,
   type MessageDelivery,
   PartAppended,
@@ -263,11 +264,14 @@ const decodeContexts = Schema.decodeUnknownEffect(
 )
 
 const decodePrompts = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ context: ContextJson, unprompted: Schema.BooleanFromBit })),
-)
-
-const decodeUserMessages = Schema.decodeUnknownEffect(
-  Schema.Array(Schema.Struct({ message: Schema.String, feedback: FeedbackJson })),
+  Schema.Array(
+    Schema.Struct({
+      message: Schema.String,
+      feedback: FeedbackJson,
+      context: ContextJson,
+      unprompted: Schema.BooleanFromBit,
+    }),
+  ),
 )
 
 const decodeRunningContexts = Schema.decodeUnknownEffect(
@@ -570,23 +574,36 @@ export class Transcripts extends Context.Service<
         AND trim(json_extract(p.part, '$.text'), char(9, 10, 13, 32)) <> ''
       )`
 
-      const writtenByUser = (context: Statement.Fragment) => sql`(
-        ${context} IS NULL
-        OR json_extract(${context}, '$._tag') IN ${sql.in(["PullRequest", "Thread"])}
-      )`
-
-      const sentBetween = (threadId: string, after: DateTime.Utc, until: DateTime.Utc) => sql`
-        t.thread_id = ${threadId}
-        AND t.sent_at > ${DateTime.formatIso(after)}
-        AND t.sent_at <= ${DateTime.formatIso(until)}
-      `
-
       const messageStarted = sql`(
         t.unprompted = 0 AND (
           t.context IS NULL
           OR json_extract(t.context, '$._tag') IN ${sql.in(messageContextTags)}
         )
       )`
+
+      const promptsBetween = (threadId: string, after: DateTime.Utc, until: DateTime.Utc) => {
+        const inRange = sql`
+          t.thread_id = ${threadId}
+          AND t.sent_at > ${DateTime.formatIso(after)}
+          AND t.sent_at <= ${DateTime.formatIso(until)}
+        `
+
+        return stored("read what prompted a Thread's Turns")(
+          sql`
+            SELECT t.message AS message, t.feedback AS feedback, t.context AS context,
+              t.unprompted AS unprompted, t.rowid AS turn, -1 AS position
+            FROM thread_turn t
+            WHERE ${inRange} AND (t.unprompted = 1 OR ${messageStarted})
+            UNION ALL
+            SELECT json_extract(p.part, '$.message') AS message, '[]' AS feedback,
+              json_extract(p.part, '$.context') AS context, 0 AS unprompted,
+              t.rowid AS turn, p.position AS position
+            FROM thread_turn t JOIN thread_turn_part p ON p.turn_id = t.id
+            WHERE ${inRange} AND json_extract(p.part, '$._tag') = 'Steer'
+            ORDER BY turn, position
+          `.pipe(Effect.flatMap(decodePrompts)),
+        )
+      }
 
       const messageReached = sql`(
         ${messageStarted}
@@ -1902,60 +1919,27 @@ export class Transcripts extends Context.Service<
               Effect.map(([turn]) => turn?.id ?? null),
             ),
           ),
-        promptedBetween: (threadId, after, until) => {
-          const inRange = sentBetween(threadId, after, until)
+        promptedBetween: (threadId, after, until) =>
+          promptsBetween(threadId, after, until).pipe(
+            Effect.map((prompts) => {
+              if (prompts.length === 0) return null
 
-          return stored("read what prompted a Thread's Turns")(
-            sql`
-              SELECT t.context AS context, t.unprompted AS unprompted
-              FROM thread_turn t
-              WHERE ${inRange} AND (t.unprompted = 1 OR ${messageStarted})
-              UNION ALL
-              SELECT json_extract(p.part, '$.context') AS context, 0 AS unprompted
-              FROM thread_turn t JOIN thread_turn_part p ON p.turn_id = t.id
-              WHERE ${inRange} AND json_extract(p.part, '$._tag') = 'Steer'
-            `.pipe(
-              Effect.flatMap(decodePrompts),
-              Effect.map((prompts) => {
-                if (prompts.length === 0) return null
+              const sent = prompts.filter(({ unprompted }) => !unprompted)
 
-                const sent = prompts.filter(({ unprompted }) => !unprompted)
+              if (sent.length === 0) return "backgroundWork"
 
-                if (sent.length === 0) return "backgroundWork"
-
-                return sent.some(({ context }) => isFromAgent(context)) ? "agent" : "user"
-              }),
+              return sent.some(({ context }) => isFromAgent(context)) ? "agent" : "user"
+            }),
+          ),
+        userWroteBetween: (threadId, after, until) =>
+          promptsBetween(threadId, after, until).pipe(
+            Effect.map((prompts) =>
+              prompts
+                .filter(({ unprompted, context }) => !unprompted && isWrittenByUser(context))
+                .flatMap(({ message, feedback }) => [plainMessage(message), feedbackText(feedback)])
+                .filter((text) => text.trim() !== ""),
             ),
-          )
-        },
-        userWroteBetween: (threadId, after, until) => {
-          const inRange = sentBetween(threadId, after, until)
-
-          return stored("read what the user wrote to a Thread")(
-            sql`
-              SELECT t.message AS message, t.feedback AS feedback, t.rowid AS turn, -1 AS position
-              FROM thread_turn t
-              WHERE ${inRange} AND t.unprompted = 0 AND ${writtenByUser(sql`t.context`)}
-              UNION ALL
-              SELECT json_extract(p.part, '$.message') AS message, '[]' AS feedback,
-                t.rowid AS turn, p.position AS position
-              FROM thread_turn t JOIN thread_turn_part p ON p.turn_id = t.id
-              WHERE ${inRange} AND json_extract(p.part, '$._tag') = 'Steer'
-                AND ${writtenByUser(sql`json_extract(p.part, '$.context')`)}
-              ORDER BY turn, position
-            `.pipe(
-              Effect.flatMap(decodeUserMessages),
-              Effect.map((messages) =>
-                messages
-                  .flatMap(({ message, feedback }) => [
-                    plainMessage(message),
-                    feedbackText(feedback),
-                  ])
-                  .filter((text) => text.trim() !== ""),
-              ),
-            ),
-          )
-        },
+          ),
         lastMessageOf: (threadId, endedAt) =>
           stored("read a Turn's last message")(
             sql`

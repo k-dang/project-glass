@@ -31,7 +31,7 @@ import { Threads } from "./Threads"
 import { ThreadStandings } from "./ThreadStandings"
 import { isTelling, pendingFor } from "./updateDelivery"
 import { type EndedUpdate, Transcripts } from "./Transcripts"
-import { cutMiddle, MAX_LAST_MESSAGE_CHARS, withoutLongEnd } from "./turnActivity"
+import { cutMiddle, MAX_TOLD_CHARS, withoutLongEnd } from "./turnActivity"
 import { warn } from "./diagnosticLog"
 
 const failureOf = (ending: TurnEnding) =>
@@ -257,7 +257,9 @@ export const GlassSource = Layer.effectDiscard(
 
       const planFor = planAnswersTurn ? startedBy : null
 
-      const read = planFor === null && forLead ? yield* threadPullRequests.openOf(thread) : null
+      const tellsLead = forLead && planFor === null
+
+      const read = tellsLead ? yield* threadPullRequests.openOf(thread) : null
 
       const now = yield* DateTime.now
       const openPullRequests = read === null ? [] : checksToTell(read, turn.endedAt, now)
@@ -281,14 +283,13 @@ export const GlassSource = Layer.effectDiscard(
 
       const lastHeard = finishes.findLast(({ event }) => event.planFor === undefined)
 
-      const userWrote =
-        forLead && planFor === null
-          ? yield* transcripts.userWroteBetween(
-              turn.threadId,
-              lastHeard?.event.endedAt ?? DateTime.subtractDuration(turn.endedAt, KEPT_FOR),
-              turn.endedAt,
-            )
-          : []
+      const userWrote = tellsLead
+        ? yield* transcripts.userWroteBetween(
+            turn.threadId,
+            lastHeard?.event.endedAt ?? DateTime.subtractDuration(turn.endedAt, KEPT_FOR),
+            turn.endedAt,
+          )
+        : []
 
       return {
         subject: turn.threadId,
@@ -297,7 +298,7 @@ export const GlassSource = Layer.effectDiscard(
           ...turn,
           ...(lastMessage !== null && { lastMessage: withoutLongEnd(lastMessage) }),
           ...(userWrote.length > 0 && {
-            userWrote: cutMiddle(userWrote.join("\n\n"), MAX_LAST_MESSAGE_CHARS),
+            userWrote: cutMiddle(userWrote.join("\n\n"), MAX_TOLD_CHARS),
           }),
           ...(openPullRequests.length > 0 && { openPullRequests }),
           ...(planFor !== null && { planFor }),

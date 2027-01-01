@@ -36,7 +36,7 @@ import {
 } from "@glass/contracts"
 import { DateTime } from "effect"
 import { prompt as promptTo, promptText } from "./prompt"
-import { cutMiddle, MAX_LAST_MESSAGE_CHARS, withoutLongEnd } from "./turnActivity"
+import { withoutLongEnd, withoutLongMiddle } from "./turnActivity"
 
 const prompt = (
   message: string,
@@ -581,7 +581,7 @@ it("tells a Lead what the user wrote to a finished Thread, as words to weigh and
 })
 
 it("tells a Lead how to read what the user wrote when it was cut short", () => {
-  const userWrote = cutMiddle(`${"a".repeat(10_000)}the last word`, MAX_LAST_MESSAGE_CHARS)
+  const userWrote = withoutLongMiddle(`${"a".repeat(10_000)}the last word`)
   const update = finishedUpdate(ThreadFinishedEvent.make({ ...finished, userWrote }))
 
   assert.include(update, "the last word\n</user_wrote>")

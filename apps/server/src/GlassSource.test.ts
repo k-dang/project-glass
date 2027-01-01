@@ -54,7 +54,6 @@ import {
 import { threadItem } from "../test/needsYouWhen"
 import { until } from "../test/until"
 import { checksToTell, toldIn } from "./GlassSource"
-import { prompt, promptText } from "./prompt"
 
 const hiddenFromScriptedAskUser = (json: string) => json.replaceAll("ask", "\\u0061sk")
 
@@ -455,18 +454,11 @@ it.live(
     }),
 )
 
-const updateTelling = (turns: ReadonlyArray<Turn>, threadId: string, at: string) => {
-  const turn = turns.find((one) => finishTimes([one], threadId).includes(at))
-  assert.isDefined(turn)
-
-  return promptText(prompt(turn.message, [], { threadId: "lead", context: turn.context }))
-}
-
 it.live("tells a Lead once what the user wrote to its Thread, and not what the Lead wrote", () =>
   Effect.gen(function* () {
     const { f, lead, fromLead, thread } = yield* leadWithAThread()
 
-    const updateAfter = Effect.fnUntraced(function* (count: number) {
+    const toldAfter = Effect.fnUntraced(function* (count: number) {
       const ended = yield* f.transcript(thread.id, settled(count))
       const [at] = endedAt(ended, [count - 1])
 
@@ -474,10 +466,16 @@ it.live("tells a Lead once what the user wrote to its Thread, and not what the L
         finishTimes(turns, thread.id).includes(at!),
       )
 
-      return updateTelling(told, thread.id, at!)
+      const event = finishesTold(told, thread.id).find(
+        (one) => DateTime.formatIso(one.endedAt) === at,
+      )
+
+      assert.isDefined(event)
+
+      return event.userWrote
     })
 
-    assert.notInclude(yield* updateAfter(1), "<user_wrote>")
+    assert.isUndefined(yield* toldAfter(1))
 
     yield* fromLead(
       glassCall("send_thread_message", { threadId: thread.id, message: "Redo it\nhold:redo" }),
@@ -490,19 +488,16 @@ it.live("tells a Lead once what the user wrote to its Thread, and not what the L
     })
     yield* f.release("redo")
 
-    assert.include(
-      yield* updateAfter(2),
-      "<user_wrote>\nLeave the signup page alone\n</user_wrote>",
-    )
+    assert.strictEqual(yield* toldAfter(2), "Leave the signup page alone")
 
     yield* f.send(thread.id, "Use a blue button")
 
-    assert.include(yield* updateAfter(3), "<user_wrote>\nUse a blue button\n</user_wrote>")
+    assert.strictEqual(yield* toldAfter(3), "Use a blue button")
 
     yield* fromLead(
       glassCall("send_thread_message", { threadId: thread.id, message: "Anything left?" }),
     )
-    assert.notInclude(yield* updateAfter(4), "<user_wrote>")
+    assert.isUndefined(yield* toldAfter(4))
   }),
 )
 
