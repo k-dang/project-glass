@@ -325,6 +325,47 @@ it.effect("records a Turn as a unit of work when it ends", () =>
   }).pipe(Effect.provide(transcriptsLayer)),
 )
 
+it.effect("keeps what ran each Turn when its Thread's model changes", () =>
+  Effect.gen(function* () {
+    const transcripts = yield* Transcripts
+    const sql = yield* SqlClient.SqlClient
+    const at = yield* DateTime.now
+    yield* insertThread(sql, "agent-1")
+    yield* sql`UPDATE thread SET harness = 'pi', model = 'first' WHERE id = 'agent-1'`
+
+    const end = (turnId: string) =>
+      TurnEnded.make({ turnId, ended: { at, ending: TurnDone.make({}) } })
+
+    yield* transcripts.startOrQueue("agent-1", { message: "Build", images: [], context: null })
+    const sent = (yield* transcripts.runningTurn("agent-1")) ?? ""
+    yield* sql`UPDATE thread SET model = 'second' WHERE id = 'agent-1'`
+    yield* transcripts.handOver("agent-1", sent, { harness: "pi", model: "first" })
+
+    yield* transcripts.save("agent-1", [
+      end(sent),
+      TurnStarted.make({
+        turnId: "woke",
+        message: "",
+        images: [],
+        context: null,
+        feedback: [],
+        sentAt: at,
+      }),
+      end("woke"),
+    ])
+    yield* transcripts.startOrQueue("agent-1", { message: "Go on", images: [], context: null })
+
+    assert.deepStrictEqual(
+      (yield* transcripts.read("agent-1")).turns.map(({ ranOn }) => ranOn),
+      [
+        { harness: "pi", model: "first" },
+        { harness: "pi", model: "first" },
+        { harness: "pi", model: "second" },
+      ],
+    )
+  }).pipe(Effect.provide(Layer.provideMerge(transcriptsLayer, database))),
+)
+
 it.effect("marks a tool call failed in the Turn that started it, after that Turn ended", () =>
   Effect.gen(function* () {
     const transcripts = yield* Transcripts

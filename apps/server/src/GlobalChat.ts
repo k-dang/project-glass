@@ -193,6 +193,7 @@ export class GlobalChat extends Context.Service<
             id: sessionId,
             withDelivery: identity,
             ensureStarted: start(sessionId),
+            harness: "pi",
             settings: { ...choice, permissionMode: null },
             mandate: Effect.succeed(null),
             setUp: () => Effect.succeed(null),

@@ -688,8 +688,22 @@ export const ListedStanding = Schema.Struct({ threadId: Schema.String, standing:
 
 export type ThreadStandingList = ReadonlyArray<typeof ListedStanding.Type>
 
+export const RanOn = Schema.Struct({
+  harness: AgentHarness,
+  model: Schema.NullOr(Schema.String).annotate({
+    description: "Null for the harness's default, and for Turns from before Glass recorded it.",
+  }),
+})
+
+export type RanOn = typeof RanOn.Type
+
+const ranOn = Schema.optionalKey(
+  RanOn.annotate({ description: "What ran the Turn; absent while only the agent host knows it." }),
+)
+
 export const Turn = Schema.Struct({
   id: Schema.String,
+  ranOn,
   ...AcceptedMessage.fields,
   context: TurnMessage.fields.context,
   sentAt: Schema.DateTimeUtcFromString,
@@ -701,6 +715,7 @@ export type Turn = typeof Turn.Type
 
 export const TurnStarted = Schema.TaggedStruct("TurnStarted", {
   turnId: Schema.String,
+  ranOn,
   ...AcceptedMessage.fields,
   context: TurnMessage.fields.context,
   sentAt: Schema.DateTimeUtcFromString,
@@ -858,9 +873,9 @@ export const applyThreadEvent = (
 ): ReadonlyArray<Turn> =>
   Match.value(event).pipe(
     Match.tagsExhaustive({
-      TurnStarted: ({ turnId, message, images, context, feedback, sentAt }) => [
+      TurnStarted: ({ _tag, turnId, ...started }) => [
         ...turns,
-        { id: turnId, message, images, context, feedback, sentAt, ended: null, parts: [] },
+        { id: turnId, ...started, ended: null, parts: [] },
       ],
       PartSet: ({ turnId, index, part }) =>
         changeTurn(turns, turnId, (turn) => {

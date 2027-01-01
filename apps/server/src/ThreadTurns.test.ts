@@ -127,6 +127,7 @@ const harness = (
       id: "agent-1",
       withDelivery: identity,
       ensureStarted,
+      harness: "claude-code",
       settings: { model: null, effort: null, permissionMode: null },
       mandate: Effect.succeed(null),
       setUp: () => Effect.succeed(null),
@@ -172,6 +173,7 @@ const scripted = (scripts: { readonly [id: string]: Script }) =>
         id,
         withDelivery: identity,
         ensureStarted: () => Effect.succeed(null),
+        harness: "claude-code",
         settings: { model: null, effort: null, permissionMode: null },
         mandate: Effect.succeed(null),
         setUp: () => Effect.succeed(null),
@@ -1186,6 +1188,7 @@ for (const { when, atStart, copied, afterCopy, told } of [
 
             return copyHasTurn ? null : beside
           }),
+        harness: "claude-code",
         settings: { model: null, effort: null, permissionMode: null },
         mandate: Effect.succeed(null),
         setUp: () => Effect.succeed(null),
