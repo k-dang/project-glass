@@ -1437,7 +1437,11 @@ export class Threads extends Context.Service<
 
         const settings = yield* settingsToCopy((yield* find(thread.sideChat.of)).thread)
 
-        if (settings.harness !== thread.harness) yield* update(thread.id, () => settings)
+        if (settings.harness !== thread.harness)
+          yield* update(thread.id, (current) => ({
+            ...settings,
+            permissionMode: carriedMode(current, settings.harness, undefined),
+          }))
       })
 
       const openSideChat = Effect.fn("Threads.openSideChat")((threadId: string) =>

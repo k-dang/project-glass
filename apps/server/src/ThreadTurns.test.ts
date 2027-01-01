@@ -114,6 +114,7 @@ const harness = (
     turnId: string,
   ) => Effect.Effect<void, HostThreadError | RpcClientError.RpcClientError> = () => Effect.void,
   restarted: Served["restarted"] = Effect.succeed({ kept: [], gone: ["agent-1"] }),
+  setUp: ClaimedThread["setUp"] = () => Effect.succeed(null),
 ) =>
   Effect.gen(function* () {
     const turns = yield* ThreadTurns
@@ -132,7 +133,7 @@ const harness = (
       harness: "claude-code",
       settings: { model: null, effort: null, permissionMode: null },
       mandate: Effect.succeed(null),
-      setUp: () => Effect.succeed(null),
+      setUp,
       prepareHost: Effect.succeed(client),
       connectedHost: Effect.succeedNone,
     }
@@ -275,6 +276,26 @@ it.live("fails a Turn whose harness won't start, then starts the next queued mes
     assert.deepStrictEqual(turns[0]?.ended?.ending, TurnFailed.make({ reason: "No such folder" }))
     assert.equal(turns[1]?.id, h.dispatched[0])
   }).pipe(Effect.provide(layer)),
+)
+
+it.live("doesn't start the harness of a Turn that was stopped while it was set up", () =>
+  Effect.gen(function* () {
+    const settingUp = yield* Deferred.make<void>()
+    const ready = yield* Deferred.make<null>()
+
+    const { turns, thread, delivered } = yield* harness(
+      () => Effect.die("It started the harness"),
+      undefined,
+      undefined,
+      () => Deferred.succeed(settingUp, undefined).pipe(Effect.andThen(Deferred.await(ready))),
+    )
+
+    yield* turns.send("agent-1", sent("First"))
+    yield* Deferred.await(settingUp)
+    yield* turns.stop(thread)
+    yield* Deferred.succeed(ready, null)
+    assert.deepStrictEqual(yield* delivered(1), ["superseded"])
+  }).pipe(Effect.scoped, Effect.provide(layer)),
 )
 
 it.live("marks a Turn the busy agent refused as undelivered", () =>

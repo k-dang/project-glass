@@ -342,7 +342,19 @@ export class ThreadTurns extends Context.Service<
 
         return thread.setUp(turnId).pipe(
           Effect.flatMap((failedSetup) =>
-            thread.prepareHost.pipe(Effect.flatMap((client) => start(client, failedSetup))),
+            thread.prepareHost.pipe(
+              Effect.flatMap((client) =>
+                transcripts
+                  .runningTurn(thread.id)
+                  .pipe(
+                    Effect.flatMap((running) =>
+                      running === turnId
+                        ? start(client, failedSetup)
+                        : Effect.succeed("superseded" as const satisfies Delivery),
+                    ),
+                  ),
+              ),
+            ),
           ),
           Effect.catch(failed),
           Effect.tap((delivery) =>

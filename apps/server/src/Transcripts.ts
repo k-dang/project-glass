@@ -1505,7 +1505,7 @@ export class Transcripts extends Context.Service<
 
         const since = fresh
           ? sql`0`
-          : sql`COALESCE((${lastTurnWhere(threadId, sql`${earlier} AND t.harness = ${harness} AND ${replied}`)}), 0)`
+          : sql`COALESCE((${lastTurnWhere(threadId, sql`${earlier} AND t.harness = ${harness} AND ${replied} AND t.message NOT LIKE '/%'`)}), 0)`
 
         const [found] = yield* sql`
           SELECT ${since} AS since, COUNT(*) AS unseen,

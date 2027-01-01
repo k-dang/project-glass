@@ -3,7 +3,7 @@ import type { AgentHarness, Turn } from "@glass/contracts"
 import { Effect } from "effect"
 import { existsSync, readFileSync, rmSync } from "node:fs"
 import { join } from "node:path"
-import { handoffTo, REFUSED_MESSAGE, SILENT_MESSAGE } from "../test/scriptedAdapter"
+import { handoffTo, REFUSED_MESSAGE } from "../test/scriptedAdapter"
 import {
   createdBy,
   type Fixture,
@@ -91,17 +91,19 @@ it.live("hands the history over again until the new agent takes a message", () =
   }),
 )
 
-it.live("hands the history over again after a Turn that said nothing, such as /compact", () =>
-  Effect.gen(function* () {
-    const f = yield* threadsFixture
-    const { id } = yield* f.start("Remember heron")
-    yield* f.transcript(id, settled(1))
-    yield* switchTo(f, id, "codex")
-    yield* sentAndSettled(f, id, SILENT_MESSAGE, 2)
+it.live(
+  "hands the history over again after a command, which its harness may have run without the agent",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* threadsFixture
+      const { id } = yield* f.start("Remember heron")
+      yield* f.transcript(id, settled(1))
+      yield* switchTo(f, id, "codex")
+      yield* sentAndSettled(f, id, "/compact", 2)
 
-    const taken = handoffIn(f, yield* sentAndSettled(f, id, "Carry on", 3))
-    assert.include(taken, "User: Remember heron")
-  }),
+      const taken = handoffIn(f, yield* sentAndSettled(f, id, "Carry on", 3))
+      assert.include(taken, "User: Remember heron")
+    }),
 )
 
 it.live("hands over the whole history when the harness lost the session it had", () =>
@@ -156,11 +158,15 @@ it.live("copies the session a side chat's Thread has when its first message is s
     const { id } = yield* f.start()
     yield* f.transcript(id, settled(1))
     const unused = yield* f.client.OpenSideChat({ threadId: id })
+    yield* f.client.ChangePermissionMode({ threadId: unused.id, permissionMode: "default" })
     yield* switchTo(f, id, "codex")
     yield* sentAndSettled(f, id, "Carry on", 2)
 
     const asked = yield* sentAndSettled(f, unused.id, "What changed?", 1)
     assert.equal(asked?.ranOn?.harness, "codex")
+
+    const sideChat = (yield* f.threads).find((thread) => thread.id === unused.id)
+    assert.equal(sideChat?.permissionMode, "default")
   }),
 )
 
