@@ -52,4 +52,4 @@ STEPS
 
 Run `node $V stop --run <id>` even after a partial launch failure. Check that the backend port closed. Evidence survives under `.verify/<id>/evidence/`. Use `node $V list` to check remaining runs. Never kill Electron by name.
 
-Report the entry point, run ID, observed result and evidence paths. For anything skipped or blocked, include the attempted command and missing precondition. See [troubleshooting](references/troubleshooting.md) for failed checks, stuck processes and platform quirks.
+Report the entry point, run ID, observed result and evidence paths. Embed the screenshots that show the result as `![what it shows](<full path>)`, so they appear in the reply, and give the full path of any others. For anything skipped or blocked, include the attempted command and missing precondition. See [troubleshooting](references/troubleshooting.md) for failed checks, stuck processes and platform quirks.
