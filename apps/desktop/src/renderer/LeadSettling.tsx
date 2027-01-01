@@ -38,6 +38,8 @@ type Asked =
 
 const askedAtom = Atom.make<Asked | null>(null).pipe(Atom.keepAlive)
 
+const commandRunningLook: StatusLabel = { ...workingLook, label: "Command running" }
+
 const scheduleLook = (label: string): StatusLabel => ({
   label,
   icon: AlarmClock,
@@ -71,7 +73,11 @@ const stoppedWith = async (
 
       if (Predicate.isTagged(standing, "Waiting")) return [{ id, name, look: waitingLook }]
 
-      return isBusy(standing) ? [{ id, name, look: workingLook }] : []
+      if (isBusy(standing)) return [{ id, name, look: workingLook }]
+
+      return Predicate.isTagged(standing, "Idle") && standing.commandRunning
+        ? [{ id, name, look: commandRunningLook }]
+        : []
     })
 
   const schedules = Option.match(listed, {

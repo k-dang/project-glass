@@ -124,7 +124,8 @@ export const trackBackgroundTasks = (
       unendedById.delete(message.task_id)
 
       const toldToAgent = task.kind === "subagent" || message.status !== "stopped"
-      const startsTurn = tasks.runningIds.includes(message.task_id) && toldToAgent
+      const wakesMainAgent = toldToAgent && !startedBySubagent
+      const startsTurn = tasks.runningIds.includes(message.task_id) && wakesMainAgent
 
       return {
         tasks: {
@@ -135,7 +136,7 @@ export const trackBackgroundTasks = (
         ended: {
           work: { kind: task.kind, description: endedDescription(task), outcome: message.status },
           toolCallId: message.tool_use_id ?? task.toolCallId,
-          wakesMainAgent: toldToAgent && !startedBySubagent,
+          wakesMainAgent,
         },
       }
     }
@@ -156,5 +157,5 @@ export const trackBackgroundTasks = (
 export const backgroundActivity = (tasks: BackgroundTasks) =>
   AgentStatusesChanged.make({
     backgroundTasks: tasks.runningIds.flatMap((id) => tasks.unendedById.get(id)?.task ?? []),
-    awaitsTurn: tasks.runningIds.length === 0 && tasks.awaitingTurn !== null,
+    awaitsTurn: tasks.awaitingTurn !== null,
   })

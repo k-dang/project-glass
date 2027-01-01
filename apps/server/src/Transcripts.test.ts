@@ -224,35 +224,40 @@ it.live("shows a Thread's Agent statuses until Glass loses the Thread", () =>
   }).pipe(Effect.provide(transcriptsLayer)),
 )
 
-it.live("counts a Thread as backgrounded while it has background tasks or awaits a Turn", () =>
+const backgroundTask = (kind: "command" | "subagent") =>
+  DateTime.now.pipe(
+    Effect.map((startedAt) => ({
+      taskId: kind,
+      kind,
+      description: "Work on it",
+      toolCallId: null,
+      startedAt,
+    })),
+  )
+
+it.live("tells a Thread's running commands from background work that will report back", () =>
   Effect.gen(function* () {
     const transcripts = yield* Transcripts
 
-    const backgrounded = (holds: (ids: ReadonlySet<string>) => boolean) =>
-      until(transcripts.backgrounded, holds)
+    const activityWith = Effect.fnUntraced(function* (
+      shown: Parameters<typeof AgentStatusesChanged.make>[0],
+    ) {
+      yield* transcripts.save("agent-1", [AgentStatusesChanged.make(shown)])
 
-    yield* transcripts.save("agent-1", [
-      AgentStatusesChanged.make({
-        agentStatuses: [],
-        backgroundTasks: [
-          {
-            taskId: "task-1",
-            kind: "command",
-            description: "Install dependencies",
-            toolCallId: null,
-            startedAt: yield* DateTime.now,
-          },
-        ],
-      }),
-    ])
-    yield* backgrounded((ids) => ids.has("agent-1"))
+      return (yield* transcripts.backgroundActivityNow).get("agent-1")
+    })
 
-    yield* transcripts.save("agent-1", [AgentStatusesChanged.make({ awaitsTurn: true })])
-    assert.isTrue((yield* transcripts.backgroundedNow).has("agent-1"))
-    assert.deepStrictEqual((yield* transcripts.read("agent-1")).backgroundTasks, [])
+    const command = yield* backgroundTask("command")
+    const subagent = yield* backgroundTask("subagent")
 
-    yield* transcripts.save("agent-1", [AgentStatusesChanged.make({ agentStatuses: [] })])
-    yield* backgrounded((ids) => !ids.has("agent-1"))
+    assert.strictEqual(yield* activityWith({ backgroundTasks: [command] }), "commandsOnly")
+    assert.strictEqual(yield* activityWith({ backgroundTasks: [command, subagent] }), "reportsBack")
+    assert.strictEqual(
+      yield* activityWith({ backgroundTasks: [command], awaitsTurn: true }),
+      "reportsBack",
+    )
+    assert.strictEqual(yield* activityWith({ awaitsTurn: true }), "reportsBack")
+    assert.isUndefined(yield* activityWith({}))
   }).pipe(Effect.provide(transcriptsLayer)),
 )
 

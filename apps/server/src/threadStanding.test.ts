@@ -12,7 +12,7 @@ import {
   TurnStopped,
 } from "@glass/contracts"
 import { DateTime } from "effect"
-import { type StandingFacts, standingOf } from "./threadStanding"
+import { activityWithSideChats, type StandingFacts, standingOf } from "./threadStanding"
 import { openWith } from "../test/openWith"
 
 const at = (time: string) => DateTime.makeUnsafe(`2026-12-01T${time}:00Z`)
@@ -23,7 +23,7 @@ const resting: StandingFacts = {
   thread: { lead: null, forReview: false, sideChat: null },
   waiting: false,
   running: false,
-  backgrounded: false,
+  background: null,
   lastEnd: undefined,
   lastEndUnseen: false,
   pullRequests: [],
@@ -42,23 +42,47 @@ const idle = StandingIdle.make({ ended: null, unseen: false })
 const settled = StandingSettled.make({ ended: null, unseen: false })
 
 it("ranks a waiting request over a running Turn, and both over what came before", () => {
-  const busy = { ...resting, running: true, backgrounded: true, lastEnd: done, lastEndUnseen: true }
+  const busy = {
+    ...resting,
+    running: true,
+    background: "reportsBack" as const,
+    lastEnd: done,
+    lastEndUnseen: true,
+  }
 
   assert.deepStrictEqual(standingOf({ ...busy, waiting: true }), StandingWaiting.make({}))
   assert.deepStrictEqual(standingOf(busy), StandingWorking.make({}))
 })
 
-it("keeps the unseen end of a Thread whose background task still runs", () => {
+it("keeps a Thread Backgrounded only while its background work will report back, and out of Settled while any runs", () => {
+  const replied = {
+    ...resting,
+    background: "commandsOnly" as const,
+    lastEnd: done,
+    lastEndUnseen: true,
+    settledByHand: at("12:00"),
+  }
+
   assert.deepStrictEqual(
-    standingOf({
-      ...resting,
-      backgrounded: true,
-      lastEnd: done,
-      lastEndUnseen: true,
-      settledByHand: at("12:00"),
-    }),
+    standingOf({ ...replied, background: "reportsBack" }),
     StandingBackgrounded.make({ ended: done, unseen: true }),
   )
+  assert.deepStrictEqual(
+    standingOf(replied),
+    StandingIdle.make({ ended: done, unseen: true, commandRunning: true }),
+  )
+})
+
+const backgroundWithSideChat = (...running: ReadonlyArray<string>) =>
+  activityWithSideChats("thread", ["side"], {
+    waiting: new Set(),
+    running: new Set(running),
+    backgroundActivity: new Map([["side", "commandsOnly"]]),
+  }).background
+
+it("counts a Side chat's Turn as reporting back, and its running command as only a command", () => {
+  assert.strictEqual(backgroundWithSideChat(), "commandsOnly")
+  assert.strictEqual(backgroundWithSideChat("side"), "reportsBack")
 })
 
 it("is Idle until it finished after it last kept going", () => {

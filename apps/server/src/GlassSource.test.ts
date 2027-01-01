@@ -262,13 +262,13 @@ it.live("passes over a started Thread's finish that only an Update woke", () =>
   }),
 )
 
-it.live("tells a started Thread's finish once the background work it waited on is stopped", () =>
+it.live("tells a started Thread's finish once the subagent it waited on is stopped", () =>
   Effect.gen(function* () {
     const f = yield* startedThreadWithPullRequest()
     const { finishes, recorded } = yield* recordedFinishes(f)
 
     yield* recorded(1)
-    yield* f.send(f.thread.id, "start a background task")
+    yield* f.send(f.thread.id, "start a background subagent")
     const turns = yield* f.transcript(f.thread.id, settled(2))
     const otherFinish = yield* anotherFinishes(f)
     yield* recorded(2)
@@ -280,13 +280,13 @@ it.live("tells a started Thread's finish once the background work it waited on i
   }),
 )
 
-it.live("tells only the finish of the Turn that a started Thread's background work woke", () =>
+it.live("tells only the finish of the Turn that a started Thread's subagent woke", () =>
   Effect.gen(function* () {
     const f = yield* startedThreadWithPullRequest()
     const { finishes, recorded } = yield* recordedFinishes(f)
 
     yield* recorded(1)
-    yield* f.send(f.thread.id, "start a background task\nthen-hold:woken")
+    yield* f.send(f.thread.id, "start a background subagent\nthen-hold:woken")
     yield* f.transcript(f.thread.id, (turns) => turns.length === 3 && holding(turns))
     yield* f.client.StopBackgroundTask({ threadId: f.thread.id, taskId: "background-1" })
 
@@ -431,6 +431,28 @@ const endSubscriptions = Effect.fnUntraced(function* (f: Fixture, threadId: stri
 
 const finishTimes = (turns: ReadonlyArray<Turn>, threadId: string) =>
   finishesTold(turns, threadId).map((event) => DateTime.formatIso(event.endedAt))
+
+it.live(
+  "tells a Lead a Thread finished while its command runs, and again once a Turn the command started ends",
+  () =>
+    Effect.gen(function* () {
+      const { f, lead, thread } = yield* leadWithAThread()
+
+      const told = (count: number) =>
+        f
+          .transcript(lead.id, (turns) => finishesTold(turns, thread.id).length === count)
+          .pipe(Effect.map((turns) => finishTimes(turns, thread.id)))
+
+      yield* told(1)
+      yield* f.send(thread.id, "start a background task\nthen-after:tested")
+      const replied = yield* f.transcript(thread.id, settled(2))
+      assert.deepStrictEqual(yield* told(2), endedAt(replied, [0, 1]))
+
+      yield* f.release("tested")
+      const reported = yield* f.transcript(thread.id, settled(3))
+      assert.deepStrictEqual(yield* told(3), endedAt(reported, [0, 1, 2]))
+    }),
+)
 
 const takeEveryUpdateSlot = Effect.fnUntraced(function* (f: Fixture) {
   const pullRequest = f.github.seedPullRequest(greeterPullRequest(8, "feature/busy"))

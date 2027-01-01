@@ -14,8 +14,8 @@ Thread had woken. With one log, delivery doesn't care where Events come from.
 - **Glass doesn't judge whether an Event still holds.** The agent reads what happened and decides.
 - **A Subscription to a PR ends after a few Updates in a row** without a word from the user, so a fix that keeps
   failing can't run forever. The last Update says so, and someone has to turn it on again. One about a Thread never
-  gives up: after its first finish, a finish is news only once someone sent it a message or, for a Lead, once its
-  PR's checks failed, so ending it hides work the subscriber or the user asked for.
+  gives up: after its first finish, a finish is news only once someone sent it a message, background work
+  started a Turn or, for a Lead, its PR's checks failed, so ending it hides work the subscriber or the user asked for.
 - **Glass follows a PR by itself only for a Thread a Lead started**, since each Update costs a Turn. Agents left to
   subscribe there didn't. For other Threads, the user or the agent asks.
 - **The Thread hears of its PR, not its Lead.** Glass holds the Thread's finish back from the Lead while the Thread
