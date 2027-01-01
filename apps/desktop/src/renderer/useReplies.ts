@@ -101,10 +101,12 @@ export class ReplyStore {
     )
   }
 
-  async lock() {
+  lock() {
     this.#holds += 1
     this.registry.set(this.lockedAtom, this.#holds > 0)
+  }
 
+  async drain() {
     while (this.#calls.size > 0) await Promise.all(this.#calls)
   }
 

@@ -106,7 +106,8 @@ describe("ViewedFilesStore", () => {
 
     store.set("new.ts", false)
     const finished = vi.fn<() => void>()
-    const locking = store.lock().then(finished)
+    store.lock()
+    const draining = store.drain().then(finished)
 
     store.set("ignored.ts", true)
 
@@ -119,7 +120,7 @@ describe("ViewedFilesStore", () => {
     expect(finished).not.toHaveBeenCalled()
     expect(latest.payload.viewed).toBe(false)
     latest.answer(Effect.void)
-    await locking
+    await draining
     store.unlock()
 
     expect(store.snapshot().viewed.has("new.ts")).toBe(false)

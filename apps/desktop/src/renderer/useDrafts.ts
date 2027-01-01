@@ -248,11 +248,14 @@ export class DraftStore {
     this.#transition(key, { type: "save" })
   }
 
-  async lock() {
+  lock() {
     this.registry.update(this.#stateAtom, (state) => ({
       ...state,
       handOffHolds: state.handOffHolds + 1,
     }))
+  }
+
+  async drain() {
     await this.#drainDrafts()
 
     const submission = this.submission()
