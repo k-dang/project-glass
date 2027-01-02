@@ -9,6 +9,7 @@ import {
   Plug,
   ScanSearch,
   Terminal,
+  Type,
 } from "lucide-react"
 
 export const settingsGroups = ["Code", "Agents", "Glass"] as const
@@ -69,6 +70,13 @@ export const settingsSections = {
     group: "Glass",
     icon: Palette,
     description: "How Glass looks, including code and diffs.",
+  },
+  fonts: {
+    title: "Fonts",
+    group: "Glass",
+    icon: Type,
+    description: "The fonts Glass uses in every theme.",
+    searchTerms: "typeface",
   },
   storage: {
     title: "Storage",
@@ -131,6 +139,12 @@ export const settings = {
     section: "appearance",
     label: "Color scheme",
     searchTerms: "system light dark theme",
+  },
+  "text-font": { section: "fonts", label: "Text font", searchTerms: "geist inter" },
+  "code-font": {
+    section: "fonts",
+    label: "Code font",
+    searchTerms: "diffs system monospace geist mono jetbrains",
   },
   "resource-usage": { section: "appearance", label: "Show CPU and memory" },
 } satisfies Record<string, Setting>

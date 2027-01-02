@@ -519,6 +519,7 @@ export const states: ReadonlyArray<State> = [
     "Schedules",
     "Outside agents",
     "Appearance",
+    "Fonts",
     "Storage",
   ].map((section): State => ({
     area: "Settings",

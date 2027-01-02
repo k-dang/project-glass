@@ -301,7 +301,7 @@ it("finds a setting by its name, and takes you to it", async () => {
   await user.keyboard("{Escape}")
   expect(
     within(screen.getByRole("navigation", { name: "Settings sections" })).getAllByRole("link"),
-  ).toHaveLength(8)
+  ).toHaveLength(9)
 })
 
 it("saves the setting being typed when a search result opens another section", async () => {
