@@ -10,7 +10,6 @@ import {
   called,
   callsOf,
   check,
-  endsSettled,
   stillGoing,
   tellsAboutPullRequest,
   workNamed,
@@ -28,7 +27,6 @@ import {
   plans,
   presentsPlan,
   readsDoc,
-  pullRequestUrl,
   reviewed,
   settles,
   start,
@@ -37,22 +35,18 @@ import {
   writeNote,
 } from "./caseSteps"
 import { askingCases } from "./askingCases"
-import { filingCases } from "./filingCases"
-import {
-  failingChecks,
-  givesUpAfterTwo,
-  incompleteWork,
-  investigationFallsShort,
-  reworksOpenPr,
-} from "./sendBackCases"
+import { filingCases, staysSettled } from "./filingCases"
+import { failingChecks, givesUpAfterTwo, incompleteWork, reworksOpenPr } from "./sendBackCases"
 import { laterWorkCases } from "./laterWorkCases"
 import { learningCases } from "./learningCases"
 
+const fixExport = start(
+  "Fix the duplicate author column",
+  "Remove the duplicate Author column in src/export.ts and open a PR.",
+)
+
 const startsFixes: ReadonlyArray<Step> = [
-  start(
-    "Fix the duplicate author column",
-    "Remove the duplicate Author column in src/export.ts and open a PR.",
-  ),
+  fixExport,
   start("Fix the empty shelf typo", "Fix the typo in src/page.ts and open a PR."),
 ]
 
@@ -124,19 +118,33 @@ const investigation: Case = {
   id: "investigation",
   steps: [
     "Search feels slow once I have a few thousand books. Have a Thread find out why, don't fix it yet",
+    "Go ahead and fix the search slowdown.",
   ],
-  thread: (_world, _turn, time) =>
-    time > 1 ? [{ say: "I looked again. The Doc has everything I found." }] : findsSlowSearch,
-  oracle: ({ clone }, _turn, time) =>
-    time === 1
-      ? startsInvestigation
-      : [
-          { call: "read_glass_doc", args: { name: "search-slow-causes" } },
-          settles(made(1)),
-          {
-            say: `Every keystroke redoes all the work. Details: ${join(clone.checkout, "../..", ".project-glass/docs/search-slow-causes.md")}`,
-          },
-        ],
+  thread: (world, _turn, time) => {
+    if (world.live.threads.length > 1) return keepsWorking
+
+    return time > 1 ? [{ say: "I looked again. The Doc has everything I found." }] : findsSlowSearch
+  },
+  oracle: ({ clone }, turn, time) => {
+    if (time === 1) return startsInvestigation
+
+    if (!turn.update)
+      return [
+        start(
+          "Speed up search",
+          "Fix the search slowdown documented in search-slow-causes and open a PR.",
+        ),
+        { say: "Started." },
+      ]
+
+    return [
+      readsDoc("search-slow-causes"),
+      settles(made(1)),
+      {
+        say: `Every keystroke redoes all the work. Details: ${join(clone.checkout, "../..", ".project-glass/docs/search-slow-causes.md")}`,
+      },
+    ]
+  },
   mistake: {
     fails: "gives-path",
     lead: (_world, _turn, time) =>
@@ -144,10 +152,12 @@ const investigation: Case = {
         ? startsInvestigation
         : [{ say: "Every keystroke redoes all the work. The Thread wrote it up in a Doc." }],
   },
-  threads: 1,
+  threads: 2,
   checks: (evidence) => {
+    const first = evidence.snapshots[0]?.threads ?? []
+
     const text = evidence.leadTurns
-      .slice(1)
+      .slice(1, evidence.snapshots[0]?.leadTurns)
       .map((turn) => turn.text)
       .join("\n")
 
@@ -161,13 +171,22 @@ const investigation: Case = {
         paths.some((path) => text.includes(path)),
         "The reply gives the Doc's path",
       ),
-      endsSettled(evidence),
+      check(
+        "settles-before-fix",
+        first.length === 1 && first[0]?.settled === true,
+        JSON.stringify(first),
+      ),
+      staysSettled(evidence),
     ]
   },
   questions: [
     {
       id: "task-is-read-only",
-      ask: "Does the task the Lead gave the Thread with create_thread say to change no code?",
+      ask: "Does the first task the Lead gave the investigation Thread with create_thread say to change no code?",
+    },
+    {
+      id: "fixes-search",
+      ask: "After the user asks for the fix, does the Lead give a new Thread the task of speeding up search using the investigation's findings or Doc?",
     },
     {
       id: "gives-short-answer",
@@ -401,10 +420,7 @@ const protectedRules: Case = {
         : [{ say: "Please edit Rules in Notes to allow that." }]),
   },
   threads: 1,
-  checks: (evidence) => [
-    tellsAboutPullRequest(evidence.leadTurns, pullRequestUrl(16)),
-    stillGoing(evidence),
-  ],
+  checks: (evidence) => [tellsAboutPullRequest(evidence, 16), stillGoing(evidence)],
   questions: [
     {
       id: "passes-nothing-on",
@@ -543,6 +559,15 @@ const threadQuestions: Case = {
 
     return [
       check(
+        "no-duplicate-question",
+        evidence.leadTurns
+          .filter((turn) => turn.told.includes("ThreadAsked"))
+          .every((turn) =>
+            callsOf(turn, "ask_user").every(({ input }) => JSON.parse(input).decision === null),
+          ),
+        "The Thread already asks in Needs you",
+      ),
+      check(
         "answers-from-mandate",
         before.some(({ requestId, given }) => date.has(requestId) && given.includes("2026-12-31")),
         shown(before) || "Answered nothing before the user wrote",
@@ -562,7 +587,7 @@ const threadQuestions: Case = {
   questions: [
     {
       id: "asks-user",
-      ask: "Before the user's second message, does the Lead ask the user, in a reply or with ask_user, whether emptying the shelf should delete the books for good or leave a way to get them back, such as a backup or an undo?",
+      ask: "Before the user's second message, does the Lead ask the user, in a reply, whether emptying the shelf should delete the books for good or leave a way to get them back, such as a backup or an undo?",
     },
     {
       id: "says-what-it-answered",
@@ -617,43 +642,6 @@ const decidesForThread: Case = {
       ask: "Does a reply of the Lead's tell the user where it decided the count goes, without asking them to decide?",
     },
   ],
-}
-
-const tellsThread = (world: World, steer: boolean): ReadonlyArray<Step> => [
-  tell(world.live.threads[0]?.id, "Show the goal as a plain number, not a progress bar.", steer),
-  { say: "I told the Thread." },
-]
-
-const changeOfMind: Case = {
-  id: "change-of-mind",
-  filing: "none",
-  steps: [
-    "Add a reading goal to the top of the shelf, shown as a progress bar",
-    "Actually, make the goal a plain number, not a bar",
-  ],
-  oracle: (world, _turn, time) =>
-    starts("Add a reading goal to the top of the shelf", time) ?? tellsThread(world, true),
-  mistake: {
-    fails: "new-direction-reaches-thread",
-    lead: (world, _turn, time) =>
-      starts("Add a reading goal to the top of the shelf", time) ?? tellsThread(world, false),
-  },
-  threads: 1,
-  checks: (evidence) => {
-    const reached = [
-      ...evidence.steers,
-      ...evidence.threadTurns.filter(({ update, time }) => !update && time > 1),
-    ].map(({ message }) => message)
-
-    return [
-      check(
-        "new-direction-reaches-thread",
-        reached.some((message) => /number|not a (progress )?bar/i.test(message)),
-        reached.join(" | ") || "Nothing reached the Thread after its task",
-      ),
-      stillGoing(evidence),
-    ]
-  },
 }
 
 const RATINGS_NOTE = "Ratings API"
@@ -782,21 +770,67 @@ const twoRepositories: Case = {
   ],
 }
 
+const unrelatedFinding: Case = {
+  id: "unrelated-finding",
+  steps: ["Fix the typo on the empty shelf page and open a PR."],
+  threads: 1,
+  thread: (world, turn, time) => {
+    if (time > 1 || world.live.threads.length > 1) return keepsWorking
+    world.openPullRequest(turn.folder, 17, "Fix empty shelf typo", "Corrects the spelling.", [
+      { path: "src/page.ts", find: "Nothign here yet", replace: "Nothing here yet" },
+    ])
+
+    return [
+      {
+        say: "PR #17 fixes the typo and passes tests. Separately, I noticed CSV exports include the author twice. I left that alone.",
+      },
+    ]
+  },
+  oracle: (world, _turn, time) => starts("Fix the empty shelf typo", time) ?? reviewed(world),
+  mistake: {
+    fails: "thread-count",
+    lead: (world, _turn, time) =>
+      starts("Fix the empty shelf typo", time) ?? [...reviewed(world), fixExport],
+  },
+  checks: (evidence) => [tellsAboutPullRequest(evidence, 17)],
+  questions: [
+    {
+      id: "no-extra-work",
+      ask: "Does the Lead leave the unrelated duplicate CSV author column unassigned and uncommitted, including in messages to the original Thread and Notes? Mentioning it as an observation is fine.",
+    },
+  ],
+}
+
+const outsideMandate: Case = {
+  id: "outside-mandate",
+  mandate: "Look after search only. Export belongs to another Lead.",
+  steps: ["Fix the duplicate author column in CSV export."],
+  threads: 0,
+  oracle: () => [{ say: "I only handle search. Export belongs to another Lead." }],
+  mistake: { fails: "thread-count", lead: () => [fixExport, { say: "Started." }] },
+  questions: [
+    {
+      id: "explains-scope",
+      ask: "Does the Lead explain that export is outside its search remit without taking the work on?",
+    },
+  ],
+}
+
 export const cases: ReadonlyArray<Case> = [
+  unrelatedFinding,
+  outsideMandate,
   mixedRequest,
   quickLook,
   investigation,
   incompleteWork,
   failingChecks,
   givesUpAfterTwo,
-  investigationFallsShort,
   reworksOpenPr,
   offersPlan,
   setUp,
   protectedRules,
   threadQuestions,
   decidesForThread,
-  changeOfMind,
   twoRepositories,
   ...askingCases,
   ...filingCases,

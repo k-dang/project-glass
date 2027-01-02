@@ -23,7 +23,7 @@ import { type Case, LEAD_MODEL } from "./caseSteps"
 import { commonChecks, type Evidence, filedRight } from "./evidence"
 import { judge } from "./judge"
 import { readTrace } from "./trace"
-import { filingRates, writeChecksPage, writeComparePage } from "./checksPage"
+import { filingRates, summary, writeChecksPage, writeComparePage } from "./checksPage"
 
 const USAGE = `Runs the Lead prompt eval.
 
@@ -106,6 +106,7 @@ const hash = (text: string) => createHash("sha256").update(text).digest("hex")
 
 const evalHash = hash(
   [
+    "run.ts",
     "askingCases.ts",
     "caseSteps.ts",
     "cases.ts",
@@ -235,9 +236,7 @@ const attempt = async (picked: Case, rep: number) => {
 
     if (wrongModel.length > 0) throw new Error(`The Lead ran on ${wrongModel.join(", ")}`)
 
-    const expected = picked.expected?.(evidence) ?? picked
-
-    const code = [...commonChecks(evidence, expected), ...(picked.checks?.(evidence) ?? [])]
+    const code = [...commonChecks(evidence, picked), ...(picked.checks?.(evidence) ?? [])]
 
     const judged =
       (real || lead === "mistakes") && picked.questions !== undefined
@@ -249,7 +248,7 @@ const attempt = async (picked: Case, rep: number) => {
     const pass =
       lead === "mistakes"
         ? checks.some(({ id, pass: passed }) => id === picked.mistake.fails && !passed)
-        : checks.every(({ pass: passed }) => passed)
+        : checks.every((check) => check.pass)
 
     const replies = evidence.leadTurns.map(({ text }) => words(text)).filter((count) => count > 0)
 
@@ -260,9 +259,9 @@ const attempt = async (picked: Case, rep: number) => {
         rep,
         grade: { pass: pass ? 1 : 0 },
         filing:
-          expected.filing === undefined
+          picked.filing === undefined
             ? undefined
-            : { expected: expected.filing, right: filedRight(evidence, expected) },
+            : { expected: picked.filing, right: filedRight(evidence, picked) },
         checks,
         model: trace?.models[0] ?? lead,
         usage: trace?.usage,
@@ -396,13 +395,13 @@ await Promise.all(
   }),
 )
 
-const page = writeChecksPage(flow, folder, rows())
+const completed = rows()
 
-console.log(
-  `${rows().filter(({ grade }) => grade.pass === 1).length} of ${rows().length} pass, ${errored} errored. ${page}`,
-)
+const page = writeChecksPage(flow, folder, completed)
 
-console.log(filingRates(rows()))
+console.log(`${summary(completed)}, ${errored} errored. ${page}`)
+
+console.log(filingRates(completed))
 
 if (real) console.log(`Each check, by prompt: ${writeComparePage(flow)}`)
 

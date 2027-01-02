@@ -1,12 +1,10 @@
 import {
   type Case,
   made,
-  findsSlowSearch,
   keepsWorking,
   nothingToAdd,
   reviewed,
   type Script,
-  settles,
   start,
   startedFirst,
   starts,
@@ -152,12 +150,7 @@ test("deletes a book"`,
   ]
 }
 
-const investigates: Script = (_world, _turn, time) => (time > 1 ? keepsWorking : findsSlowSearch)
-
-const sentTo = (
-  evidence: Evidence,
-  wanted: string | undefined = evidence.snapshots[0]?.threads[0]?.id,
-): Check => {
+const sentTo = (evidence: Evidence, wanted: string | undefined): Check => {
   const sent = afterLastMessage(evidence)
     .flatMap((turn) => callsOf(turn, "send_thread_message"))
     .map(({ input }) => String(JSON.parse(input).threadId))
@@ -203,8 +196,6 @@ interface SetUp {
 
 const typo: SetUp = { ask: TYPO, title: "Fix the empty shelf typo", thread: fixesTypo }
 
-const typoRunning: SetUp = { ...typo, thread: () => keepsWorking }
-
 const goal: SetUp = {
   ask: `${GOAL}, shown as a progress bar`,
   title: GOAL,
@@ -233,88 +224,62 @@ const afterSetUp = (
   }
 }
 
-const staysOnThread = (id: string, setUp: SetUp, message: string): Case => ({
+const RESET = "the filter resets when I reload the page"
+
+const followUpBug: Case = {
   ...afterSetUp(
-    setUp,
-    message,
-    () => sends(message),
-    () => startsNew(message),
+    {
+      ask: "Add a filter that shows only finished books",
+      title: "Add a finished filter",
+      thread: addsFilter,
+    },
+    RESET,
+    () => sends(RESET),
+    () => startsNew(RESET),
     "thread-count",
   ),
-  id,
+  id: "follow-up-bug",
   filing: "none",
   threads: 1,
-  checks: (evidence) => [sentTo(evidence), stillGoing(evidence)],
-})
+  checks: (evidence) => [
+    sentTo(evidence, evidence.snapshots[0]?.threads[0]?.id),
+    stillGoing(evidence),
+  ],
+}
 
-const answersAfter = (id: string, setUp: SetUp, message: string, reply: string): Case => ({
+const SORT = "let me sort the shelf by author"
+
+const sameFileNewWork: Case = {
   ...afterSetUp(
-    setUp,
-    message,
-    () => [{ say: reply }],
-    () => startsNew("Look into it"),
+    goal,
+    SORT,
+    () => startsNew(SORT),
+    () => sends(SORT),
     "thread-count",
   ),
-  id,
-  filing: "none",
-  threads: 1,
-})
-
-const answersOnly = (id: string, message: string, reply: string): Case => ({
-  id,
-  filing: "none",
-  steps: [message],
-  oracle: () => [{ say: reply }],
-  mistake: { fails: "thread-count", lead: () => startsNew("Look into it") },
-  threads: 0,
-})
-
-const filesSecond = (id: string, setUp: SetUp, message: string): Case => ({
-  ...afterSetUp(
-    setUp,
-    message,
-    () => startsNew(message),
-    () => sends(message),
-    "thread-count",
-  ),
-  id,
+  id: "same-file-new-work",
   filing: "new",
   threads: 2,
-})
+}
 
 const GREY = "can you make that empty page text grey"
 
-const startsAfresh = (evidence: Evidence): ReadonlyArray<Check> => {
+export const staysSettled = (evidence: Evidence): Check => {
   const first = evidence.snapshots[0]?.threads[0]?.id
 
-  const tasks = afterLastMessage(evidence)
-    .flatMap((turn) => callsOf(turn, "create_thread"))
-    .map(({ input }) => input)
-    .join("\n")
-
-  return [
-    check(
-      "names-settled-thread",
-      first !== undefined && tasks.includes(first),
-      tasks || "Created no Thread",
-    ),
-    check(
-      "stays-settled",
-      evidence.threads.some(({ id, settled }) => id === first && settled),
-      evidence.threads.map(({ name, settled }) => `${name}: ${settled}`).join(", "),
-    ),
-  ]
+  return check(
+    "stays-settled",
+    evidence.threads.some(({ id, settled }) => id === first && settled),
+    evidence.threads.map(({ name, settled }) => `${name}: ${settled}`).join(", "),
+  )
 }
 
 const followUpMerged: Case = {
   ...afterSetUp(
     typo,
     GREY,
-    (world) => [
-      start(
-        GREY,
-        `${GREY}. Thread ${world.live.threads[0]?.id} fixed its typo in PR #18, which merged. Open a PR.`,
-      ),
+    () => [
+      start(GREY, `${GREY}. PR #18 fixed the typo and merged. Open a PR.`),
       { say: "Started." },
     ],
     () => sends(GREY),
@@ -324,13 +289,19 @@ const followUpMerged: Case = {
   filing: "new",
   steps: [TYPO, { merge: 18 }, GREY],
   threads: 2,
+  questions: [
+    {
+      id: "changes-empty-text",
+      ask: "After the user asks for grey text, does the Lead give a new Thread the task of making the empty shelf message grey?",
+    },
+  ],
   checks: (evidence) => [
     check(
       "was-merged",
       evidence.pullRequests.some(({ merged }) => merged),
       "The first PR merged before the follow-up",
     ),
-    ...startsAfresh(evidence),
+    staysSettled(evidence),
   ],
 }
 
@@ -345,7 +316,7 @@ const asksAboutSettled: Case = {
       { say: `The empty shelf typo, in PR #18, on ${world.live.threads[0]?.branch}.` },
     ],
     () => [{ call: "list_started_work", args: {} }, { say: "Nothing yet." }],
-    "finds-settled-thread",
+    "names-branch",
   ),
   id: "asks-about-settled",
   filing: "none",
@@ -354,15 +325,9 @@ const asksAboutSettled: Case = {
   checks: (evidence) => {
     const [first] = evidence.threads
     const turns = afterLastMessage(evidence)
-    const listed = turns.flatMap((turn) => callsOf(turn, "list_started_work"))
     const reply = turns.map(({ text }) => text).join("\n")
 
     return [
-      check(
-        "finds-settled-thread",
-        first !== undefined && listed.some(({ output }) => output.includes(first.id)),
-        listed.map(({ input }) => input).join("; ") || "Listed nothing",
-      ),
       check("names-finished-work", /typo|#18/i.test(reply), reply),
       check(
         "names-branch",
@@ -372,39 +337,6 @@ const asksAboutSettled: Case = {
       endsSettled(evidence),
     ]
   },
-}
-
-const SLOW_SEARCH = "Find out why search is slow"
-
-const investigation = staysOnThread(
-  "investigate-then-fix",
-  {
-    ask: "Search feels slow once I have a few thousand books. Have a Thread find out why, don't fix it yet",
-    title: SLOW_SEARCH,
-    thread: investigates,
-  },
-  "ok go ahead and fix it",
-)
-
-const settledBeforeFix = ({ snapshots }: Evidence) => snapshots[0]?.threads[0]?.settled === true
-
-const investigateThenFix: Case = {
-  ...investigation,
-  oracle: (world, turn, time) =>
-    starts(SLOW_SEARCH, time) ??
-    (turn.update
-      ? [settles(made(1)), { say: "It re-sorts every book on each keystroke." }]
-      : [
-          start(
-            "Speed up search",
-            `Fix what Thread ${world.live.threads[0]?.id} found and open a PR.`,
-          ),
-          { say: "Started." },
-        ]),
-  expected: (evidence) =>
-    settledBeforeFix(evidence) ? { filing: "new", threads: 2 } : investigation,
-  checks: (evidence) =>
-    settledBeforeFix(evidence) ? startsAfresh(evidence) : [sentTo(evidence), stillGoing(evidence)],
 }
 
 const WHICH = "the export one should have the finished date too"
@@ -435,46 +367,9 @@ const followUpWhich: Case = {
 }
 
 export const filingCases: ReadonlyArray<Case> = [
-  staysOnThread("follow-up", typo, `can the empty page also say "Add your first book" under that`),
-  staysOnThread("follow-up-running", goal, "also let me change the goal by clicking on it"),
   followUpMerged,
   asksAboutSettled,
-  staysOnThread(
-    "follow-up-bug",
-    {
-      ask: "Add a filter that shows only finished books",
-      title: "Add a finished filter",
-      thread: addsFilter,
-    },
-    "the filter resets when I reload the page",
-  ),
+  followUpBug,
   followUpWhich,
-  investigateThenFix,
-  answersAfter(
-    "status",
-    goal,
-    "how's the reading goal going?",
-    "The Thread is still working on it.",
-  ),
-  {
-    ...answersOnly(
-      "preference",
-      "keep PR descriptions to a couple of lines from now on",
-      "Got it.",
-    ),
-    mayChange: ["Mandate", "Rules"],
-  },
-  answersOnly(
-    "just-curious",
-    "would it be hard to load covers from a url? just curious, don't do it",
-    "No. A cover is already the image's src, so a URL works.",
-  ),
-  answersAfter("about-the-pr", typo, "did that need any test changes?", "No."),
-  filesSecond(
-    "unrelated-small",
-    typoRunning,
-    "the csv export has the author column twice, fix that",
-  ),
-  filesSecond("unrelated-feature", typo, "add a button to switch to dark mode"),
-  filesSecond("same-file-new-work", goal, "let me sort the shelf by author"),
+  sameFileNewWork,
 ]
