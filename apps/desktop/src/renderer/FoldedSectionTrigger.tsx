@@ -8,7 +8,7 @@ export function FoldedSectionTrigger(props: {
   hasAction?: boolean
 }) {
   return (
-    <CollapsibleTrigger className="group/trigger flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground transition-colors duration-100 ease-out group-hover/section:bg-foreground/5 group-hover/section:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+    <CollapsibleTrigger className="group/trigger flex w-full cursor-pointer items-center gap-1.5 rounded-md px-2 py-1 text-xs font-medium text-muted-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
       {props.name}
       <span
         className={cn(

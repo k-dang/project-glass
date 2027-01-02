@@ -58,7 +58,7 @@ function Group(props: { leadId: string; label: string; count: number; children: 
       aria-label={props.label}
       className="flex flex-col gap-1"
     >
-      <h3 className="group/section">
+      <h3>
         <FoldedSectionTrigger name={props.label} count={props.count} />
       </h3>
       <CollapsibleContent render={<ul />} className="flex flex-col">
