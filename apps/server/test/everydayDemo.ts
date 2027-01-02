@@ -18,7 +18,7 @@ import { EventLog } from "../src/EventLog"
 import { GitHubAuth } from "../src/github/GitHubAuth"
 import { GitHubClient } from "../src/github/GitHubClient"
 import { GlassDocs } from "../src/GlassDocs"
-import { LeadNotes } from "../src/LeadNotes"
+import { SquadNotes } from "../src/SquadNotes"
 import { NewId } from "../src/NewId"
 import { ServerConfig } from "../src/ServerConfig"
 import { SettingsStore } from "../src/SettingsStore"
@@ -143,7 +143,7 @@ const startFakes = Effect.fnUntraced(function* (dataDirectory: string, scale: Fa
 })
 
 const seedServices = (provider: ReturnType<typeof providerOf>) =>
-  Layer.mergeAll(Subscriptions.layer, ToDos.layer, LeadNotes.layer, GlassDocs.layer).pipe(
+  Layer.mergeAll(Subscriptions.layer, ToDos.layer, SquadNotes.layer, GlassDocs.layer).pipe(
     Layer.provideMerge(Layer.mergeAll(Transcripts.layer, EventLog.layer, ActivityLog.layer)),
     Layer.provideMerge(GitHubClient.layer),
     Layer.provideMerge(SettingsStore.layer),

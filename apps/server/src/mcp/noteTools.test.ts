@@ -1,7 +1,7 @@
 import { assert, describe, it } from "@effect/vitest"
 import { localPlace, Note, SandboxPlace, type ThreadPlace, type Turn } from "@glass/contracts"
 import { Effect, Predicate, Schema } from "effect"
-import { NoteForAgent } from "../LeadNotes"
+import { NoteForAgent } from "../SquadNotes"
 import {
   calledBy,
   callsSettled,
@@ -71,7 +71,7 @@ const promptsIn = (turn: Turn | undefined, block = "<glass_notes>") =>
     Predicate.isTagged(part, "Text") && part.text.includes(block) ? [part.text] : [],
   ) ?? []
 
-describe("A Lead's Notes", () => {
+describe("A Squad's Notes", () => {
   it.live("preserve a queued agent message's origin and refuse its instruction change", () =>
     Effect.gen(function* () {
       const f = yield* threadsFixture

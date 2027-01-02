@@ -48,7 +48,7 @@ export * from "./needsYou"
 
 export * from "./leadQuestion"
 
-export * from "./leadNote"
+export * from "./squadNote"
 
 export * from "./outsideAgent"
 

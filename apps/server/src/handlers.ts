@@ -21,7 +21,7 @@ import { mergePullRequest } from "./mergePullRequest"
 import { GlobalChat } from "./GlobalChat"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { FollowedRepositories } from "./FollowedRepositories"
-import { LeadNotes } from "./LeadNotes"
+import { SquadNotes } from "./SquadNotes"
 import { LocalCheckouts } from "./LocalCheckouts"
 import { Inbox } from "./Inbox"
 import { NeedsYou } from "./NeedsYou"
@@ -116,7 +116,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const savedPlaces = yield* SavedPlaces
     const threads = yield* Threads
     const harnessUpgrades = yield* HarnessUpgrades
-    const leadNotes = yield* LeadNotes
+    const squadNotes = yield* SquadNotes
     const globalChat = yield* GlobalChat
     const sandboxes = yield* Sandboxes
     const checkouts = yield* LocalCheckouts
@@ -336,10 +336,10 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       SaveFeedbackNote: ({ threadId, note }) => threads.saveFeedbackNote(threadId, note),
       RemoveFeedbackNote: ({ threadId, noteId }) => threads.removeFeedbackNote(threadId, noteId),
       ChangeLead: ({ threadId, change }) => threads.changeLead(threadId, change),
-      WatchNotes: tracingValues(({ threadId }) => leadNotes.watch(threadId)),
+      WatchNotes: tracingValues(({ threadId }) => squadNotes.watch(threadId)),
       WriteNote: ({ threadId, name, text, version }) =>
-        leadNotes.write(threadId, { name, text, version, writer: null }),
-      DeleteNote: ({ threadId, name, version }) => leadNotes.delete(threadId, { name, version }),
+        squadNotes.write(threadId, { name, text, version, writer: null }),
+      DeleteNote: ({ threadId, name, version }) => squadNotes.delete(threadId, { name, version }),
       RemoveThread: ({ threadId }) => threads.remove(threadId),
       RemoveSettledThreads: ({ threadIds, force }) => standings.removeSettled(threadIds, force),
       ReportRendererEvents: ({ events }) => reportRendererEvents(events),

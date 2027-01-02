@@ -23,7 +23,7 @@ export {
   seedFailedRemoval,
   seedFollowedRepositories,
   seedGlobalChatSession,
-  seedLeadNotes,
+  seedSquadNotes,
   seedReviewedRevision,
   seedSandboxRecord,
   seedSavedPlaces,

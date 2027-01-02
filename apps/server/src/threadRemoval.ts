@@ -18,7 +18,7 @@ import type { SingleWriteLock } from "./writeLock"
 import type { PlacedThread, ThreadHosting } from "./Placement"
 import { stopOnHost } from "./reviewHosting"
 import { Transcripts } from "./Transcripts"
-import { LeadNotes } from "./LeadNotes"
+import { SquadNotes } from "./SquadNotes"
 import { threadNotes } from "./FeedbackNotes"
 import { warn } from "./diagnosticLog"
 
@@ -85,7 +85,7 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
 }) {
   const { sql, lock, rows, find, hostingOf, stored } = services
   const transcripts = yield* Transcripts
-  const leadNotes = yield* LeadNotes
+  const squadNotes = yield* SquadNotes
   const scope = yield* Scope.Scope
 
   const removed = yield* PubSub.unbounded<ReadonlyArray<string>>()
@@ -127,14 +127,14 @@ export const threadRemovals = Effect.fnUntraced(function* <Row extends PlacedThr
       sql`DELETE FROM subscription
             WHERE subscriber = ${threadId} OR (source = 'glass' AND subject_key = ${threadId})`,
       sql`DELETE FROM thread_to_do WHERE thread_id = ${threadId}`,
-      sql`DELETE FROM lead_note WHERE lead_id = ${threadId}`,
+      sql`DELETE FROM squad_note WHERE lead_id = ${threadId}`,
       sql`DELETE FROM lead WHERE thread_id = ${threadId}`,
       sql`DELETE FROM thread_pull_request WHERE thread_id = ${threadId}`,
       sql`INSERT INTO thread_cleanup (thread_id) VALUES (${threadId})`,
       sql`DELETE FROM thread WHERE id = ${threadId}`,
     ])
     yield* PubSub.publish(removed, [threadId])
-    yield* leadNotes.removed
+    yield* squadNotes.removed
   })
 
   const finish = (row: PlacedThread, stopped = false) =>

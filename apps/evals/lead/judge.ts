@@ -43,7 +43,7 @@ export const recordOf = (evidence: Evidence) =>
         text === "" ? "[The Lead gave no reply.]" : `LEAD REPLIED: ${text}`,
       ].join("\n\n"),
     ),
-    "## The Lead's Notes at the end",
+    "## The Squad's Notes at the end",
     ...Object.entries(evidence.notes).map(([name, text]) => `${name}: ${text || "[empty]"}`),
   ].join("\n\n")
 

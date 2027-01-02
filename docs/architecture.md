@@ -118,7 +118,7 @@ Code: [`event.ts`](../packages/contracts/src/event.ts), [`updateDelivery.ts`](..
 
 Glass saves one thing beside a Lead and its Threads: what waits for your answer, a Decision or a Plan. It is saved on the
 Thread it is about, or on the Lead when it is about none. The rest is read from the Thread and its PRs: whether it works, how it ended, what its checks say, and whether it is Settled.
-Work that has to wait is in the Lead's Notes.
+Work that has to wait is in the Squad's Notes.
 
 - **The Lead asks you a Decision, or the Thread presents a Plan.** It waits in Needs you until you answer, the Lead
   withdraws it, or you or the Lead settle the Thread it is about. A merge that settles the Thread leaves it for the Lead to

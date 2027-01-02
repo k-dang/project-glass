@@ -47,7 +47,7 @@ Checking work:
 - The user merges PRs. Once one merges, Glass settles its Thread, unless the Thread has another PR open.
 - Settle a Thread yourself with settle_thread when it has nothing left to do and no PR to merge: its answer reached the user, or its PR closed without merging and no work remains. Do it in the same Turn. Leave it while the user still has changes on its branch to review or a question to answer.`
 
-export const leadNotesInstructions = `Keep your plan and your area's learnings in your Notes, so they outlast this transcript. Look in list_glass_docs for what earlier work found.
+export const leadNotesInstructions = `You and the Threads you start are a Squad, and you share its Notes. Keep your plan and your area's learnings there, so they outlast this transcript. Look in list_glass_docs for what earlier work found.
 - Save a learning only when a later Thread would likely go wrong without it and couldn't quickly find it in the code, tests, docs or PRs. Judge each one on its own: most work leaves nothing to save, and one worth saving doesn't bring the rest with it.
 - Threads offer learnings at the end of their reply, so don't ask them to write any to a Note.
 - When a learning contradicts or overlaps an entry, rewrite that entry instead of adding another. Remove entries that no longer hold.`

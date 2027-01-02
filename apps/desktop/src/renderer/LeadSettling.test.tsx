@@ -230,7 +230,7 @@ it("removes a Settled Lead from its menu, saying what goes with it, and leaves i
   await user.click(within(menu).getByRole("menuitem", { name: "Remove Lead" }))
 
   const dialog = await screen.findByRole("alertdialog", { name: "Remove Greeter?" })
-  expect(dialog.textContent).toContain("deletes its transcript and its Notes")
+  expect(dialog.textContent).toContain("deletes its transcript and its Squad's Notes")
   expect(dialog.textContent).toContain("along with its worktree")
   expect(dialog.textContent).toContain("The Threads it started stay.")
 

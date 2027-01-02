@@ -186,12 +186,12 @@ export const seedGlobalChatSession = (
       })}`,
   )
 
-export const seedLeadNotes = (leadId: string, notes: ReadonlyArray<Note>) =>
+export const seedSquadNotes = (leadId: string, notes: ReadonlyArray<Note>) =>
   Effect.flatMap(SqlClient.SqlClient, (sql) =>
     Effect.forEach(
       notes,
       (note) =>
-        sql`INSERT INTO lead_note ${sql.insert({
+        sql`INSERT INTO squad_note ${sql.insert({
           lead_id: leadId,
           name: note.name,
           text: note.text,

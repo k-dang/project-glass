@@ -20,7 +20,7 @@ import {
   selectedRequestAtom,
 } from "./leadRequests"
 import { openPullRequestCountAtom, pullRequestsOfLeadAtom } from "./leadPullRequests"
-import { LeadNotes, useLeadNotes } from "./LeadNotes"
+import { SquadNotes, useSquadNotes } from "./SquadNotes"
 import { settle } from "./LeadSettling"
 import { type ThreadWithLead, leadRow } from "./Leads"
 import { useOpenDecision } from "./leadDecisions"
@@ -217,7 +217,7 @@ const leadPages: Record<
 > = {
   threads: { label: "Threads", Content: ThreadsPage },
   pullRequests: { label: "Pull requests", Content: PullRequestsPage },
-  notes: { label: "Notes", Content: LeadNotes },
+  notes: { label: "Notes", Content: SquadNotes },
 }
 
 const pageOrder: ReadonlyArray<LeadPage> = ["threads", "pullRequests", "notes"]
@@ -301,7 +301,7 @@ export function LeadPane({ lead }: { lead: ThreadWithLead }) {
   const [page, setPage] = useAtom(leadPageAtom(lead.id))
   const grouped = useAtomValue(groupedThreadsAtom(lead.id))
   const { asks } = useAtomValue(leadRequestsAtom(lead.id))
-  const notes = useLeadNotes(lead.id)
+  const notes = useSquadNotes(lead.id)
   const openPullRequests = useAtomValue(openPullRequestCountAtom(lead.id))
   const { Content } = leadPages[page]
 

@@ -131,7 +131,7 @@ import {
 import { threadRemovals } from "./threadRemoval"
 import { threadSettling } from "./threadSettling"
 import { type ClaimedThread, ThreadTurns } from "./ThreadTurns"
-import { LeadNotes } from "./LeadNotes"
+import { SquadNotes } from "./SquadNotes"
 import { threadNotes, FeedbackNotes } from "./FeedbackNotes"
 import {
   asThreadError,
@@ -610,7 +610,7 @@ export class Threads extends Context.Service<
       const activityLog = yield* ActivityLog
       const turns = yield* ThreadTurns
       const notes = yield* FeedbackNotes
-      const leadNotes = yield* LeadNotes
+      const squadNotes = yield* SquadNotes
       const toDos = yield* ToDos
       const localSkills = yield* LocalSkills
       const fs = yield* FileSystem.FileSystem
@@ -977,7 +977,9 @@ export class Threads extends Context.Service<
           mandate:
             lead === null
               ? Effect.succeed(null)
-              : leadNotes.text(id, MANDATE_NOTE).pipe(Effect.map((mandate) => ({ name, mandate }))),
+              : squadNotes
+                  .text(id, MANDATE_NOTE)
+                  .pipe(Effect.map((mandate) => ({ name, mandate }))),
           setUp: (turnId) =>
             checkout === null
               ? Effect.succeed(null)
@@ -1114,7 +1116,7 @@ export class Threads extends Context.Service<
               lead === null
                 ? Effect.void
                 : sql`INSERT INTO lead ${sql.insert({ thread_id: id, ...lead })}`.pipe(
-                    Effect.andThen(leadNotes.start(id, placed.thread.createdAt)),
+                    Effect.andThen(squadNotes.start(id, placed.thread.createdAt)),
                   ),
             columns: { review_brief: null, reviewed_revision: null },
             awaitSetup:
@@ -1403,7 +1405,7 @@ export class Threads extends Context.Service<
             ? messageFrom(sender)
             : StartedByLead.make({
                 lead: parent.name,
-                rules: yield* leadNotes.text(parent.id, RULES_NOTE),
+                rules: yield* squadNotes.text(parent.id, RULES_NOTE),
               })
 
         const first = writtenByAgent(input, context)

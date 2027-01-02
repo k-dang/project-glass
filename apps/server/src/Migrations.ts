@@ -18,6 +18,7 @@ import openQuestions from "./migrations/0081_open_questions"
 import turnHarnessAndModel from "./migrations/0082_turn_harness_and_model"
 import updateTurns from "./migrations/0083_update_turns"
 import threadsFollowUntilReply from "./migrations/0084_threads_follow_until_reply"
+import squadNotes from "./migrations/0085_squad_notes"
 
 const migrations = {
   "0066_baseline": baseline,
@@ -39,6 +40,7 @@ const migrations = {
   "0082_turn_harness_and_model": turnHarnessAndModel,
   "0083_update_turns": updateTurns,
   "0084_threads_follow_until_reply": threadsFollowUntilReply,
+  "0085_squad_notes": squadNotes,
 }
 
 export const migrationLoader = SqliteMigrator.fromRecord(migrations)

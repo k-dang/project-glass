@@ -134,7 +134,7 @@ export function LeadSettlingDialog() {
       <ConfirmationDialog
         open={asked !== null}
         title={`Remove ${lead.name}?`}
-        description={`Glass deletes its transcript and its Notes, ${removedWith(lead)}. The Threads it started stay.`}
+        description={`Glass deletes its transcript and its Squad's Notes, ${removedWith(lead)}. The Threads it started stay.`}
         confirmLabel="Remove Lead"
         onConfirm={() => {
           close()

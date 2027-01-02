@@ -39,7 +39,7 @@ const sameNotes = Schema.toEquivalence(Schema.Array(Note))
 
 const stored = storedOr(() => new ThreadError({ message: "Couldn't read or save the Notes." }))
 
-const notesLock = WriteLock.keyed("LeadNotes.lead")
+const notesLock = WriteLock.keyed("SquadNotes.lead")
 
 const underNotes = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.andThen(notesLock.held, effect)
@@ -76,8 +76,8 @@ interface NoteDelete {
   readonly version: number
 }
 
-export class LeadNotes extends Context.Service<
-  LeadNotes,
+export class SquadNotes extends Context.Service<
+  SquadNotes,
   {
     readonly list: (leadId: string) => Effect.Effect<ReadonlyArray<Note>, ThreadError>
     readonly watch: (leadId: string) => Stream.Stream<ReadonlyArray<Note>, ThreadError>
@@ -97,9 +97,9 @@ export class LeadNotes extends Context.Service<
     readonly start: (leadId: string, at: DateTime.Utc) => Effect.Effect<void, SqlError.SqlError>
     readonly removed: Effect.Effect<void>
   }
->()("@glass/server/LeadNotes") {
+>()("@glass/server/SquadNotes") {
   static readonly layer = Layer.effect(
-    LeadNotes,
+    SquadNotes,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       const writes = yield* SubscriptionRef.make(0)
@@ -109,14 +109,14 @@ export class LeadNotes extends Context.Service<
       const notes = (leadId: string, name?: string) =>
         sql`
           SELECT name, text, changed_by AS changedBy, changed_at AS changedAt, version
-          FROM lead_note
+          FROM squad_note
           WHERE lead_id = ${leadId} ${name === undefined ? sql`` : sql`AND name = ${name}`}
           ORDER BY CASE name WHEN ${MANDATE_NOTE} THEN 0 WHEN ${RULES_NOTE} THEN 1 ELSE 2 END, name
-        `.pipe(Effect.flatMap(decodeNotes), stored("read a Lead's Notes"))
+        `.pipe(Effect.flatMap(decodeNotes), stored("read a Squad's Notes"))
 
       const insert = (leadId: string, note: Note) =>
         sql`
-          INSERT INTO lead_note ${sql.insert({
+          INSERT INTO squad_note ${sql.insert({
             lead_id: leadId,
             name: note.name,
             text: note.text,
@@ -131,7 +131,7 @@ export class LeadNotes extends Context.Service<
           ON CONFLICT (lead_id, name) DO UPDATE SET
             text = excluded.text, changed_by = excluded.changed_by,
             changed_at = excluded.changed_at, version = excluded.version,
-            user_length = CASE WHEN excluded.changed_by IS NULL THEN excluded.user_length ELSE lead_note.user_length END
+            user_length = CASE WHEN excluded.changed_by IS NULL THEN excluded.user_length ELSE squad_note.user_length END
         `
 
       const write = (leadId: string, { name, text, version, writer }: NoteWrite) =>
@@ -146,9 +146,9 @@ export class LeadNotes extends Context.Service<
                   WHERE t.id = ${writer?.turnId ?? null} AND t.thread_id = l.thread_id
                     AND t.ended IS NULL AND t.unprompted = 0
                     AND ${saidDirectlySql(sql, sql`t.context`)}) AS direct,
-                (SELECT COUNT(*) FROM lead_note WHERE lead_id = l.thread_id) AS notes
+                (SELECT COUNT(*) FROM squad_note WHERE lead_id = l.thread_id) AS notes
               FROM lead l
-              LEFT JOIN lead_note n ON n.lead_id = l.thread_id AND n.name = ${name}
+              LEFT JOIN squad_note n ON n.lead_id = l.thread_id AND n.name = ${name}
               WHERE l.thread_id = ${leadId}
             `.pipe(Effect.flatMap(decodeRoom), stored("read a Note before saving it"))
 
@@ -178,7 +178,7 @@ export class LeadNotes extends Context.Service<
 
             if (version === null && room.notes >= MAX_NOTES)
               return yield* refuse(
-                `A Lead keeps at most ${MAX_NOTES} Notes, and this one has ${room.notes}. Write into one of them instead, or have the Lead delete one nothing needs.`,
+                `A Squad keeps at most ${MAX_NOTES} Notes, and this one has ${room.notes}. Write into one of them instead, or have the Lead delete one nothing needs.`,
               )
 
             const now = yield* DateTime.now
@@ -216,14 +216,14 @@ export class LeadNotes extends Context.Service<
           }),
           save: () =>
             underNotes(
-              sql`DELETE FROM lead_note WHERE lead_id = ${leadId} AND name = ${name}`.pipe(
+              sql`DELETE FROM squad_note WHERE lead_id = ${leadId} AND name = ${name}`.pipe(
                 stored("delete a Note"),
               ),
             ),
           apply: () => underNotes(wrote),
         })
 
-      return LeadNotes.of({
+      return SquadNotes.of({
         list: (leadId) => notes(leadId),
         watch: (leadId) =>
           SubscriptionRef.changes(writes).pipe(
@@ -235,7 +235,7 @@ export class LeadNotes extends Context.Service<
             SELECT name, substr(text, 1, user_length) AS userText,
               CASE WHEN user_length = 0 THEN text ELSE substr(text, user_length + 2) END AS text,
               changed_by AS changedBy, changed_at AS changedAt, version
-            FROM lead_note WHERE lead_id = ${leadId} AND name = ${name}
+            FROM squad_note WHERE lead_id = ${leadId} AND name = ${name}
           `.pipe(
             Effect.flatMap(decodeForAgent),
             stored("read a Note"),
