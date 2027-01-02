@@ -604,6 +604,10 @@ it.each([
   },
   { how: "Escape", hide: (user: UserEvent) => user.keyboard("{Escape}") },
   {
+    how: "its shortcut",
+    hide: (user: UserEvent) => user.keyboard("{Control>}{Shift>}B{/Shift}{/Control}"),
+  },
+  {
     how: "a press outside",
     hide: (user: UserEvent) => user.click(screen.getByRole("textbox", { name: "Message" })),
   },
@@ -638,6 +642,44 @@ it("turns open Details into the card when the Chat widens, even if they were hid
   fitDetailsCard()
   resize()
   expect(screen.getByRole("complementary", { name: "Details" })).toBeTruthy()
+})
+
+it("names its shortcut on hover, which hides and shows the Details card while typing", async () => {
+  fitDetailsCard()
+  const { user } = mountThread()
+  const button = await screen.findByRole("button", { name: "Details", pressed: true })
+
+  await user.hover(button)
+  expect((await screen.findByRole("tooltip")).textContent).toBe("Hide DetailsCtrl+Shift+B")
+  await user.unhover(button)
+
+  const composer = screen.getByRole("textbox", { name: "Message" })
+  await user.click(composer)
+  await user.keyboard("{Control>}{Shift>}B{/Shift}{/Control}")
+  expect(screen.queryByRole("complementary", { name: "Details" })).toBeNull()
+  expect(document.activeElement).toBe(composer)
+
+  await user.keyboard("{Control>}{Shift>}B{/Shift}{/Control}")
+
+  const card = screen.getByRole("complementary", { name: "Details" })
+
+  ;(await within(card).findByRole("button", { name: "Browser" })).focus()
+  await user.keyboard("{Control>}{Shift>}B{/Shift}{/Control}")
+  expect(document.activeElement).toBe(button)
+})
+
+it("opens the Details popover by shortcut, and returns focus to the message when closed by it", async () => {
+  const { user } = mountThread()
+  const composer = await screen.findByRole("textbox", { name: "Message" })
+
+  await user.click(composer)
+  await user.keyboard("{Control>}{Shift>}B{/Shift}{/Control}")
+  const popover = await screen.findByRole("dialog", { name: "Details" })
+  await waitFor(() => expect(popover.contains(document.activeElement)).toBe(true))
+
+  await user.keyboard("{Control>}{Shift>}B{/Shift}{/Control}")
+  await waitFor(() => expect(screen.queryByRole("dialog", { name: "Details" })).toBeNull())
+  expect(document.activeElement).toBe(composer)
 })
 
 it("remembers across restarts that Details were hidden", () => {
