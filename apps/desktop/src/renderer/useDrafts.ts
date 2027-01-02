@@ -25,7 +25,7 @@ import {
   stepDraft,
 } from "./draftSync"
 import { type Problem, problemOf } from "./problems"
-import { queuePosition, reviewedOutAtom } from "./queue"
+import { reviewQueuePosition, reviewedOutAtom } from "./reviewQueue"
 
 type SubmitOutcome =
   | { readonly type: "submitted"; readonly published: number }
@@ -314,7 +314,7 @@ export class DraftStore {
 
     this.#setSubmission({ type: "submitting", done })
 
-    const queued = queuePosition(this.registry, pullRequest.ref)
+    const queued = reviewQueuePosition(this.registry, pullRequest.ref)
 
     const exit = await this.#runtime.runPromiseExit(
       Backend.use((backend) =>

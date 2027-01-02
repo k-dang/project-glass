@@ -8,10 +8,10 @@ import {
 import { Context, Effect, Match, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
 import { FollowedRepositories } from "../FollowedRepositories"
-import { Queue } from "../Queue"
+import { ReviewQueue } from "../ReviewQueue"
 import {
   engineSettingsOf,
-  queueWorkOf,
+  reviewQueueWorkOf,
   type Settings,
   SettingsStore,
   withEngineSettings,
@@ -26,8 +26,8 @@ const FeatureSettings = Schema.Struct({
     description:
       "The Agent harness that runs it on this device, with its model and Effort. A null model or effort is the harness's default.",
   }),
-  queueWork: Schema.Boolean.annotate({
-    description: "Whether Glass starts one by itself for each PR in the Queue.",
+  reviewQueueWork: Schema.Boolean.annotate({
+    description: "Whether Glass starts one by itself for each PR in the Review queue.",
   }),
 })
 
@@ -41,7 +41,7 @@ const ChangeableSettings = Schema.Struct({
 const changeable = (settings: Settings): typeof ChangeableSettings.Type => {
   const featureSettings = (feature: EngineFeature) => ({
     engine: engineSettingsOf(settings, feature),
-    queueWork: queueWorkOf(settings, feature),
+    reviewQueueWork: reviewQueueWorkOf(settings, feature),
   })
 
   return {
@@ -60,10 +60,10 @@ export const EngineChange = Schema.TaggedStruct("Engine", {
   }),
 })
 
-export const QueueWorkChange = Schema.TaggedStruct("QueueWork", {
+export const ReviewQueueWorkChange = Schema.TaggedStruct("ReviewQueueWork", {
   feature: EngineFeature,
   enabled: Schema.Boolean.annotate({
-    description: "False also stops the ones Glass is writing for the Queue now.",
+    description: "False also stops the ones Glass is writing for the Review queue now.",
   }),
 })
 
@@ -84,7 +84,7 @@ export const UnfollowRepository = Schema.TaggedStruct("UnfollowRepository", {
 
 const SettingChange = Schema.Union([
   EngineChange,
-  QueueWorkChange,
+  ReviewQueueWorkChange,
   ReviewPromptChange,
   FollowRepository,
   UnfollowRepository,
@@ -92,7 +92,7 @@ const SettingChange = Schema.Union([
 
 const ReadSettings = Tool.make("read_settings", {
   description:
-    "Reads the Glass settings you can change: the engines for Tours and Agent reviews, whether Glass starts each for the Queue, the review prompt, and the followed repositories.",
+    "Reads the Glass settings you can change: the engines for Tours and Agent reviews, whether Glass starts each for the Review queue, the review prompt, and the followed repositories.",
   success: ChangeableSettings,
   failure: GlassToolFailure,
 }).annotateMerge(readOnly.pipe(Context.merge(forTheGlobalChat)))
@@ -110,7 +110,7 @@ export const SettingsTools = Toolkit.make(ReadSettings, ChangeSetting)
 export const SettingsToolHandlers = SettingsTools.toLayer(
   Effect.gen(function* () {
     const settings = yield* SettingsStore
-    const queue = yield* Queue
+    const queue = yield* ReviewQueue
     const repositories = yield* FollowedRepositories
     const threads = yield* Threads
 
@@ -130,7 +130,7 @@ export const SettingsToolHandlers = SettingsTools.toLayer(
     const make = (change: typeof SettingChange.Type) =>
       Match.valueTags(change, {
         Engine: ({ feature, engine }) => chooseEngine(feature, engine),
-        QueueWork: ({ feature, enabled }) => queue.setEnabled(feature, enabled),
+        ReviewQueueWork: ({ feature, enabled }) => queue.setEnabled(feature, enabled),
         ReviewPrompt: ({ prompt }) =>
           settings.update((saved) => ({ ...saved, reviewPrompt: prompt })),
         FollowRepository: ({ repository }) => repositories.follow(repository),

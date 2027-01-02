@@ -147,7 +147,7 @@ export const startSignedInBackend = Effect.gen(function* () {
 
 type Client = Backend["client"]
 
-export const savedQueue = (client: Client) => until(client.WatchQueue())
+export const savedReviewQueue = (client: Client) => until(client.WatchReviewQueue())
 
 export const openPullRequest = Effect.fnUntraced(function* (client: Client, ref: PullRequestRef) {
   const workspace = yield* client.LoadPullRequest({ pullRequest: ref })

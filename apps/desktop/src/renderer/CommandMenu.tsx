@@ -37,7 +37,7 @@ import { Kbd } from "@/components/ui/kbd"
 import { type Action, actionGroups, mountedActions, shortcutKeys } from "./actions"
 import { repositoryName, threadsAtom } from "./threadsArea"
 import { knownPullRequestsAtom } from "./pullRequestLists"
-import { addToQueue } from "./queue"
+import { addToReviewQueue } from "./reviewQueue"
 import { pullRequestRowId, recentAtom, withRecent } from "./recentRows"
 import { refusedHeldEscape } from "./refusedHeldEscape"
 import { shortcutLabel } from "./shortcutLabel"
@@ -124,7 +124,7 @@ interface Destinations {
   readonly onOpen: (pullRequest: PullRequestRef) => void
   readonly onOpenThread: (threadId: string) => void
   readonly onStartThread: (message: string) => void
-  readonly onViewQueue: () => void
+  readonly onViewReviewQueue: () => void
 }
 
 interface PastedRows {
@@ -169,7 +169,7 @@ export const pastedRows = (
           },
     queue: {
       id: "queue-pasted",
-      title: `Add ${referenceText(reference)} to the Queue`,
+      title: `Add ${referenceText(reference)} to the Review queue`,
       icon: ListPlus,
       shortcut: queueShortcut,
       run: () => queue([reference]),
@@ -260,7 +260,7 @@ function MenuBody({
     query,
     props.current,
     props.onOpen,
-    (references) => void addToQueue(registry, references, props.onViewQueue),
+    (references) => void addToReviewQueue(registry, references, props.onViewReviewQueue),
   )
 
   const pastedList = [pasted.open, pasted.queue].filter((row) => row !== null)

@@ -6,7 +6,7 @@ import { PullRequestRef, Revision } from "@glass/contracts"
 import { Effect, type Redacted, Schema } from "effect"
 import { type FakeGitHubRequest, startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
-import { savedQueue, startBackend } from "../../test/harness"
+import { savedReviewQueue, startBackend } from "../../test/harness"
 import { connectMcp, decodeStructured, namesOffered, toolText } from "../../test/mcpClient"
 import { subscribeArguments } from "../../test/pullRequestUpdates"
 
@@ -55,27 +55,29 @@ const startGlass = Effect.gen(function* () {
 })
 
 describe("Glass tools over MCP", () => {
-  it.live("reads a PR at a Revision without recording an opening or changing the Queue", () =>
-    Effect.gen(function* () {
-      const { client, pr, call } = yield* startGlass
-      const ref = new PullRequestRef(pr)
-      yield* client.AddToQueue({ references: [ref] })
-      const before = yield* client.ListActivity({ limit: 10 })
+  it.live(
+    "reads a PR at a Revision without recording an opening or changing the Review queue",
+    () =>
+      Effect.gen(function* () {
+        const { client, pr, call } = yield* startGlass
+        const ref = new PullRequestRef(pr)
+        yield* client.AddToReviewQueue({ references: [ref] })
+        const before = yield* client.ListActivity({ limit: 10 })
 
-      const result = yield* call("read_pull_request", {
-        pullRequest: { owner: "acme", repo: "api", number: 42 },
-        revision: { base: "b0", head: "h1" },
-      })
+        const result = yield* call("read_pull_request", {
+          pullRequest: { owner: "acme", repo: "api", number: 42 },
+          revision: { base: "b0", head: "h1" },
+        })
 
-      assert.isFalse(result.isError, toolText(result))
-      assert.include(toolText(result), "Greet by name")
-      assert.include(toolText(result), "hello name")
-      assert.deepStrictEqual(yield* client.ListActivity({ limit: 10 }), before)
+        assert.isFalse(result.isError, toolText(result))
+        assert.include(toolText(result), "Greet by name")
+        assert.include(toolText(result), "hello name")
+        assert.deepStrictEqual(yield* client.ListActivity({ limit: 10 }), before)
 
-      const [queued] = yield* savedQueue(client)
+        const [queued] = yield* savedReviewQueue(client)
 
-      assert.isFalse(queued?.openedSinceQueued)
-    }),
+        assert.isFalse(queued?.openedSinceQueued)
+      }),
   )
 
   it.live(
@@ -177,7 +179,7 @@ describe("Glass tools over MCP", () => {
 
         const notForThreads = [
           "list_pull_requests",
-          "list_queue",
+          "list_review_queue",
           "list_to_dos",
           "list_recent_activity",
           "read_agent_review",

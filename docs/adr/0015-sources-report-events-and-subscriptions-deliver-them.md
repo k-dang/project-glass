@@ -41,7 +41,7 @@ Thread had woken. With one log, delivery doesn't care where Events come from.
   nothing, and old news came with an unrelated message.
 - **Telling every Thread about the Threads it starts**: its Updates mostly repeated what those Threads show.
 - **Subscriptions for the Global chat**: the user reads it in passing, so its Updates mostly repeated what
-  Threads and the Queue show, and marked failed Threads seen. Its Turn ends when Glass quits, so an
+  Threads and the Review queue show, and marked failed Threads seen. Its Turn ends when Glass quits, so an
   Update it was on had to be delivered again. A Lead is the place for work that carries on without the user.
 - **Delivering only what is still true**: a set time or a webhook can't say what holds now.
 - **A Turn or a Steer per Event**: a burst of Events becomes a burst of Turns, or cuts into the user's work.

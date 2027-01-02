@@ -75,10 +75,10 @@ const featureKeys = {
   agentReviews: { engine: "agentReviewEngine", queue: "queueAgentReviews" },
 } as const satisfies Record<EngineFeature, { engine: keyof Settings; queue: keyof Settings }>
 
-export const queueWorkOf = (settings: Settings, feature: EngineFeature): boolean =>
+export const reviewQueueWorkOf = (settings: Settings, feature: EngineFeature): boolean =>
   settings[featureKeys[feature].queue]
 
-export const withQueueWork = (
+export const withReviewQueueWork = (
   settings: Settings,
   feature: EngineFeature,
   enabled: boolean,

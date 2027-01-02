@@ -13,7 +13,7 @@ import { AsyncResult, type Atom } from "effect/reactivity"
 import { afterEach, expect, it, vi } from "vite-plus/test"
 import { type Action, useActions } from "./actions"
 import { CommandMenu, JUMP_LIMIT, pastedRows, rankJumps } from "./CommandMenu"
-import { savedQueueAtom } from "./queue"
+import { savedReviewQueueAtom } from "./reviewQueue"
 import { threadsAtom } from "./threadsArea"
 import { RegistryProvider } from "../../test/registry"
 import { threadFields } from "../../test/thread"
@@ -51,7 +51,7 @@ function mount(
         onOpen={onOpen}
         onOpenThread={onOpenThread}
         onStartThread={onStartThread}
-        onViewQueue={() => {}}
+        onViewReviewQueue={() => {}}
       />
     </RegistryProvider>,
   )
@@ -107,7 +107,7 @@ it("lists only mounted actions, in group order", async () => {
         onOpen={() => {}}
         onOpenThread={() => {}}
         onStartThread={() => {}}
-        onViewQueue={() => {}}
+        onViewReviewQueue={() => {}}
       />
     </RegistryProvider>,
   )
@@ -151,7 +151,7 @@ it("opens a PR reference typed or pasted into the search with Enter", async () =
   await user.keyboard("https://github.com/octo-org/glass/pull/42")
   expect(options()).toEqual([
     "Open octo-org/glass#42",
-    expect.stringMatching(/^Add octo-org\/glass#42 to the Queue/),
+    expect.stringMatching(/^Add octo-org\/glass#42 to the Review queue/),
   ])
   await user.keyboard("{Enter}")
 
@@ -178,7 +178,7 @@ it("lists recently run actions first while the search is empty", async () => {
   expect(screen.getByRole("group", { name: "Recent" })).toBeTruthy()
 })
 
-it("offers only Add to the Queue for a pasted PR that is already open", () => {
+it("offers only Add to the Review queue for a pasted PR that is already open", () => {
   const { open, queue } = pastedRows(
     "octo-org/glass#42",
     new PullRequestRef({ owner: "octo-org", repo: "glass", number: 42 }),
@@ -187,7 +187,7 @@ it("offers only Add to the Queue for a pasted PR that is already open", () => {
   )
 
   expect(open).toBeNull()
-  expect(queue?.title).toBe("Add octo-org/glass#42 to the Queue")
+  expect(queue?.title).toBe("Add octo-org/glass#42 to the Review queue")
 })
 
 it("ranks jump matches best-first, supports keywords, and caps results while keeping total count", () => {
@@ -251,7 +251,7 @@ it("caps mounted PR and Thread options for large jump lists and ranks best match
 
   const { user, onOpen, onOpenThread } = mount({
     initialValues: [
-      [savedQueueAtom, AsyncResult.success(pullRequests)],
+      [savedReviewQueueAtom, AsyncResult.success(pullRequests)],
       [threadsAtom, AsyncResult.success(threads)],
     ],
   })
@@ -324,7 +324,7 @@ it("matches PRs and Threads by keyword and keeps keyboard navigation working acr
   const { user, onOpen, onOpenThread } = mount({
     actions: [action("settings", "Settings", "Go to")],
     initialValues: [
-      [savedQueueAtom, AsyncResult.success(pullRequests)],
+      [savedReviewQueueAtom, AsyncResult.success(pullRequests)],
       [threadsAtom, AsyncResult.success(threads)],
     ],
   })

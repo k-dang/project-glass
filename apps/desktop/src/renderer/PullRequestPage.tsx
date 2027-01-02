@@ -11,7 +11,7 @@ import { useMountWatch } from "./rendererEvents"
 import { BackToPullRequests } from "./BackToPullRequests"
 import { OpenPullRequestButton } from "./CommandMenu"
 import { ProblemAlert, Problems } from "./ProblemAlert"
-import { QueueBar } from "./QueueBar"
+import { ReviewQueueBar } from "./ReviewQueueBar"
 import { type Problem, settledProblem } from "./problems"
 import {
   listSearchAtom,
@@ -45,7 +45,7 @@ export function PullRequestPage() {
 
   return (
     <>
-      <QueueBar current={ref} onOpen={openOther} />
+      <ReviewQueueBar current={ref} onOpen={openOther} />
       {resumeNotice !== null && open !== null && (
         <output className="shrink-0 border-b px-6 py-3 text-sm text-muted-foreground">
           {resumeNotice}

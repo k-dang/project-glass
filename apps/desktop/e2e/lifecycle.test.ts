@@ -8,7 +8,7 @@ import { portOf } from "../../server/test/ports"
 import type { ElectronApplication } from "@playwright/test"
 import { expect, openPullRequest, test } from "./glass"
 
-const loadedFromBackend = "Your Queue is empty."
+const loadedFromBackend = "Your Review queue is empty."
 
 const serveVisualization = (app: ElectronApplication, html: string) =>
   app.evaluate(

@@ -35,7 +35,7 @@ function mount() {
         onOpen={() => {}}
         onOpenThread={() => {}}
         onStartThread={() => {}}
-        onViewQueue={() => {}}
+        onViewReviewQueue={() => {}}
       />
       <CopyMenu pullRequest={pullRequest} />
       <Toaster />

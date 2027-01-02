@@ -13,7 +13,7 @@ import { AsyncResult, Atom } from "effect/reactivity"
 import { Backend, backendReachableAtom, backendRuntime } from "./backend"
 import { describeError, type Problem } from "./problems"
 import { documentVisibleAtom } from "./documentVisible"
-import { savedQueueAtom } from "./queue"
+import { savedReviewQueueAtom } from "./reviewQueue"
 
 export type Health = Data.TaggedEnum<{
   Current: {}
@@ -134,7 +134,10 @@ export const knownPullRequestsAtom = Atom.make((get): ReadonlyArray<KnownPullReq
   const known = new Map<string, KnownPullRequest>()
   const add = ({ ref, title }: KnownPullRequest) => known.set(referenceKey(ref), { ref, title })
 
-  for (const { pullRequest } of Option.getOrElse(AsyncResult.value(get(savedQueueAtom)), () => []))
+  for (const { pullRequest } of Option.getOrElse(
+    AsyncResult.value(get(savedReviewQueueAtom)),
+    () => [],
+  ))
     add(pullRequest)
 
   const latest = Option.getOrNull(get(lastSeenAtom))

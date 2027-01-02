@@ -12,8 +12,8 @@ import { Count, SectionLink } from "./Lists"
 import { ProblemAlert } from "./ProblemAlert"
 import { problemOf, streamProblem } from "./problems"
 import { repositoryLabeller } from "./PullRequestRow"
-import { savedQueueAtom, watchedQueueAtom } from "./queue"
-import { QueueWorkStatus } from "./QueueWorkStatus"
+import { savedReviewQueueAtom, watchedReviewQueueAtom } from "./reviewQueue"
+import { ReviewQueueWorkStatus } from "./ReviewQueueWorkStatus"
 import { ReviewContinueCard } from "./ReviewContinueCard"
 import { defaultListSearch } from "./reviewsArea"
 import { loadedPlacesAtom, savedDestinationsAtom, savedIn } from "./savedPlace"
@@ -33,7 +33,7 @@ export function Dashboard() {
       <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
       <Continue />
       <div className="grid gap-x-8 gap-y-6 @3xl:grid-cols-2">
-        <QueuePanel />
+        <ReviewQueuePanel />
         <ToDosPanel />
       </div>
       <ActivityChart />
@@ -116,29 +116,29 @@ function Panel<A>(props: {
   )
 }
 
-function QueuePanel() {
+function ReviewQueuePanel() {
   return (
     <Panel
-      title="Queue"
+      title="Review queue"
       link={{ to: "/reviews", search: { ...defaultListSearch, list: "queue" } }}
-      linkLabel="Go to the Queue"
-      result={useAtomValue(watchedQueueAtom)}
-      retry={useAtomRefresh(savedQueueAtom)}
-      loading="Loading the Queue…"
-      empty="Your Queue is empty."
+      linkLabel="Go to the Review queue"
+      result={useAtomValue(watchedReviewQueueAtom)}
+      retry={useAtomRefresh(savedReviewQueueAtom)}
+      loading="Loading the Review queue…"
+      empty="Your Review queue is empty."
     >
-      {(entries) => <QueueItems entries={entries} />}
+      {(entries) => <ReviewQueueItems entries={entries} />}
     </Panel>
   )
 }
 
-function QueueItems(props: { entries: ReadonlyArray<QueuedPullRequest> }) {
+function ReviewQueueItems(props: { entries: ReadonlyArray<QueuedPullRequest> }) {
   const repositoryLabel = repositoryLabeller(
     props.entries.map(({ pullRequest }) => pullRequest.ref),
   )
 
   return (
-    <ol aria-label="Queue">
+    <ol aria-label="Review queue">
       {props.entries.map((queued) => (
         <li key={queued.pullRequest.url}>
           <Link
@@ -152,7 +152,7 @@ function QueueItems(props: { entries: ReadonlyArray<QueuedPullRequest> }) {
                 {repositoryLabel(queued.pullRequest.ref)}
               </span>
             </span>
-            <QueueWorkStatus queued={queued} />
+            <ReviewQueueWorkStatus queued={queued} />
           </Link>
         </li>
       ))}

@@ -25,4 +25,4 @@ what the system did before. Glass's own clones work whenever Glass does, whateve
 ## Revisit when
 
 - pi can confine its read tools.
-- Tours on the Queue get too slow or costly, or the clones too large.
+- Tours on the Review queue get too slow or costly, or the clones too large.

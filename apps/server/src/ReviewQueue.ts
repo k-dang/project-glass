@@ -5,10 +5,10 @@ import {
   type PullRequestRef,
   PullRequestState,
   PullRequestSummary,
-  canRunQueueWork,
-  QueueAddition,
+  canRunReviewQueueWork,
+  ReviewQueueAddition,
   QueuedPullRequest,
-  QueueError,
+  ReviewQueueError,
   referenceKey,
   Revision,
   sameReference,
@@ -33,25 +33,25 @@ import { AgentReviews } from "./AgentReviews"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
 import { GitHubClient } from "./github/GitHubClient"
 import type { LookedUpPullRequest } from "./github/queuedPullRequests"
-import { queueWorkOf, SettingsStore, withQueueWork } from "./SettingsStore"
+import { reviewQueueWorkOf, SettingsStore, withReviewQueueWork } from "./SettingsStore"
 import { storedOr } from "./storedOr"
 import { Tours } from "./Tours"
 import { WriteLock } from "./writeLock"
 import { warn } from "./diagnosticLog"
 
-const queueLock = WriteLock.keyed("Queue.write")
+const queueLock = WriteLock.keyed("ReviewQueue.write")
 
-const refreshLock = WriteLock.keyed("Queue.refresh")
+const refreshLock = WriteLock.keyed("ReviewQueue.refresh")
 
 const sameRow = Schema.toEquivalence(QueuedPullRequest)
 
 const pollInterval = 30_000
 
-type RefreshProblem = QueueError | ConnectionError | null
+type RefreshProblem = ReviewQueueError | ConnectionError | null
 
 const queueKey = "queue"
 
-const holdingQueue = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
+const holdingReviewQueue = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
   Effect.andThen(queueLock.held, effect)
 
 const decodeRows = Schema.decodeUnknownEffect(
@@ -73,9 +73,13 @@ const decodeSummary = Schema.decodeUnknownEffect(Schema.fromJsonString(PullReque
 
 const encodeSummary = Schema.encodeEffect(Schema.fromJsonString(PullRequestSummary))
 
-const loaded = storedOr(() => new QueueError({ message: "Couldn't load your Queue. Try again." }))
+const loaded = storedOr(
+  () => new ReviewQueueError({ message: "Couldn't load your Review queue. Try again." }),
+)
 
-const saved = storedOr(() => new QueueError({ message: "Couldn't save your Queue. Try again." }))
+const saved = storedOr(
+  () => new ReviewQueueError({ message: "Couldn't save your Review queue. Try again." }),
+)
 
 const missingProblem = new GitHubUnavailable({
   message: "GitHub no longer gives Glass this PR. It may be gone, or this Connection can't see it.",
@@ -87,27 +91,27 @@ type Saved = Pick<LookedUpPullRequest, "id" | "summary" | "state"> & {
 
 type Candidate = Pick<QueuedPullRequest, "pullRequest" | "state" | "revision" | "problem">
 
-interface QueueWork {
+interface ReviewQueueWork {
   readonly subject: string
   readonly start: (pr: PullRequestRef, revision: Revision) => Effect.Effect<void, unknown>
   readonly cancel: (pr: PullRequestRef) => Effect.Effect<void>
   readonly cancelBackground: () => Effect.Effect<void>
 }
 
-export class Queue extends Context.Service<
-  Queue,
+export class ReviewQueue extends Context.Service<
+  ReviewQueue,
   {
-    readonly saved: () => Effect.Effect<ReadonlyArray<QueuedPullRequest>, QueueError>
-    readonly watch: () => Stream.Stream<ReadonlyArray<QueuedPullRequest>, QueueError>
+    readonly saved: () => Effect.Effect<ReadonlyArray<QueuedPullRequest>, ReviewQueueError>
+    readonly watch: () => Stream.Stream<ReadonlyArray<QueuedPullRequest>, ReviewQueueError>
     readonly watchRefresh: () => Stream.Stream<RefreshProblem>
-    readonly refresh: () => Effect.Effect<void, QueueError | ConnectionError>
+    readonly refresh: () => Effect.Effect<void, ReviewQueueError | ConnectionError>
     readonly add: (
       references: ReadonlyArray<PullRequestRef>,
-    ) => Effect.Effect<QueueAddition, QueueError | ConnectionError>
+    ) => Effect.Effect<ReviewQueueAddition, ReviewQueueError | ConnectionError>
     readonly remove: (
       reference: PullRequestRef,
-    ) => Effect.Effect<QueuedPullRequest | null, QueueError>
-    readonly restore: (queued: QueuedPullRequest) => Effect.Effect<void, QueueError>
+    ) => Effect.Effect<QueuedPullRequest | null, ReviewQueueError>
+    readonly restore: (queued: QueuedPullRequest) => Effect.Effect<void, ReviewQueueError>
     readonly opened: (reference: PullRequestRef) => Effect.Effect<void>
     readonly reviewed: (pullRequestId: string) => Effect.Effect<void>
     readonly enabled: (feature: EngineFeature) => Effect.Effect<boolean, SettingsError>
@@ -116,9 +120,9 @@ export class Queue extends Context.Service<
       enabled: boolean,
     ) => Effect.Effect<void, SettingsError>
   }
->()("@glass/server/Queue") {
+>()("@glass/server/ReviewQueue") {
   static readonly layer = Layer.effect(
-    Queue,
+    ReviewQueue,
     Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
       const github = yield* GitHubClient
@@ -151,7 +155,7 @@ export class Queue extends Context.Service<
               problem: missing ? missingProblem : null,
             }),
         )
-      }).pipe(loaded("load the Queue"))
+      }).pipe(loaded("load the Review queue"))
 
       const snapshots = yield* Cache.makeWith(() => load, {
         capacity: 1,
@@ -162,7 +166,7 @@ export class Queue extends Context.Service<
       const announce = SubscriptionRef.update(writes, (count) => count + 1)
       const changed = Cache.invalidate(snapshots, queueKey).pipe(Effect.andThen(announce))
 
-      const work: Record<EngineFeature, QueueWork> = {
+      const work: Record<EngineFeature, ReviewQueueWork> = {
         tours: {
           subject: "Tour",
           start: tours.writeInBackground,
@@ -178,15 +182,18 @@ export class Queue extends Context.Service<
       }
 
       const enabled = (feature: EngineFeature) =>
-        settings.read().pipe(Effect.map((current) => queueWorkOf(current, feature)))
+        settings.read().pipe(Effect.map((current) => reviewQueueWorkOf(current, feature)))
 
       const startWork = (candidates: ReadonlyArray<Candidate>) =>
         Effect.gen(function* () {
           const current = yield* settings.read()
-          const turnedOn = EngineFeature.literals.filter((feature) => queueWorkOf(current, feature))
+
+          const turnedOn = EngineFeature.literals.filter((feature) =>
+            reviewQueueWorkOf(current, feature),
+          )
 
           for (const candidate of candidates) {
-            if (!canRunQueueWork(candidate)) continue
+            if (!canRunReviewQueueWork(candidate)) continue
             const { pullRequest, revision } = candidate
 
             yield* Effect.forEach(
@@ -202,7 +209,7 @@ export class Queue extends Context.Service<
               { concurrency: 1, discard: true },
             )
           }
-        }).pipe(Effect.catch((cause) => warn("Couldn't start work for the Queue", cause)))
+        }).pipe(Effect.catch((cause) => warn("Couldn't start work for the Review queue", cause)))
 
       const cancelWork = (ref: PullRequestRef) =>
         Effect.forEach(EngineFeature.literals, (feature) => work[feature].cancel(ref), {
@@ -256,7 +263,7 @@ export class Queue extends Context.Service<
         `
       })
 
-      const add = Effect.fn("Queue.add")((references: ReadonlyArray<PullRequestRef>) =>
+      const add = Effect.fn("ReviewQueue.add")((references: ReadonlyArray<PullRequestRef>) =>
         queueLock.step(queueKey, {
           check: Effect.gen(function* () {
             const requested = [
@@ -286,7 +293,7 @@ export class Queue extends Context.Service<
             return { added, alreadyQueued, notFound }
           }),
           save: (planned) =>
-            holdingQueue(
+            holdingReviewQueue(
               planned.added.length === 0
                 ? Effect.void
                 : sql
@@ -305,10 +312,10 @@ export class Queue extends Context.Service<
                         )
                       }),
                     )
-                    .pipe(saved("save the Queue")),
+                    .pipe(saved("save the Review queue")),
             ),
           apply: ({ added, alreadyQueued, notFound }) =>
-            holdingQueue(
+            holdingReviewQueue(
               Effect.gen(function* () {
                 if (added.length > 0) {
                   yield* startWork(
@@ -322,7 +329,7 @@ export class Queue extends Context.Service<
                   yield* changed
                 }
 
-                return new QueueAddition({
+                return new ReviewQueueAddition({
                   added: added.map(({ summary }) => summary.ref),
                   alreadyQueued,
                   notFound,
@@ -366,15 +373,15 @@ export class Queue extends Context.Service<
           return { rows, updates }
         }),
         save: ({ updates }) =>
-          holdingQueue(
+          holdingReviewQueue(
             updates.length === 0
               ? Effect.void
               : sql
                   .withTransaction(Effect.all(updates, { concurrency: 1, discard: true }))
-                  .pipe(saved("save the Queue")),
+                  .pipe(saved("save the Review queue")),
           ),
         apply: ({ rows, updates }) =>
-          holdingQueue(
+          holdingReviewQueue(
             updates.length === 0
               ? Effect.void
               : Cache.set(snapshots, queueKey, rows).pipe(Effect.andThen(announce)),
@@ -408,7 +415,9 @@ export class Queue extends Context.Service<
             .pipe(Effect.flatMap(Effect.fromResult)),
       })
 
-      const refresh = Effect.fn("Queue.refresh")(() => Effect.scoped(RcMap.get(flight, queueKey)))
+      const refresh = Effect.fn("ReviewQueue.refresh")(() =>
+        Effect.scoped(RcMap.get(flight, queueKey)),
+      )
 
       const poll = Effect.gen(function* () {
         if ((yield* SubscriptionRef.get(latest)).problem !== null) yield* Effect.ignore(refresh())
@@ -445,27 +454,27 @@ export class Queue extends Context.Service<
             rows.find(({ pullRequest }) => sameReference(pullRequest.ref, reference)) ?? null,
         )
 
-      const remove = Effect.fn("Queue.remove")((reference: PullRequestRef) =>
+      const remove = Effect.fn("ReviewQueue.remove")((reference: PullRequestRef) =>
         queueLock.step<
           QueuedPullRequest | null,
           QueuedPullRequest | null,
           QueuedPullRequest | null,
-          QueueError,
+          ReviewQueueError,
           never,
-          QueueError
+          ReviewQueueError
         >(queueKey, {
           check: queuedAs(reference),
           save: (removed) =>
-            holdingQueue(
+            holdingReviewQueue(
               removed === null
                 ? Effect.succeed(null)
                 : sql`DELETE FROM queued_pull_request WHERE node_id = ${removed.id}`.pipe(
-                    saved("save the Queue"),
+                    saved("save the Review queue"),
                     Effect.as(removed),
                   ),
             ),
           apply: (removed) =>
-            holdingQueue(
+            holdingReviewQueue(
               Effect.gen(function* () {
                 if (removed !== null) {
                   yield* cancelWork(removed.pullRequest.ref)
@@ -478,13 +487,13 @@ export class Queue extends Context.Service<
         }),
       )
 
-      const restore = Effect.fn("Queue.restore")((queued: QueuedPullRequest) =>
+      const restore = Effect.fn("ReviewQueue.restore")((queued: QueuedPullRequest) =>
         queueLock.step(queueKey, {
           check: Effect.gen(function* () {
             return queued.openedSinceQueued ? yield* now : null
           }),
           save: (openedAt) =>
-            holdingQueue(
+            holdingReviewQueue(
               insert(
                 queued.queuedAt,
                 {
@@ -494,21 +503,21 @@ export class Queue extends Context.Service<
                   revision: queued.revision,
                 },
                 { openedAt, missing: queued.problem !== null },
-              ).pipe(saved("save the Queue")),
+              ).pipe(saved("save the Review queue")),
             ),
           apply: (_, rows) =>
-            holdingQueue(
+            holdingReviewQueue(
               rows.length === 0 ? Effect.void : startWork([queued]).pipe(Effect.andThen(changed)),
             ),
         }),
       )
 
-      const opened = Effect.fn("Queue.opened")((reference: PullRequestRef) =>
+      const opened = Effect.fn("ReviewQueue.opened")((reference: PullRequestRef) =>
         queueLock
           .step(queueKey, {
             check: Effect.all({ queued: queuedAs(reference), openedAt: now }, { concurrency: 1 }),
             save: ({ queued, openedAt }) =>
-              holdingQueue(
+              holdingReviewQueue(
                 queued === null
                   ? Effect.succeed([])
                   : sql`
@@ -517,26 +526,28 @@ export class Queue extends Context.Service<
                       RETURNING node_id
                     `,
               ),
-            apply: (_, rows) => holdingQueue(rows.length === 0 ? Effect.void : changed),
+            apply: (_, rows) => holdingReviewQueue(rows.length === 0 ? Effect.void : changed),
           })
           .pipe(Effect.catch((cause) => warn("Couldn't mark a queued PR opened", cause))),
       )
 
-      const reviewed = Effect.fn("Queue.reviewed")((pullRequestId: string) =>
+      const reviewed = Effect.fn("ReviewQueue.reviewed")((pullRequestId: string) =>
         queueLock.step(queueKey, {
           check: Effect.void,
           save: () =>
-            holdingQueue(
+            holdingReviewQueue(
               sql<{ readonly summary: string }>`
                 DELETE FROM queued_pull_request WHERE node_id = ${pullRequestId} RETURNING summary
               `.pipe(
                 Effect.catch((cause) =>
-                  warn("Couldn't take a reviewed PR out of the Queue", cause).pipe(Effect.as([])),
+                  warn("Couldn't take a reviewed PR out of the Review queue", cause).pipe(
+                    Effect.as([]),
+                  ),
                 ),
               ),
             ),
           apply: (_checked, rows) =>
-            holdingQueue(
+            holdingReviewQueue(
               Effect.forEach(
                 rows,
                 ({ summary }) =>
@@ -544,7 +555,7 @@ export class Queue extends Context.Service<
                 { concurrency: 1, discard: true },
               ).pipe(
                 Effect.catch((cause) =>
-                  warn("Couldn't take a reviewed PR out of the Queue", cause),
+                  warn("Couldn't take a reviewed PR out of the Review queue", cause),
                 ),
                 Effect.andThen(rows.length === 0 ? Effect.void : changed),
                 Effect.asVoid,
@@ -553,16 +564,19 @@ export class Queue extends Context.Service<
         }),
       )
 
-      const setEnabled = Effect.fn("Queue.setEnabled")((feature: EngineFeature, on: boolean) =>
-        queueLock.step(queueKey, {
-          check: Effect.void,
-          save: () =>
-            holdingQueue(settings.update((current) => withQueueWork(current, feature, on))),
-          apply: () => holdingQueue(on ? Effect.void : work[feature].cancelBackground()),
-        }),
+      const setEnabled = Effect.fn("ReviewQueue.setEnabled")(
+        (feature: EngineFeature, on: boolean) =>
+          queueLock.step(queueKey, {
+            check: Effect.void,
+            save: () =>
+              holdingReviewQueue(
+                settings.update((current) => withReviewQueueWork(current, feature, on)),
+              ),
+            apply: () => holdingReviewQueue(on ? Effect.void : work[feature].cancelBackground()),
+          }),
       )
 
-      return Queue.of({
+      return ReviewQueue.of({
         saved: () => read,
         watch: () =>
           SubscriptionRef.changes(writes).pipe(

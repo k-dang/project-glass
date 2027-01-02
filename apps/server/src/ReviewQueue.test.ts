@@ -6,13 +6,13 @@ import { until } from "../test/until"
 import { AgentReviews } from "./AgentReviews"
 import { GitHubClient } from "./github/GitHubClient"
 import { migrationLoader } from "./Migrations"
-import { Queue } from "./Queue"
+import { ReviewQueue } from "./ReviewQueue"
 import { Tours } from "./Tours"
 import { assert, it } from "@effect/vitest"
 import {
   PullRequestRef,
   PullRequestSummary,
-  type Queue as SavedQueue,
+  type ReviewQueue as SavedQueue,
   Revision,
   GitHubUnavailable,
   defaultHarnessSettings,
@@ -25,7 +25,7 @@ import {
   isolatedHome,
   openPullRequest,
   restartableBackend,
-  savedQueue,
+  savedReviewQueue,
   startBackend,
 } from "../test/harness"
 
@@ -80,9 +80,9 @@ it.live("queues PRs GitHub finds in the order added, once each, across restarts"
     })
 
     const { client, restart } = yield* restartableBackend(env, yield* isolatedHome)
-    assert.deepStrictEqual(yield* savedQueue(client), [])
+    assert.deepStrictEqual(yield* savedReviewQueue(client), [])
 
-    const first = yield* client.AddToQueue({
+    const first = yield* client.AddToReviewQueue({
       references: [ref(greet), missing("octo-org", "glass", 999), missing("nobody", "nothing", 1)],
     })
 
@@ -93,7 +93,7 @@ it.live("queues PRs GitHub finds in the order added, once each, across restarts"
       missing("nobody", "nothing", 1),
     ])
     assert.deepStrictEqual(
-      (yield* savedQueue(client))[0]?.pullRequest,
+      (yield* savedReviewQueue(client))[0]?.pullRequest,
       new PullRequestSummary({
         ref: ref(greet),
         url: greet.url,
@@ -106,14 +106,18 @@ it.live("queues PRs GitHub finds in the order added, once each, across restarts"
     )
 
     const shouted = missing("OCTO-ORG", "Glass", greet.number)
-    const second = yield* client.AddToQueue({ references: [ref(wave), shouted, ref(fibers)] })
+    const second = yield* client.AddToReviewQueue({ references: [ref(wave), shouted, ref(fibers)] })
 
     assert.deepStrictEqual(second.added, [ref(wave), ref(fibers)])
     assert.deepStrictEqual(second.alreadyQueued, [shouted])
-    assert.deepStrictEqual(titles(yield* savedQueue(client)), ["Greet the world", "Wave", "Fibers"])
+    assert.deepStrictEqual(titles(yield* savedReviewQueue(client)), [
+      "Greet the world",
+      "Wave",
+      "Fibers",
+    ])
 
     const restarted = (yield* restart).client
-    assert.deepStrictEqual(titles(yield* savedQueue(restarted)), [
+    assert.deepStrictEqual(titles(yield* savedReviewQueue(restarted)), [
       "Greet the world",
       "Wave",
       "Fibers",
@@ -131,10 +135,10 @@ it.live("queues a PR after every one already queued, however soon after a big pa
 
     const later = github.seedPullRequest({ title: "Later", base, head })
     const { client } = yield* start
-    yield* client.AddToQueue({ references: pasted.map(ref) })
-    yield* client.AddToQueue({ references: [ref(later)] })
+    yield* client.AddToReviewQueue({ references: pasted.map(ref) })
+    yield* client.AddToReviewQueue({ references: [ref(later)] })
 
-    assert.deepStrictEqual(titles(yield* savedQueue(client)), [
+    assert.deepStrictEqual(titles(yield* savedReviewQueue(client)), [
       ...pasted.map((pr) => pr.title),
       "Later",
     ])
@@ -150,19 +154,19 @@ it.live("puts a removed PR back in its old place, even after more were added", (
     )
 
     const { client } = yield* start
-    yield* client.AddToQueue({ references: [ref(greet!), ref(wave!)] })
+    yield* client.AddToReviewQueue({ references: [ref(greet!), ref(wave!)] })
 
-    const next = yield* Stream.toPull(client.WatchQueue().pipe(Stream.map(titles)))
+    const next = yield* Stream.toPull(client.WatchReviewQueue().pipe(Stream.map(titles)))
 
     assert.deepStrictEqual(yield* next, [["Greet", "Wave"]])
-    yield* client.AddToQueue({ references: [ref(wave!)] })
+    yield* client.AddToReviewQueue({ references: [ref(wave!)] })
 
-    const removed = yield* client.RemoveFromQueue({ reference: ref(greet!) })
+    const removed = yield* client.RemoveFromReviewQueue({ reference: ref(greet!) })
     assert.deepStrictEqual(yield* next, [["Wave"]])
-    yield* client.AddToQueue({ references: [ref(fibers!)] })
+    yield* client.AddToReviewQueue({ references: [ref(fibers!)] })
     assert.deepStrictEqual(yield* next, [["Wave", "Fibers"]])
 
-    yield* client.RestoreToQueue({ queued: removed! })
+    yield* client.RestoreToReviewQueue({ queued: removed! })
     assert.deepStrictEqual(yield* next, [["Greet", "Wave", "Fibers"]])
   }),
 )
@@ -193,16 +197,16 @@ it.live(
       })
 
       const { client } = yield* start
-      yield* client.AddToQueue({ references: [merged, closed, drafted, locked].map(ref) })
+      yield* client.AddToReviewQueue({ references: [merged, closed, drafted, locked].map(ref) })
 
       merged.edit({ state: "MERGED" })
       closed.edit({ state: "CLOSED" })
       drafted.edit({ isDraft: true })
       github.unavailableRepositories.add("saml-org/secret")
 
-      yield* client.RefreshQueue()
+      yield* client.RefreshReviewQueue()
       assert.deepStrictEqual(
-        (yield* savedQueue(client)).map(({ pullRequest, state, problem }) => [
+        (yield* savedReviewQueue(client)).map(({ pullRequest, state, problem }) => [
           pullRequest.title,
           state,
           pullRequest.isDraft,
@@ -216,23 +220,23 @@ it.live(
         ],
       )
       github.unavailableRepositories.delete("saml-org/secret")
-      yield* client.RefreshQueue()
+      yield* client.RefreshReviewQueue()
       assert.deepStrictEqual(
-        (yield* savedQueue(client)).map(({ problem }) => problem),
+        (yield* savedReviewQueue(client)).map(({ problem }) => problem),
         [null, null, null, null],
       )
 
       github.timingOutRepositories.add("saml-org/secret")
-      const timedOut = yield* client.RefreshQueue().pipe(Effect.flip)
+      const timedOut = yield* client.RefreshReviewQueue().pipe(Effect.flip)
       assert.strictEqual(timedOut._tag, "GitHubUnavailable")
       assert.deepStrictEqual(
-        (yield* savedQueue(client)).map(({ problem }) => problem),
+        (yield* savedReviewQueue(client)).map(({ problem }) => problem),
         [null, null, null, null],
       )
       github.timingOutRepositories.clear()
 
       failQueueReads = true
-      const failure = yield* client.RefreshQueue().pipe(Effect.flip)
+      const failure = yield* client.RefreshReviewQueue().pipe(Effect.flip)
       assert.strictEqual(failure._tag, "GitHubUnavailable")
     }),
 )
@@ -246,12 +250,12 @@ it.live(
       const later = github.seedPullRequest({ title: "Opened after queuing", base, head })
       const { client } = yield* start
       yield* openPullRequest(client, ref(earlier))
-      yield* client.AddToQueue({ references: [ref(earlier), ref(later)] })
+      yield* client.AddToReviewQueue({ references: [ref(earlier), ref(later)] })
       yield* client.LoadPullRequest({ pullRequest: ref(earlier) })
       const opened = yield* openPullRequest(client, ref(later))
 
       assert.deepStrictEqual(
-        (yield* savedQueue(client)).map(({ pullRequest, openedSinceQueued }) => [
+        (yield* savedReviewQueue(client)).map(({ pullRequest, openedSinceQueued }) => [
           pullRequest.title,
           openedSinceQueued,
         ]),
@@ -267,7 +271,7 @@ it.live(
         decision: "approve",
         summary: "",
       })
-      assert.deepStrictEqual(titles(yield* savedQueue(client)), ["Opened before queuing"])
+      assert.deepStrictEqual(titles(yield* savedReviewQueue(client)), ["Opened before queuing"])
     }),
 )
 
@@ -291,7 +295,7 @@ it.live(
       })
 
       const { client } = yield* start
-      yield* client.AddToQueue({ references: [ref(pr)] })
+      yield* client.AddToReviewQueue({ references: [ref(pr)] })
       yield* eventually(Effect.sync(() => assert.include(operations(github), "PullRequest")))
 
       const workspace = yield* client.LoadPullRequest({ pullRequest: ref(pr) })
@@ -308,15 +312,15 @@ it.live(
     }),
 )
 
-it.live("reads a queued PR ahead again once the Queue sees it changed", () =>
+it.live("reads a queued PR ahead again once the Review queue sees it changed", () =>
   Effect.gen(function* () {
     const { github, start } = yield* startSignedIn
     const pr = github.seedPullRequest({ title: "Pushed to", base, head })
     const { client } = yield* start
-    yield* client.AddToQueue({ references: [ref(pr)] })
+    yield* client.AddToReviewQueue({ references: [ref(pr)] })
     yield* eventually(Effect.sync(() => assert.include(operations(github), "PullRequestRevision")))
     pr.push({ head: { sha: "h2", files: {} } })
-    yield* client.RefreshQueue()
+    yield* client.RefreshReviewQueue()
     yield* eventually(Effect.sync(() => assert.strictEqual(pullRequestReads(github), 2)))
 
     const workspace = yield* client.LoadPullRequest({ pullRequest: ref(pr) })
@@ -344,7 +348,7 @@ const lookedUp = (reference: PullRequestRef, headSha: string, updatedAt: DateTim
 })
 
 const queueReading = (queuedPullRequests: GitHubClient["Service"]["queuedPullRequests"]) =>
-  Queue.layer.pipe(
+  ReviewQueue.layer.pipe(
     Layer.provide(fixedSettings(defaultHarnessSettings)),
     Layer.provide(Layer.mock(GitHubClient)({ queuedPullRequests })),
     Layer.provide(Layer.mock(Tours)({ cancel: () => Effect.void })),
@@ -357,7 +361,7 @@ const queueReading = (queuedPullRequests: GitHubClient["Service"]["queuedPullReq
   )
 
 it.effect(
-  "shares active Queue refreshes, recovers after failure and leaves passive readers idle",
+  "shares active Review queue refreshes, recovers after failure and leaves passive readers idle",
   () =>
     Effect.gen(function* () {
       const started = yield* Deferred.make<void>()
@@ -382,7 +386,7 @@ it.effect(
       })
 
       yield* Effect.gen(function* () {
-        const queue = yield* Queue
+        const queue = yield* ReviewQueue
         const sql = yield* SqlClient.SqlClient
         yield* queue.add([reference])
         const changes = sql<{ total: number }>`SELECT total_changes() AS total`
@@ -398,7 +402,7 @@ it.effect(
             ),
           ),
           (rows) => rows[0]?.revision?.head === "h2",
-          "updated Queue revision",
+          "updated Review queue revision",
         ).pipe(Effect.forkChild)
 
         yield* TestClock.adjust("1 minute")
@@ -408,7 +412,7 @@ it.effect(
         const failed = yield* until(
           queue.watchRefresh(),
           (problem) => problem !== null,
-          "Queue refresh failure",
+          "Review queue refresh failure",
         ).pipe(Effect.forkChild)
 
         yield* Deferred.await(started)
@@ -426,7 +430,7 @@ it.effect(
         yield* Fiber.interrupt(second)
         assert.strictEqual(calls, 3)
         assert.strictEqual(yield* queue.saved(), seen[0])
-        yield* until(queue.watchRefresh(), (problem) => problem === null, "Queue recovery")
+        yield* until(queue.watchRefresh(), (problem) => problem === null, "ReviewQueue recovery")
         yield* Fiber.join(updated)
         assert.strictEqual(seen.length, 2)
         assert.strictEqual(calls, 4)
@@ -448,7 +452,7 @@ it.effect("keeps updating, marks opened and removes a queued PR whose repository
       Effect.sync(() => references.map(() => lookedUp(onGitHub.ref, onGitHub.head, updatedAt)))
 
     yield* Effect.gen(function* () {
-      const queue = yield* Queue
+      const queue = yield* ReviewQueue
       yield* queue.add([before])
 
       onGitHub.ref = after
@@ -480,7 +484,7 @@ it.effect("keeps a queued PR as it was when its name now belongs to another PR",
     const answers = { now: queued }
 
     yield* Effect.gen(function* () {
-      const queue = yield* Queue
+      const queue = yield* ReviewQueue
       yield* queue.add([reference])
 
       answers.now = { ...lookedUp(reference, "h2", queued.summary.updatedAt), id: "another" }

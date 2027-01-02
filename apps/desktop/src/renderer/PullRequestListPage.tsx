@@ -38,8 +38,8 @@ import {
   subgridRow,
 } from "./PullRequestRow"
 import { type Group, Health, Latest, listingsAtom, syncListingsAtom } from "./pullRequestLists"
-import { queueRefreshProblemAtom, refreshQueueAtom } from "./queue"
-import { QueueTab, QueueTabTrigger } from "./QueueTab"
+import { reviewQueueRefreshProblemAtom, refreshReviewQueueAtom } from "./reviewQueue"
+import { ReviewQueueTab, ReviewQueueTabTrigger } from "./ReviewQueueTab"
 import { recency, recencyOf } from "./recency"
 import type { ListSearch, ListView } from "./reviewsArea"
 
@@ -78,7 +78,7 @@ export function PullRequestListPage(props: {
 }) {
   const [synced, sync] = useAtom(syncListingsAtom)
 
-  const [queue, refreshQueue] = useAtom(refreshQueueAtom)
+  const [queue, refreshQueue] = useAtom(refreshReviewQueueAtom)
 
   return (
     <div className="relative min-h-0 flex-1 overflow-y-auto [scrollbar-gutter:stable]">
@@ -107,7 +107,7 @@ export function PullRequestListPage(props: {
             )}
             <span className="flex items-center gap-1">
               {props.search.list === "queue" ? (
-                <QueueNotRefreshedNote />
+                <ReviewQueueNotRefreshedNote />
               ) : (
                 <ListNotRefreshedNote list={props.search.list} />
               )}
@@ -130,7 +130,7 @@ export function PullRequestListPage(props: {
         >
           <div className="border-b">
             <TabsList variant="line" aria-label="PR lists">
-              <QueueTabTrigger />
+              <ReviewQueueTabTrigger />
               {tabs.map(({ list, label }) => (
                 <TabsTrigger key={list} value={list} className="flex-none px-2">
                   {label}
@@ -144,7 +144,7 @@ export function PullRequestListPage(props: {
             </TabsContent>
           ))}
           <TabsContent value="queue">
-            <QueueTab onOpen={props.onOpen} />
+            <ReviewQueueTab onOpen={props.onOpen} />
           </TabsContent>
         </Tabs>
       </div>
@@ -197,10 +197,10 @@ function ListNotRefreshedNote(props: { list: PullRequestList }) {
   return <NotRefreshedNote label="List status" problem={notRefreshed} />
 }
 
-function QueueNotRefreshedNote() {
-  const problem = useAtomValue(queueRefreshProblemAtom)
+function ReviewQueueNotRefreshedNote() {
+  const problem = useAtomValue(reviewQueueRefreshProblemAtom)
 
-  return <NotRefreshedNote label="Queue status" problem={problem} />
+  return <NotRefreshedNote label="Review queue status" problem={problem} />
 }
 
 function NotRefreshedNote(props: { label: string; problem: Problem | undefined }) {

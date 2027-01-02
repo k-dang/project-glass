@@ -36,7 +36,7 @@ const relay = Effect.gen(function* () {
     }
   })
 
-  const calling = tools.call("thread", null, "list_queue", {}).pipe(Effect.forkChild)
+  const calling = tools.call("thread", null, "list_review_queue", {}).pipe(Effect.forkChild)
 
   return { tools, host, watching, calling }
 })
@@ -45,7 +45,7 @@ it.effect("answers a call no backend watches for as not connected", () =>
   Effect.gen(function* () {
     const { tools } = yield* relay
 
-    assert.deepStrictEqual(yield* tools.call("thread", null, "list_queue", {}), notConnected)
+    assert.deepStrictEqual(yield* tools.call("thread", null, "list_review_queue", {}), notConnected)
   }),
 )
 

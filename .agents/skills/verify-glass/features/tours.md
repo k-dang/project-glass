@@ -7,7 +7,7 @@ A Tour orders a PR's changed files into Chapters with explanations and file summ
 - `tour-write` writes and saves a Tour for the open Revision.
 - `tour-read` opens the saved Tour and shows its Tour overview, then each Chapter and its file summaries alongside the changed files.
 - `tour-map` shows one overview diagram or outline. A diagram is a Mermaid flowchart that outlines added nodes in green and removed ones dashed in red; outline lines open their diff lines. Narrow windows keep the map inside its region.
-- `tour-queue` writes a Tour in the background for a PR added to the Queue, once Tours for the Queue are on in Settings, and shows its status on the Queue row.
+- `tour-queue` writes a Tour in the background for a PR added to the Review queue, once Tours for the Review queue are on in Settings, and shows its status on the Review queue row.
 
 ## How to get to it (user POV)
 
@@ -20,7 +20,7 @@ Open a PR, select the Tour tab, then Write Tour. When the Tour is saved, choose 
 3. `node $V click --role button --name "Write Tour"`, then `node $V wait --text "curated synthetic Tour"`. Capture a snapshot and screenshot of the saved Tour.
 4. `node $V click --role button --name "Start reading"`, then `node $V wait --text "What happens to a request"`. Capture the Tour overview: the intent beside the Before / after, above the first Chapter.
 5. Click a changed line, such as `node $V click --role button --name "no token left: return 429 with retry-after, added. Show middleware.ts:28"`. Capture its Chapter with the target line selected.
-6. For `tour-queue`, open Settings, then Tours, and `node $V click --role switch --name "Tours for the Queue"`. Choose Reviews, then `Back to PRs`, and select the Queue tab, whose name ends in its count (`Queue 1`). `node $V fake-model hold` keeps the next Tour writing. Then `node $V type --role textbox --name "Add to the Queue" --text "https://github.com/octo-org/hello-world/pull/2"` and `node $V press --key Enter`. Each row shows its Tour status as an icon, so `wait` can't see it: snapshot, and #2's row button is named "… Writing Tour Fix the typo in the README …". Run `node $V fake-model release` and snapshot until that name says "Tour ready".
+6. For `tour-queue`, open Settings, then Tours, and `node $V click --role switch --name "Tours for the Review queue"`. Choose Reviews, then `Back to PRs`, and select the Review queue tab, whose name ends in its count (`Review queue 1`). `node $V fake-model hold` keeps the next Tour writing. Then `node $V type --role textbox --name "Add to the Review queue" --text "https://github.com/octo-org/hello-world/pull/2"` and `node $V press --key Enter`. Each row shows its Tour status as an icon, so `wait` can't see it: snapshot, and #2's row button is named "… Writing Tour Fix the typo in the README …". Run `node $V fake-model release` and snapshot until that name says "Tour ready".
 7. For `tour-map`, return to Reviews and open `https://github.com/octo-org/hello-world/pull/8`, the OpenCode example. Write its Tour; once the snapshot shows `region "Saved Tour"`, Start reading. Capture the overview diagram with its labeled branches and the added OpenCode path. The validation example is PR 9, with a removed direct save; the settings outline is PR 10.
 8. Stop the run. The backend port closes.
 

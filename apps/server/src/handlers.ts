@@ -33,7 +33,7 @@ import { McpOAuth } from "./mcp/McpOAuth"
 import { PullRequestLists } from "./PullRequestLists"
 import { PullRequestStatuses } from "./pullRequestStatus"
 import { PullRequestWorkspaces } from "./PullRequestWorkspaces"
-import { Queue } from "./Queue"
+import { ReviewQueue } from "./ReviewQueue"
 import { reportRendererEvents } from "./diagnosticLog"
 import { engineSettingsOf, SettingsStore, withEngineSettings } from "./SettingsStore"
 import { chooseWorktreesFolder } from "./worktreesFolder"
@@ -109,7 +109,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const tours = yield* Tours
     const agentReviews = yield* AgentReviews
     const asks = yield* Asks
-    const queue = yield* Queue
+    const queue = yield* ReviewQueue
     const workspaces = yield* PullRequestWorkspaces
     const sinceLastLook = yield* SinceLastLook
     const settings = yield* SettingsStore
@@ -161,8 +161,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
         settings
           .update((current) => withEngineSettings(current, feature, engineSettings))
           .pipe(Effect.map((updated) => engineSettingsOf(updated, feature))),
-      GetQueueWork: ({ feature }) => queue.enabled(feature),
-      SetQueueWork: ({ feature, enabled }) => queue.setEnabled(feature, enabled),
+      GetReviewQueueWork: ({ feature }) => queue.enabled(feature),
+      SetReviewQueueWork: ({ feature, enabled }) => queue.setEnabled(feature, enabled),
       GetStorageBreakdown: () => storage.breakdown,
       ListFollowedRepositories: () => repositories.list(),
       FollowRepository: ({ input }) => repositories.follow(input),
@@ -170,12 +170,12 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       ListPullRequests: () =>
         lists.list().pipe(Effect.provideService(BackgroundGitHubRequest, true)),
       WatchPullRequests: tracingValues(() => lists.watch()),
-      WatchQueue: tracingValues(() => queue.watch()),
-      WatchQueueRefresh: tracingValues(() => queue.watchRefresh()),
-      RefreshQueue: () => queue.refresh(),
-      AddToQueue: ({ references }) => queue.add(references),
-      RemoveFromQueue: ({ reference }) => queue.remove(reference),
-      RestoreToQueue: ({ queued }) => queue.restore(queued),
+      WatchReviewQueue: tracingValues(() => queue.watch()),
+      WatchReviewQueueRefresh: tracingValues(() => queue.watchRefresh()),
+      RefreshReviewQueue: () => queue.refresh(),
+      AddToReviewQueue: ({ references }) => queue.add(references),
+      RemoveFromReviewQueue: ({ reference }) => queue.remove(reference),
+      RestoreToReviewQueue: ({ queued }) => queue.restore(queued),
       GetConnection: () => github.viewer,
       LoadPullRequest: ({ pullRequest: ref }) => workspaces.open(ref),
       WatchSinceLooked: tracingValues(({ pullRequest, revision }) =>

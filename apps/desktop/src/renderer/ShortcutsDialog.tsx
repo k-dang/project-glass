@@ -74,12 +74,12 @@ const groups: ReadonlyArray<ShortcutGroup> = [
   {
     title: "Workspace",
     icon: ArrowUpRight,
-    note: "In a PR workspace. Queue commands work when this PR is in the Queue; Next PR needs another queued PR.",
+    note: "In a PR workspace. Review queue commands work when this PR is in the Review queue; Next PR needs another queued PR.",
     shortcuts: [
       { label: "Back to PRs", keys: ["Escape"] },
       { label: "Open Copy menu", keys: ["C"] },
       { label: "Open or close the Agent review", keys: ["Mod", "D"] },
-      { label: "Remove from Queue & advance", keys: ["Mod", "]"] },
+      { label: "Remove from Review queue & advance", keys: ["Mod", "]"] },
       { label: "Next queued PR", keys: ["Mod", "Shift", "]"] },
     ],
   },
