@@ -1,19 +1,31 @@
-import { useAtomValue } from "@effect/atom-react"
+import { useAtomSet, useAtomValue } from "@effect/atom-react"
 import type { Thread } from "@glass/contracts"
 import { MessagesSquare } from "lucide-react"
+import { useEffect } from "react"
 import { Button } from "@/components/ui/button"
 import { cn } from "cn"
-import { sideChatsAtom, waitsOnUser } from "./sideChats"
+import { shownSideChatAtom, sideChatsAtom, waitsOnUser } from "./sideChats"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom } from "./thread"
 import { threadColumn } from "./threadColumn"
 import { endedTurnsStateAtom, FileLinks, useFileLinks } from "./ThreadFiles"
 import { MarkTurnSeen, ThreadChat, TranscriptProblem } from "./ThreadChat"
 
-export function SideChatPane(props: { sideChat: Thread; openFile: (path: string) => void }) {
+export function SideChatPane(props: {
+  threadId: string
+  sideChat: Thread
+  openFile: (path: string) => void
+}) {
   const { sideChat } = props
+  const setShown = useAtomSet(shownSideChatAtom(props.threadId))
   const atoms = threadAtoms(sideChat.id)
   const { endedTurns, loaded } = useAtomValue(endedTurnsStateAtom(useActiveTranscriptAtom(atoms)))
   const fileLinks = useFileLinks(sideChat.id, endedTurns, loaded, props.openFile)
+
+  useEffect(() => {
+    setShown(sideChat.id)
+
+    return () => setShown(null)
+  }, [setShown, sideChat.id])
 
   return (
     <ThreadAtomsContext value={atoms}>

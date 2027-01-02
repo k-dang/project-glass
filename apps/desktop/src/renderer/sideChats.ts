@@ -27,6 +27,8 @@ export const sideChatsAtom = Atom.family((threadId: string) =>
   }).pipe(Atom.withEquality(sameSideChats)),
 )
 
+export const shownSideChatAtom = Atom.family((_threadId: string) => Atom.make<string | null>(null))
+
 export const waitsOnUser = ({ standing }: ListedSideChat) => Predicate.isTagged(standing, "Waiting")
 
 export const openSideChat = async (registry: AtomRegistry.AtomRegistry, threadId: string) =>

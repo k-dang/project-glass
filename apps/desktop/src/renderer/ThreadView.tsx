@@ -478,7 +478,7 @@ const OpenThread = memo(function OpenThread(props: {
               sideChat === undefined ? (
                 <p className="p-6 text-sm text-muted-foreground">This side chat is gone.</p>
               ) : (
-                <SideChatPane sideChat={sideChat} openFile={openTarget} />
+                <SideChatPane threadId={thread.id} sideChat={sideChat} openFile={openTarget} />
               ),
           }
         },

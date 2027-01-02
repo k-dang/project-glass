@@ -8,6 +8,7 @@ import { titleOf } from "./inboxItem"
 import { decisionView } from "./leadDecisions"
 import { askedKey, requestKey, selectedRequestAtom, startedThread } from "./leadRequests"
 import { isAboutNoThread, needsYouItemsAtom } from "./needsYou"
+import { shownSideChatAtom } from "./sideChats"
 import { threadsAtom } from "./threadsArea"
 
 export type Place =
@@ -19,7 +20,12 @@ export type Place =
       readonly card: string
       readonly plan: ReturnType<typeof decisionView> | null
     }
-  | { readonly in: "thread"; readonly threadId: string; readonly answers: string | null }
+  | {
+      readonly in: "thread"
+      readonly threadId: string
+      readonly sideChatOf: string | null
+      readonly answers: string | null
+    }
   | { readonly in: "globalChat" }
 
 export interface NextItem {
@@ -88,7 +94,12 @@ const itemsNeeding = (
       key: `ask-${thread.id}`,
       title: thread.name,
       from: request === undefined ? "Didn't finish" : null,
-      place: { in: "thread", threadId: thread.id, answers: request === undefined ? null : answers },
+      place: {
+        in: "thread",
+        threadId: thread.id,
+        sideChatOf: thread.sideChat?.of ?? null,
+        answers: request === undefined ? null : answers,
+      },
     },
   ]
 }
@@ -175,7 +186,13 @@ export const viewedKeyAtom = Atom.family((path: string) =>
       )
     }
 
-    return items.find(at)?.key ?? null
+    const inSidePane = ({ place }: NextItem) =>
+      place.in === "thread" &&
+      place.sideChatOf !== null &&
+      path === `/threads/${place.sideChatOf}` &&
+      get(shownSideChatAtom(place.sideChatOf)) === place.threadId
+
+    return (items.find(inSidePane) ?? items.find(at))?.key ?? null
   }),
 )
 

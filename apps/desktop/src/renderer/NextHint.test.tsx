@@ -234,3 +234,44 @@ it("leaves Global chat's Earlier Sessions for its waiting Question", async () =>
   await focusedOn("Push now?")
   expect(document.activeElement?.role).toBe("radio")
 })
+
+const threadNamed = (id: string, sideChat: Thread["sideChat"] = null) =>
+  new Thread({ ...threadFields, id, name: id, sideChat })
+
+it("goes on from a side chat you opened yourself", async () => {
+  const asked = [
+    { of: threadNamed("first"), question: "Rename it?" },
+    { of: threadNamed("side", { of: thread.id, used: true }), question: "Why wait?" },
+    { of: threadNamed("last"), question: "Push now?" },
+  ].map(({ of, question }) => ({ of, part: QuestionPart.make(questionPart(question)) }))
+
+  const { user } = mount(
+    {
+      seed: seedThreads(asked.map(({ of }) => of)),
+      handlers: {
+        WatchNeedsYou: () =>
+          Stream.make(
+            asked.map(({ of, part }) =>
+              NeedsYouThread.make({
+                thread: of,
+                requests: [part],
+                since: threadFields.createdAt,
+              }),
+            ),
+          ),
+        WatchTranscript: ({ threadId }) =>
+          Stream.make(
+            transcript(...asked.flatMap(({ of, part }) => (of.id === threadId ? [part] : []))),
+          ),
+      },
+    },
+    "/threads/side",
+  )
+
+  await screen.findByRole("link", { name: "Threads", description: "Needs you" })
+  await screen.findByText("Why wait?")
+  await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
+
+  await user.keyboard(NEXT)
+  await focusedOn("Push now?")
+})
