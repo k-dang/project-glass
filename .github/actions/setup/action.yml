@@ -3,7 +3,7 @@ description: Install the pinned tools and the workspace's dependencies
 runs:
   using: composite
   steps:
-    - uses: jdx/mise-action@3277a0f272901982804abc53abd93520db809be4 # v5.4.0
+    - uses: jdx/mise-action@52c224d3fd1306f28093070a2459b5ad26d3fcf7 # v5.8.0
     # Restoring the installed folders takes half as long as `pnpm install`. The key names every file
     # that decides what an install produces, and only an exact match counts.
     - id: modules
