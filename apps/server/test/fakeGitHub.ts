@@ -226,7 +226,11 @@ const GraphQLRequest = Schema.Union([
     variables: Schema.Struct({ id: Schema.String }),
   }),
   Schema.Struct({
-    operationName: Schema.Literals(["PullRequestStatus", "PullRequestDescription"]),
+    operationName: Schema.Literals([
+      "PullRequestStatus",
+      "PullRequestDescription",
+      "PullRequestAutoMerge",
+    ]),
     variables: Schema.Struct({ id: Schema.String }),
   }),
   Schema.Struct({
@@ -936,7 +940,7 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
 
     if (pr === undefined) return unresolvedMutationNode(field, pullRequestId)
 
-    if (pr.state !== "OPEN" || !pr.autoMerge) {
+    if (pr.state !== "OPEN" || !pr.autoMerge || pr.viewerPermission === "READ") {
       return unprocessable(field, "Can't disable auto-merge for this pull request")
     }
 
@@ -987,7 +991,8 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
         })
 
       case "PullRequestStatus":
-      case "PullRequestDescription": {
+      case "PullRequestDescription":
+      case "PullRequestAutoMerge": {
         const pr = pullRequestById(request.variables.id)
 
         if (pr === undefined) return unresolvedNode(request.variables.id)

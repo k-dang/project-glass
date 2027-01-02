@@ -3,6 +3,7 @@ import {
   AddToMergeQueue,
   AddToMergeQueueWhenReady,
   AutoMergeNotOn,
+  AutoMergeRejected,
   Merge,
   MergeRejected,
   MergeWhenReady,
@@ -145,6 +146,28 @@ describe("Merging", () => {
 
         assert.deepStrictEqual(error, new AutoMergeNotOn({ now }))
       }
+    }),
+  )
+
+  it.live("passes on GitHub's reason when auto-merge is still on but the user can't write", () =>
+    Effect.gen(function* () {
+      const { github, client } = yield* startSignedInBackend
+
+      const pr = github.seedPullRequest({
+        mergeStateStatus: "BLOCKED",
+        viewerPermission: "READ",
+        base,
+        head,
+      })
+
+      pr.autoMerge = true
+
+      const error = yield* client.TurnOffAutoMerge({ pullRequestId: pr.id }).pipe(Effect.flip)
+
+      assert.deepStrictEqual(
+        error,
+        new AutoMergeRejected({ message: "Can't disable auto-merge for this pull request" }),
+      )
     }),
   )
 

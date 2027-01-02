@@ -10,7 +10,7 @@ import {
   PullRequestRef,
 } from "@glass/contracts"
 import { Match, Schema } from "effect"
-import type { GitHubPullRequestState } from "./repositoryPullRequests"
+import { GitHubPullRequestState } from "./repositoryPullRequests"
 
 export const MERGING_FIELDS = `mergeStateStatus
       isMergeQueueEnabled
@@ -148,6 +148,30 @@ const AUTO_MERGE_MUTATION = `mutation EnablePullRequestAutoMerge($pullRequestId:
 export const DISABLE_AUTO_MERGE_MUTATION = `mutation DisablePullRequestAutoMerge($pullRequestId: ID!) {
   disablePullRequestAutoMerge(input: { pullRequestId: $pullRequestId }) { clientMutationId }
 }`
+
+export const AUTO_MERGE_QUERY = `query PullRequestAutoMerge($id: ID!) {
+  node(id: $id) {
+    ... on PullRequest { state isInMergeQueue autoMergeRequest { __typename } }
+  }
+}`
+
+export const AutoMergeData = Schema.Struct({
+  node: Schema.NullOr(
+    Schema.Struct({
+      state: GitHubPullRequestState,
+      isInMergeQueue: MergingFields.isInMergeQueue,
+      autoMergeRequest: MergingFields.autoMergeRequest,
+    }),
+  ),
+})
+
+export const autoMergeNow = (pr: NonNullable<typeof AutoMergeData.Type.node>) => {
+  if (pr.state === "MERGED") return "merged"
+
+  if (pr.isInMergeQueue) return "merge-queue"
+
+  return pr.autoMergeRequest === null ? "off" : "on"
+}
 
 const ENQUEUE_MUTATION = `mutation EnqueuePullRequest($pullRequestId: ID!, $expectedHeadOid: GitObjectID!) {
   enqueuePullRequest(input: { pullRequestId: $pullRequestId, expectedHeadOid: $expectedHeadOid }) { clientMutationId }
