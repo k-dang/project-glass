@@ -1,12 +1,12 @@
 import type { AtomRegistry } from "effect/reactivity"
 import { mountedComposersAtom } from "./composer"
-import { answersOf, type Place } from "./next"
+import { answersOf, type Place } from "./attentionQueue"
 
-export const focusAnswer = (within: Element | null | undefined) =>
+export const focusAnswer = (within: Element | null | undefined, options?: FocusOptions) =>
   (
     within?.querySelector<HTMLElement>("[data-deny], [role=radio][aria-checked=true]") ??
     within?.querySelector<HTMLElement>("[role=radio], [role=checkbox], textarea")
-  )?.focus({ preventScroll: true })
+  )?.focus({ preventScroll: true, ...options })
 
 const isShown = (element: Element) =>
   element.closest("[inert]") === null && element.checkVisibility()
@@ -19,7 +19,7 @@ const focusIn = (registry: AtomRegistry.AtomRegistry, place: Place) => {
 
   if (answers !== null) {
     const within = shownElement(`[data-answers="${answers}"]`)
-    focusAnswer(within)
+    focusAnswer(within, { focusVisible: true })
 
     if (!within?.contains(document.activeElement)) return false
 
