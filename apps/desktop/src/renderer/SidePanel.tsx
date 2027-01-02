@@ -12,6 +12,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react"
+import { InBackground } from "./inBackground"
 
 export const threadPaneWidthAtom = Atom.make(560).pipe(Atom.keepAlive)
 
@@ -81,6 +82,7 @@ export function SidePanel(props: {
   const [width] = useState(() => registry.get(props.width))
   const setWidth = useAtomSet(props.width)
   const { onCommit, mainHidden } = useLayout()
+  const background = use(InBackground)
   const panel = useRef<HTMLElement>(null)
   const maxWidth = Math.round(useSyncExternalStore(onWindowResize, windowWidth) * 0.6)
 
@@ -97,6 +99,7 @@ export function SidePanel(props: {
       {!mainHidden && (
         <ResizableHandle
           aria-label={`Resize the ${props.name}`}
+          disabled={background}
           className="relative z-10 -mr-px w-px outline-none before:absolute before:inset-y-0 before:right-0 before:-left-[4.5px] focus-visible:bg-ring data-dragging:bg-ring data-hovering:bg-ring"
         />
       )}
