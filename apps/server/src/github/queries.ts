@@ -63,7 +63,9 @@ export const PULL_REQUEST_REVISION_QUERY = `query PullRequestRevision($id: ID!) 
 export const PULL_REQUEST_STATUS_QUERY = `query PullRequestStatus($id: ID!) {
   node(id: $id) {
     ... on PullRequest {
-      baseRefOid headRefOid updatedAt
+      number
+      repository { owner { login } name }
+      baseRefOid headRefOid updatedAt mergedAt
       ${PULL_REQUEST_STATUS_FIELDS}
     }
   }
@@ -172,9 +174,16 @@ export const PullRequestStatusResponse = GraphQLResponse(
     node: Schema.NullOr(
       Schema.Struct({
         ...PullRequestStatusFields,
+        number: Schema.Int,
+        repository: Schema.Struct({
+          owner: Schema.Struct({ login: Schema.String }),
+          name: Schema.String,
+          ...MergingRepositoryFields,
+        }),
         baseRefOid: Schema.String,
         headRefOid: Schema.String,
         updatedAt: Schema.DateTimeUtcFromString,
+        mergedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
       }),
     ),
   }),

@@ -308,6 +308,7 @@ export class GitHubClient extends Context.Service<
         readonly status: PullRequestStatus
         readonly revision: Revision
         readonly updatedAt: DateTime.Utc
+        readonly merged: MergedPullRequest | null
       },
       ConnectionError
     >
@@ -647,6 +648,7 @@ export class GitHubClient extends Context.Service<
           status: new PullRequestStatus(toPullRequestStatus(node)),
           revision: revisionOf(node),
           updatedAt: node.updatedAt,
+          merged: mergedIn({ mergePullRequest: { pullRequest: node } }),
         }
       })
 

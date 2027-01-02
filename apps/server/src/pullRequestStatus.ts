@@ -13,6 +13,7 @@ import {
   Equal,
   Latch,
   Option,
+  PubSub,
   RcMap,
   Schema,
   Stream,
@@ -20,6 +21,7 @@ import {
 } from "effect"
 import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
+import type { MergedPullRequest } from "./github/merging"
 import { WriteLock } from "./writeLock"
 
 type Read = GitHubClient["Service"]["pullRequestStatus"]
@@ -55,6 +57,8 @@ const differs = (current: Snapshot, workspace: Baseline) =>
 const make = Effect.gen(function* () {
   const github = yield* GitHubClient
 
+  const merges = yield* PubSub.unbounded<MergedPullRequest>()
+
   const observations = yield* RcMap.make({
     idleTimeToLive: POLL_INTERVAL,
     lookup: (_id: string) => SubscriptionRef.make<Observation | undefined>(undefined),
@@ -65,21 +69,25 @@ const make = Effect.gen(function* () {
     latest: SubscriptionRef.SubscriptionRef<Observation | undefined>,
     started: bigint,
     snapshot: Snapshot | null,
+    nextPollIn = POLL_INTERVAL,
   ) =>
     statusLock.step(id, {
       check: Effect.all([SubscriptionRef.get(latest), Clock.currentTimeMillis], { concurrency: 1 }),
       save: () => Effect.void,
       apply: ([previous, now]) => {
-        const due = now + POLL_INTERVAL
+        const due = now + nextPollIn
 
         if (previous !== undefined && previous.observedAt > started) return Effect.void
+
+        const merged = snapshot?.merged ?? null
+        const isNews = merged !== null && (previous?.snapshot?.merged ?? null) === null
 
         return SubscriptionRef.set(latest, {
           snapshot: snapshot ?? previous?.snapshot ?? null,
           observedAt: snapshot === null ? (previous?.observedAt ?? 0n) : started,
           failed: snapshot === null,
           due,
-        })
+        }).pipe(Effect.andThen(isNews ? PubSub.publish(merges, merged) : Effect.void))
       },
     })
 
@@ -90,11 +98,13 @@ const make = Effect.gen(function* () {
     yield* Effect.scoped(
       RcMap.get(observations, pullRequest.id).pipe(
         Effect.flatMap((latest) =>
-          publish(pullRequest.id, latest, started, {
-            status: new PullRequestStatus(pullRequest),
-            revision,
-            updatedAt,
-          }),
+          publish(
+            pullRequest.id,
+            latest,
+            started,
+            { status: new PullRequestStatus(pullRequest), revision, updatedAt, merged: null },
+            pullRequest.state === "merged" ? 0 : POLL_INTERVAL,
+          ),
         ),
       ),
     )
@@ -192,7 +202,9 @@ const make = Effect.gen(function* () {
       }),
     )
 
-  return { load, watch, refresh, merged }
+  const subscribeMerges = PubSub.subscribe(merges).pipe(Effect.map(Stream.fromSubscription))
+
+  return { load, watch, refresh, merged, subscribeMerges }
 })
 
 export class PullRequestStatuses extends Context.Service<
