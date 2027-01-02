@@ -48,7 +48,7 @@ sbx --cloud exec glass-box project-glass/scripts/docker-sandbox-t3code-setup.sh
 
 [`scripts/docker-sandbox-t3code-setup.sh`](scripts/docker-sandbox-t3code-setup.sh) installs mise, Node, pnpm,
 Electron's libraries and the T3 Code server. Your cloud network policy has to allow `deb.debian.org:80`, `dhi.io:80`,
-and on port 443 `registry.npmjs.org`, `nodejs.org`, `github.com`, `api.github.com`,
+and on port 443 `registry.npmjs.org`, `nodejs.org`, `tuf-repo-cdn.sigstore.dev`, `github.com`, `api.github.com`,
 `release-assets.githubusercontent.com` and Claude's hosts.
 
 Then run `sbx --cloud setup ssh` and add `<sandbox-id>@sbx_cloud` to T3 Code as an SSH environment, with

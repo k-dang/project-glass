@@ -2,7 +2,7 @@
 
 A [Sandbox provider Plugin](../../packages/plugin/README.md) that runs Claude Code Threads in
 [Docker cloud sandboxes](https://docs.docker.com/sandboxes-cli/cloud/). Each Thread gets its own
-Sandbox with 4 CPUs and 8 GB, named `glass-` and a random id.
+Sandbox with 4 CPUs and 8 GB, or its [template](#templates)'s size, named `glass-` and a random id.
 
 ## Logins
 
@@ -38,6 +38,30 @@ cp -r examples/docker-sandboxes ~/.project-glass/plugins/
 New-Item -ItemType Directory -Force ~/.project-glass/plugins
 Copy-Item -Recurse -Force examples/docker-sandboxes ~/.project-glass/plugins/
 ```
+
+## Templates
+
+To start a repository's Threads with its tools and dependencies already installed, save a cloud
+template named `<owner>-<repo>`, with the repository cloned to `/home/agent/glass/<repo>`. The Plugin
+then creates that repository's Sandboxes from it, fetches the base branch, and runs the repository's
+`scripts/docker-sandbox-start.sh` if it has one. A repository without a template gets Docker's own
+`claude` Sandbox and a fresh clone.
+
+For Glass, from a shell on your device:
+
+```sh
+sbx --cloud create --name glass-template --type medium --ttl 1h --on-timeout stop claude
+sbx --cloud policy allow network --sandbox glass-template tuf-repo-cdn.sigstore.dev:443
+sbx --cloud exec glass-template git clone https://github.com/k-dang/project-glass.git /home/agent/glass/project-glass
+sbx --cloud exec glass-template /home/agent/glass/project-glass/scripts/docker-sandbox-setup.sh
+sbx --cloud template save glass-template k-dang-project-glass
+sbx --cloud rm glass-template
+```
+
+The account's network policy also has to allow `nodejs.org:443`, `release-assets.githubusercontent.com:443`,
+`deb.debian.org:80` and `dhi.io:80`. Rebuild the template when Node, pnpm or the system libraries
+change: a name can't be saved over, so run `sbx --cloud template rm k-dang-project-glass` before the
+save. A template includes every file in its Sandbox, so make it from a new one.
 
 ## How it behaves
 

@@ -17,6 +17,8 @@ const HOST = "/home/agent/.glass"
 
 const NODE = "https://registry.npmjs.org/node-linux-x64/-/node-linux-x64-24.22.3.tgz"
 
+const START_SCRIPT = "scripts/docker-sandbox-start.sh"
+
 const EFFORTS = ["low", "medium", "high", "xhigh", "max"]
 
 const DEFAULT_MODEL: AgentModel = { id: "sonnet", name: "Sonnet", efforts: EFFORTS }
@@ -51,6 +53,12 @@ const urlOf = (published: string, port: number) => {
   if (found === undefined) throw new Error("Docker doesn't publish the agent host's port")
 
   return found.url
+}
+
+const hasTemplate = (listed: string, name: string) => {
+  const templates: ReadonlyArray<{ name: string; status: string }> = JSON.parse(listed)
+
+  return templates.some((template) => template.name === name && template.status === "completed")
 }
 
 const quote = (value: string) => `'${value.replaceAll("'", `'\\''`)}'`
@@ -108,23 +116,25 @@ const dockerSandboxes: Plugin = (glass) => {
         requireSecret("github", "GitHub", "sbx --cloud secret set github", preparing),
       ])
 
+      const { owner, repo } = request.repository
       const name = `glass-${randomUUID()}`
+      const template = `${owner}-${repo}`
 
       return {
         state: { name, port: request.hostPort },
         allocate: async () => {
+          const templated = hasTemplate(await sbx(["template", "ls", "--json"]), template)
+
           await sbx([
             "create",
             `--name=${name}`,
-            "--type=medium",
             "--ttl=1h",
             "--on-timeout=stop",
             "--no-progress",
-            "claude",
+            ...(templated ? [`--template=${template}`] : ["--type=medium", "claude"]),
           ])
 
           return async (signal) => {
-            const { owner, repo } = request.repository
             const clone = quote(`${WORK}/${request.folder}`)
 
             await Promise.all([
@@ -137,10 +147,13 @@ const dockerSandboxes: Plugin = (glass) => {
               shell(
                 name,
                 [
-                  `git clone --quiet --single-branch --branch ${quote(request.baseBranch)} ${quote(`https://github.com/${owner}/${repo}.git`)} ${clone}`,
+                  `if [ -d ${clone}/.git ]; then git -C ${clone} remote set-branches origin ${quote(request.baseBranch)} && git -C ${clone} fetch --quiet origin; else git clone --quiet --single-branch --branch ${quote(request.baseBranch)} ${quote(`https://github.com/${owner}/${repo}.git`)} ${clone}; fi`,
                   `git -C ${clone} checkout --quiet -b ${quote(request.branch)} ${quote(`origin/${request.baseBranch}`)}`,
                   ...(gitName === "" ? [] : [`git config --global user.name ${quote(gitName)}`]),
                   ...(gitEmail === "" ? [] : [`git config --global user.email ${quote(gitEmail)}`]),
+                  ...(templated
+                    ? [`if [ -x ${clone}/${START_SCRIPT} ]; then ${clone}/${START_SCRIPT}; fi`]
+                    : []),
                 ].join(" && "),
                 signal,
               ),
