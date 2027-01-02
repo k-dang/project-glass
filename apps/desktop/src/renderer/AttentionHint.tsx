@@ -16,12 +16,12 @@ import { minimisedAtom, selectedRequestAtom } from "./leadRequests"
 import {
   cursorAtom,
   followView,
-  type NextItem,
-  nextItemsAtom,
+  type AttentionItem,
+  attentionQueueAtom,
   type Place,
   upcomingAtom,
   viewedKeyAtom,
-} from "./next"
+} from "./attentionQueue"
 import { shortcutLabel } from "./shortcutLabel"
 import { requestedPaneAtom } from "./sidePanelState"
 
@@ -50,7 +50,7 @@ const isBusyElsewhere = (registry: AtomRegistry.AtomRegistry) => {
   )
 }
 
-function useGoNext() {
+function useOpenNext() {
   const registry = useContext(RegistryContext)
   const navigate = useNavigate()
 
@@ -98,7 +98,7 @@ function useGoNext() {
   return async () => {
     if (isBusyElsewhere(registry)) return
 
-    const items = registry.get(nextItemsAtom)
+    const items = registry.get(attentionQueueAtom)
     const cursor = registry.get(cursorAtom)
     const next = registry.get(upcomingAtom)
 
@@ -129,11 +129,11 @@ function useGoNext() {
   }
 }
 
-function useNext() {
+function useAttentionQueue() {
   const registry = useContext(RegistryContext)
-  const goNext = useGoNext()
+  const openNext = useOpenNext()
   const path = useRouterState({ select: (state) => state.location.pathname })
-  const items = useAtomValue(nextItemsAtom)
+  const items = useAtomValue(attentionQueueAtom)
   const viewed = useAtomValue(viewedKeyAtom(path))
   const landing = useAtomValue(landingAtom)
   const before = useRef({ path, items, viewed })
@@ -155,24 +155,24 @@ function useNext() {
 
   useActions([
     {
-      id: "next-waiting",
+      id: "attention-next",
       title: "Go to the next thing waiting on you",
       group: "Go to",
       icon: CornerDownRight,
       shortcut: { key: ".", mod: true, allowInEditable: true, allowInDialog: true },
-      run: () => void goNext(),
+      run: () => void openNext(),
     },
   ])
 
-  return { goNext, items }
+  return { openNext, items }
 }
 
-const nameOf = ({ title, from }: NextItem) =>
+const nameOf = ({ title, from }: AttentionItem) =>
   [from, title].filter((part) => part !== null).join(": ")
 
-export function NextHint() {
+export function AttentionHint() {
   const registry = useContext(RegistryContext)
-  const { goNext, items } = useNext()
+  const { openNext, items } = useAttentionQueue()
   const hint = useAtomValue(hintAtom)
   const upcoming = useAtomValue(upcomingAtom)
   const [last, setLast] = useState(hint)
@@ -204,7 +204,7 @@ export function NextHint() {
         <Button
           variant="bare"
           className="pointer-events-auto [app-region:no-drag] flex max-w-md items-center gap-2 rounded-full border bg-popover py-1 pr-1.5 pl-3 text-xs text-muted-foreground shadow-md transition-[scale,color] duration-120 ease-out outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring active:scale-[0.97]"
-          onClick={() => void goNext()}
+          onClick={() => void openNext()}
         >
           <ArrowRight aria-hidden className="size-3.5 shrink-0" />
           <span className="min-w-0 truncate text-foreground">{nameOf(next)}</span>

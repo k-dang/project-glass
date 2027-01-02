@@ -28,7 +28,7 @@ export type Place =
     }
   | { readonly in: "globalChat" }
 
-export interface NextItem {
+export interface AttentionItem {
   readonly key: string
   readonly title: string
   readonly from: string | null
@@ -40,7 +40,7 @@ const nothing: ReadonlyArray<never> = []
 const itemsNeeding = (
   threads: ReadonlyArray<Thread>,
   item: NeedsYouItem,
-): ReadonlyArray<NextItem> => {
+): ReadonlyArray<AttentionItem> => {
   const byId = (id: string | null | undefined) => threads.find((thread) => thread.id === id)
 
   if (Predicate.isTagged(item, "GlobalChat"))
@@ -104,10 +104,10 @@ const itemsNeeding = (
   ]
 }
 
-export const nextItemsAtom = Atom.make((get): ReadonlyArray<NextItem> => {
+export const attentionQueueAtom = Atom.make((get): ReadonlyArray<AttentionItem> => {
   const threads = Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => nothing)
 
-  const blocking = itemsOf(get(watchedInboxAtom)).flatMap((item): ReadonlyArray<NextItem> =>
+  const blocking = itemsOf(get(watchedInboxAtom)).flatMap((item): ReadonlyArray<AttentionItem> =>
     "blocking" in item && item.blocking
       ? [
           {
@@ -125,7 +125,7 @@ export const nextItemsAtom = Atom.make((get): ReadonlyArray<NextItem> => {
   return [...blocking, ...asks]
 }).pipe(Atom.withEquality(Equal.asEquivalence()))
 
-const isAnswerable = ({ place }: NextItem) => answersOf(place) !== null
+const isAnswerable = ({ place }: AttentionItem) => answersOf(place) !== null
 
 export const answersOf = (place: Place): string | null => {
   if (place.in === "globalChat") return globalChat.composerKey
@@ -142,7 +142,10 @@ interface Cursor {
 
 export const cursorAtom = Atom.make<Cursor | null>(null).pipe(Atom.keepAlive)
 
-const itemAfter = (items: ReadonlyArray<NextItem>, cursor: Cursor | null): NextItem | undefined => {
+const itemAfter = (
+  items: ReadonlyArray<AttentionItem>,
+  cursor: Cursor | null,
+): AttentionItem | undefined => {
   if (cursor === null) return items[0]
 
   const at = items.findIndex(({ key }) => key === cursor.key)
@@ -154,11 +157,11 @@ const itemAfter = (items: ReadonlyArray<NextItem>, cursor: Cursor | null): NextI
   return following.flatMap((key) => items.filter((item) => item.key === key))[0] ?? items[0]
 }
 
-export const upcomingAtom = Atom.make((get) => itemAfter(get(nextItemsAtom), get(cursorAtom)))
+export const upcomingAtom = Atom.make((get) => itemAfter(get(attentionQueueAtom), get(cursorAtom)))
 
 export const viewedKeyAtom = Atom.family((path: string) =>
   Atom.make((get): string | null => {
-    const items = get(nextItemsAtom)
+    const items = get(attentionQueueAtom)
     const has = (key: string) => items.some((item) => item.key === key)
     const artifact = get(artifactViewAtom)
 
@@ -172,7 +175,7 @@ export const viewedKeyAtom = Atom.family((path: string) =>
 
     const selected = get(selectedInboxItemAtom)
 
-    const at = ({ key, place }: NextItem) => {
+    const at = ({ key, place }: AttentionItem) => {
       if (place.in === "inbox") return path === "/inbox" && place.id === selected
 
       if (place.in === "checkIn") return path === `/inbox/check-ins/${place.id}`
@@ -186,7 +189,7 @@ export const viewedKeyAtom = Atom.family((path: string) =>
       )
     }
 
-    const inSidePane = ({ place }: NextItem) =>
+    const inSidePane = ({ place }: AttentionItem) =>
       place.in === "thread" &&
       place.sideChatOf !== null &&
       path === `/threads/${place.sideChatOf}` &&
@@ -198,7 +201,7 @@ export const viewedKeyAtom = Atom.family((path: string) =>
 
 interface InView {
   readonly path: string
-  readonly items: ReadonlyArray<NextItem>
+  readonly items: ReadonlyArray<AttentionItem>
   readonly viewed: string | null
 }
 

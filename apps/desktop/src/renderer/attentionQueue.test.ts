@@ -1,14 +1,14 @@
 import { expect, it } from "vite-plus/test"
-import { followView, type NextItem } from "./next"
+import { followView, type AttentionItem } from "./attentionQueue"
 
-const checkIn: NextItem = {
+const checkIn: AttentionItem = {
   key: "check-in",
   title: "Retry",
   from: null,
   place: { in: "checkIn", id: "1" },
 }
 
-const question: NextItem = {
+const question: AttentionItem = {
   key: "question",
   title: "Ship it?",
   from: null,
