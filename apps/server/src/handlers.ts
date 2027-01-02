@@ -46,6 +46,7 @@ import { Subscriptions } from "./Subscriptions"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
 import { Tours } from "./Tours"
+import { SinceLastLook } from "./SinceLastLook"
 import { tracingDetails } from "./wideEvents"
 
 const standingChanges = listChanges(ListedStanding, ({ threadId }) => threadId)
@@ -110,6 +111,7 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
     const asks = yield* Asks
     const queue = yield* Queue
     const workspaces = yield* PullRequestWorkspaces
+    const sinceLastLook = yield* SinceLastLook
     const settings = yield* SettingsStore
     const savedPlaces = yield* SavedPlaces
     const threads = yield* Threads
@@ -176,6 +178,9 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
       RestoreToQueue: ({ queued }) => queue.restore(queued),
       GetConnection: () => github.viewer,
       LoadPullRequest: ({ pullRequest: ref }) => workspaces.open(ref),
+      WatchSinceLooked: tracingValues(({ pullRequest, revision }) =>
+        sinceLastLook.watch(pullRequest, revision),
+      ),
       WatchPullRequestStatus: tracingValues(status.watch),
       RefreshPullRequestStatus: ({ pullRequestId }) => status.refresh(pullRequestId),
       GetFileContents: ({ pullRequest, revision, side, path }) =>
@@ -196,6 +201,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
         github.replyToReviewThread(reviewThreadId, body),
       MergePullRequest: ({ pullRequestId, revision, action }) =>
         merge(pullRequestId, revision, action),
+      TurnOffAutoMerge: ({ pullRequestId }) =>
+        github.turnOffAutoMerge(pullRequestId).pipe(Effect.ensuring(status.reread(pullRequestId))),
       UpdatePullRequestDescription: ({ pullRequestId, previous, description }) =>
         github.updateDescription(pullRequestId, previous, description),
       SetReviewThreadResolved: ({ reviewThreadId, resolved }) =>

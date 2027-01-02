@@ -53,6 +53,7 @@ export type FakeModelDelta =
         readonly id: string
         readonly name: string
         readonly arguments: Schema.JsonObject
+        readonly ran?: (folder: string) => string
       }
     }
 

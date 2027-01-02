@@ -24,6 +24,7 @@ import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { Toggle } from "@/components/ui/toggle"
 import { TooltipHint } from "@/components/ui/tooltip"
+import { useActions } from "./actions"
 import { ChatArea } from "./ChatArea"
 import { InBackground } from "./inBackground"
 import {
@@ -152,6 +153,7 @@ export interface Details {
   usersFolder: LocalFolder | null
   branch: string | undefined
   pullRequests: ReadonlyArray<ThreadPullRequest>
+  subagents: ReactNode
   subscriptions: ReactNode
   changesAction: ReactNode
   actions: ReactNode
@@ -283,6 +285,36 @@ function DetailsButton(props: {
   if (fits && popped) setPopped(false)
 
   const shown = fits ? pinned : popped
+  const label = shown ? "Hide Details" : "Show Details"
+
+  const toggle = () => {
+    if (document.getElementById(cardId)?.contains(document.activeElement))
+      props.ref.current?.focus()
+
+    setPinned(!shown)
+
+    if (fits) return
+
+    setPopped(!shown)
+    setInstant(false)
+  }
+
+  useActions([
+    {
+      id: "thread-details",
+      title: label,
+      group: "Thread",
+      icon: PanelTop,
+      shortcut: {
+        key: "b",
+        mod: true,
+        shift: true,
+        allowInEditable: true,
+        allowInDialog: popped,
+      },
+      run: toggle,
+    },
+  ])
 
   return (
     <Popover
@@ -290,7 +322,7 @@ function DetailsButton(props: {
       onOpenChange={(open, change) => {
         if (fits) {
           change.cancel()
-          setPinned(!pinned)
+          toggle()
 
           return
         }
@@ -302,25 +334,28 @@ function DetailsButton(props: {
         setInstant(false)
       }}
     >
-      <PopoverTrigger
-        ref={props.ref}
-        aria-label="Details"
-        render={(trigger) => (
-          <Toggle
-            {...trigger}
-            {...(fits && {
-              "aria-haspopup": undefined,
-              "aria-expanded": undefined,
-              "aria-controls": cardId,
-            })}
-            size="sm"
-            pressed={shown}
-            className="w-7 px-0 hover:bg-black/5 aria-pressed:bg-black/[0.07] dark:hover:bg-white/5 dark:aria-pressed:bg-white/10 [&_svg:not([class*='size-'])]:size-4"
-          />
-        )}
-      >
-        <PanelTop aria-hidden />
-      </PopoverTrigger>
+      <TooltipHint content={label} shortcut={shortcutLabel("Shift+B")} side="bottom">
+        <PopoverTrigger
+          ref={props.ref}
+          aria-label="Details"
+          aria-keyshortcuts="Meta+Shift+B Control+Shift+B"
+          render={(trigger) => (
+            <Toggle
+              {...trigger}
+              {...(fits && {
+                "aria-haspopup": undefined,
+                "aria-expanded": undefined,
+                "aria-controls": cardId,
+              })}
+              size="sm"
+              pressed={shown}
+              className="w-7 px-0 hover:bg-black/5 aria-pressed:bg-black/[0.07] dark:hover:bg-white/5 dark:aria-pressed:bg-white/10 [&_svg:not([class*='size-'])]:size-4"
+            />
+          )}
+        >
+          <PanelTop aria-hidden />
+        </PopoverTrigger>
+      </TooltipHint>
       <PopoverContent
         anchor={`#${props.corner}`}
         align="end"
@@ -392,6 +427,7 @@ function ThreadDetails(props: Details) {
         )}
         {!props.isLead && props.changesAction}
       </DetailsSection>
+      <DetailsSection>{props.subagents}</DetailsSection>
       <DetailsSection>{props.subscriptions}</DetailsSection>
       <DetailsSection>{props.actions}</DetailsSection>
     </>

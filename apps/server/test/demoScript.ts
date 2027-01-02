@@ -1,5 +1,7 @@
 import type { Image } from "@glass/contracts"
 import { Option, Predicate, Schema } from "effect"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { dirname, join } from "node:path"
 import { GLASS_MCP_PREFIX } from "../src/agentHost/toolCalls"
 import {
   type FakeModelDelta,
@@ -12,6 +14,7 @@ import {
 export interface Tool {
   readonly name: string
   readonly arguments: Schema.JsonObject
+  readonly ran?: (folder: string) => string
 }
 
 interface Step {
@@ -22,18 +25,64 @@ interface Step {
 
 export type ScriptedTurn = readonly [message: string, steps: ReadonlyArray<Step>]
 
-export const bash = (command: string): Tool => ({ name: "bash", arguments: { command } })
+export const bash = (command: string, ran?: Tool["ran"]): Tool => ({
+  name: "bash",
+  arguments: { command },
+  ...(ran && { ran }),
+})
 
-export const read = (path: string): Tool => ({ name: "read", arguments: { path } })
+export const printed =
+  (...output: ReadonlyArray<string>) =>
+  () =>
+    lines(...output, "")
+
+const listing = (...files: ReadonlyArray<readonly [name: string, bytes: number]>) => [
+  "total 2",
+  ...[".", ".."].map((name) => `drwxr-xr-x 1 demo demo   0 Jan  1 09:00 ${name}`),
+  ...files.map(
+    ([name, bytes]) => `-rw-r--r-- 1 demo demo ${String(bytes).padStart(3)} Jan  1 09:00 ${name}`,
+  ),
+]
+
+export const freshWorktree = listing([".git", 171], ["README.md", 14])
+
+export const read = (path: string): Tool => ({
+  name: "read",
+  arguments: { path },
+  ran: (folder) => readFileSync(join(folder, path), "utf8"),
+})
 
 export const write = (path: string, content: string): Tool => ({
   name: "write",
   arguments: { path, content },
+  ran: (folder) => {
+    const file = join(folder, path)
+    mkdirSync(dirname(file), { recursive: true })
+    writeFileSync(file, content)
+
+    return `Successfully wrote to ${path}`
+  },
 })
 
 export const edit = (path: string, edits: Array<{ oldText: string; newText: string }>): Tool => ({
   name: "edit",
   arguments: { path, edits },
+  ran: (folder) => {
+    const file = join(folder, path)
+
+    const edited = edits.reduce(
+      (text, { oldText, newText }) => {
+        if (!text.includes(oldText)) throw new Error(`${path} has no "${oldText}"`)
+
+        return text.replace(oldText, () => newText)
+      },
+      readFileSync(file, "utf8"),
+    )
+
+    writeFileSync(file, edited)
+
+    return `Successfully replaced ${edits.length} block(s) in ${path}.`
+  },
 })
 
 export const glassTool = (name: string, args: Schema.JsonObject): Tool => ({

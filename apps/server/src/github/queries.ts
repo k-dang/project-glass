@@ -6,7 +6,7 @@ import { GitHubReactionGroups, REACTION_GROUPS, ReactionMutationPayload } from "
 import { AddedReply } from "./replies"
 import { DescriptionData, UpdatedDescription } from "./description"
 import { GraphQLError } from "./graphQLErrors"
-import { MergeAnswer, MergingRepositoryFields } from "./merging"
+import { MergeAnswer } from "./merging"
 import { PULL_REQUEST_STATUS_FIELDS, PullRequestStatusFields } from "./pullRequestStatus"
 import {
   RepositoryPullRequestsData,
@@ -32,11 +32,6 @@ export const PULL_REQUEST_QUERY = `query PullRequest($owner: String!, $name: Str
   repository(owner: $owner, name: $name) {
     pullRequest(number: $number) {
       id
-      repository {
-        owner { login }
-        name
-      }
-      number
       url
       title
       author { login }
@@ -128,12 +123,6 @@ const PullRequestData = Schema.Struct({
         Schema.Struct({
           ...PullRequestStatusFields,
           id: Schema.String,
-          repository: Schema.Struct({
-            owner: Schema.Struct({ login: Schema.String }),
-            name: Schema.String,
-            ...MergingRepositoryFields,
-          }),
-          number: Schema.Number,
           url: Schema.String,
           title: Schema.String,
           author: GitHubAuthor,

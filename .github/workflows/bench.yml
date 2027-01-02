@@ -44,6 +44,11 @@ jobs:
           for side in "$BASE" "$GITHUB_WORKSPACE"; do
             (cd "$side" && pnpm --filter ./apps/server --filter ./apps/desktop --fail-if-no-match build)
           done
+      # Both sides only restore from this during first launches, which Bench doesn't measure.
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: /tmp/glass-demo-snapshots
+          key: demo-snapshots-v1-${{ runner.os }}-${{ hashFiles('apps/server/test/**', 'apps/server/src/migrations/**', 'pnpm-lock.yaml') }}
       - name: Let Chromium's sandbox create the user namespaces Ubuntu's AppArmor blocks
         run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
       # The base's harness measures and judges both sides, so a pull request can't change how it is

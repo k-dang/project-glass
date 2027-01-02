@@ -133,9 +133,12 @@ export class ViewedFilesStore {
     if (failure !== undefined) this.set(path, failure.viewed)
   }
 
-  async lock() {
+  lock() {
     this.#holds += 1
     this.registry.set(this.stateAtom, { ...this.snapshot(), locked: true })
+  }
+
+  async drain() {
     await Promise.all(this.#calls)
   }
 

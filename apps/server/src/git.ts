@@ -8,6 +8,7 @@ import { warn } from "./diagnosticLog"
 export class GitFailed extends Schema.TaggedError<GitFailed>()("GitFailed", {
   args: Schema.Array(Schema.String),
   code: Schema.NullOr(Schema.Int),
+  stdout: Schema.String,
   stderr: Schema.String,
 }) {
   override get message() {
@@ -36,6 +37,10 @@ export class Git extends Context.Service<
       env?: Record<string, string>,
     ) => Effect.Effect<string, GitFailed>
     readonly isolated: (
+      args: ReadonlyArray<string>,
+      env: Record<string, string>,
+    ) => Effect.Effect<string, GitFailed>
+    readonly isolatedUntrimmed: (
       args: ReadonlyArray<string>,
       env: Record<string, string>,
     ) => Effect.Effect<string, GitFailed>
@@ -69,10 +74,12 @@ export class Git extends Context.Service<
           }),
         ).pipe(
           Effect.tapError((cause) => warn("Couldn't run git", cause)),
-          Effect.mapError(() => new GitFailed({ args: [...args], code: null, stderr: "" })),
+          Effect.mapError(
+            () => new GitFailed({ args: [...args], code: null, stdout: "", stderr: "" }),
+          ),
         )
 
-        if (code !== 0) return yield* new GitFailed({ args: [...args], code, stderr })
+        if (code !== 0) return yield* new GitFailed({ args: [...args], code, stdout, stderr })
 
         return stdout
       })
@@ -84,13 +91,14 @@ export class Git extends Context.Service<
           extendEnv: true,
         })
 
+      const isolatedGit = (args: ReadonlyArray<string>, env: Record<string, string>) =>
+        git(args, { env: { ...isolatedGitEnv(), ...env }, extendEnv: false })
+
       return Git.of({
         run: (cwd, args, env = {}) => userGit(cwd, args, env).pipe(Effect.map((out) => out.trim())),
         runUntrimmed: (cwd, args, env = {}) => userGit(cwd, args, env),
-        isolated: (args, env) =>
-          git(args, { env: { ...isolatedGitEnv(), ...env }, extendEnv: false }).pipe(
-            Effect.map((out) => out.trim()),
-          ),
+        isolated: (args, env) => isolatedGit(args, env).pipe(Effect.map((out) => out.trim())),
+        isolatedUntrimmed: isolatedGit,
       })
     }),
   )

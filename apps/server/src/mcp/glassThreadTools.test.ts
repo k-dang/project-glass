@@ -20,6 +20,7 @@ import {
   callsSettled,
   createdIn,
   glassCall,
+  hiddenFromScriptedAskUser,
   thisDevice,
   threadsFixture,
   threadsWithGit,
@@ -479,13 +480,17 @@ describe("Glass's Thread tools called by a Thread", () => {
     Effect.gen(function* () {
       const f = yield* threadsFixture
 
-      const parent = yield* f.start(glassCall("create_thread", thisDevice("Say hi")))
+      const parent = yield* f.start(
+        hiddenFromScriptedAskUser(
+          glassCall("create_thread", {
+            ...thisDevice("Please ask permission"),
+            tellMeWhenDone: true,
+          }),
+        ),
+      )
 
-      yield* f.transcript(parent.id, settled(2))
+      const [, update] = yield* f.transcript(parent.id, settled(2))
       const [child] = (yield* f.threads).filter(({ id }) => id !== parent.id)
-      yield* f.send(child!.id, "Please ask permission")
-
-      const [, , update] = yield* f.transcript(parent.id, settled(3))
 
       assert.deepStrictEqual(threadEventsTold(update === undefined ? [] : [update]), [
         [child!.id, "ThreadWaiting"],

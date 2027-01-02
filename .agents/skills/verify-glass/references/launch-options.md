@@ -19,12 +19,15 @@ node $V launch --demo                           # dev:fake --scenario everyday w
 node $V launch --demo --scenario empty          # ordinary server, fresh workspace, local providers
 node $V launch --demo --scenario permission     # one waiting Claude Code Permission request, after seeded
 node $V launch --demo --scale threads=500,turns=40,busy=3   # the everyday demo size
+node $V launch --demo --fresh                   # write the demo's history again, not from a saved demo
 node $V seeded                                  # wait for a demo's live Threads; prints "Demo ready in …"
 ```
 
 `launch` rebuilds only the apps (server, desktop) whose sources, config or installed packages changed since `launch` last built them, or whose build output something else has changed since. `--no-build` skips that and uses the checkout's build as it is. It starts Electron with `--remote-debugging-port` and its own `--user-data-dir`. The shared launcher keeps local windows invisible and unfocused. On Linux CI the window paints on the virtual display. `launch` waits for `glass://app/index.html` and a successful backend `/health` response. Demo launches wait for the Dashboard to paint with a connected backend. A fresh everyday demo also waits for its Agent review and To-dos. A demo launch returns before its live Threads are seeded: the everyday requests, the Threads that keep working, the merged PRs and the `busy` Threads, or the permission scenario's request. `seeded` waits until they are, prints the seeding report (everyday's reads "Demo ready in <n> ms from backend connection (…)"), and exits 1 with the seeding error if seeding failed; a failure before the Dashboard paints fails `launch` instead. Run it before relying on that content; `doctor` shows whether seeding is done. Relaunch reuses the same services and home and waits for the renderer to reconnect without requiring the original items. A working Thread may still be active, so `wait` for the UI content you need. It prints `Ready: run <id> ...`; pass `--run <id>` to name the run.
 
 On Windows and macOS the window stays transparent and unfocused, ignores the real mouse and keeps drawing when covered. Wheel scrolls and frame timings still work. On local Linux it stays hidden and draws slowly. Use `screenshot` to see the window.
+
+No agent runs to make the everyday demo's finished history: `demoHistory.ts` plays the demo's scripts. It saves Turns, Updates, Notes, Docs and To-dos through Glass's own services, and writes the other rows, such as Threads and the Agent review, itself. To check agent code, or how Glass creates, settles or reviews with a Thread, use the live Threads, send a message, or run the e2e tests. Later launches, in any checkout on this machine, copy the saved history from `glass-demo-snapshots` in the temp folder until the demo's own code, a migration, or a pinned agent changes. A change to server code doesn't count, so pass `--fresh` after changing one of those services; `pnpm dev:fake` takes it too. `--scale`'s Threads are added after the copy.
 
 See [demo controls](demo-controls.md) for scenario details, retrying requests and resetting the workspace.
 

@@ -13,8 +13,10 @@ import { GitHubPullRequestState, ReviewRequest, ReviewState } from "./repository
 
 const MAX_STATUS_ITEMS = 100
 
-export const PULL_REQUEST_STATUS_FIELDS = `repository { ${MERGING_REPOSITORY_FIELDS} }
+export const PULL_REQUEST_STATUS_FIELDS = `number
+      repository { owner { login } name ${MERGING_REPOSITORY_FIELDS} }
       state
+      mergedAt
       isDraft
       reviewDecision
       mergeable
@@ -26,8 +28,14 @@ export const PULL_REQUEST_STATUS_FIELDS = `repository { ${MERGING_REPOSITORY_FIE
       ${MERGING_FIELDS}`
 
 export const PullRequestStatusFields = {
-  repository: Schema.Struct(MergingRepositoryFields),
+  number: Schema.Int,
+  repository: Schema.Struct({
+    owner: Schema.Struct({ login: Schema.String }),
+    name: Schema.String,
+    ...MergingRepositoryFields,
+  }),
   state: GitHubPullRequestState,
+  mergedAt: Schema.NullOr(Schema.DateTimeUtcFromString),
   isDraft: Schema.Boolean,
   reviewDecision: Schema.NullOr(
     Schema.Literals(["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED"]),

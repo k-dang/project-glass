@@ -2,6 +2,7 @@ import { PullRequestRef } from "@glass/contracts"
 import type { FakeGitHub } from "./fakeGitHub"
 import {
   type FakeChangedFile,
+  type FakePullRequest,
   type FakePullRequestSeed,
   VIEWER,
   wideFiles,
@@ -338,6 +339,28 @@ export const seedMergedPullRequest = (github: FakeGitHub, pr: SettledPullRequest
 export const seedReadyPullRequest = (github: FakeGitHub, pr: SettledPullRequest) =>
   seedApproved(github, pr, "OPEN")
 
+export const pushRateLimitFix = (rateLimit: FakePullRequest) => {
+  const path = "src/rateLimit/bucket.ts"
+  const fromMain = { "src/server/errors.ts": "export class NotFound extends Error {}\n" }
+
+  const fixed = added(
+    path,
+    (rateLimit.head.files[path] ?? "")
+      .trimEnd()
+      .replace("(now - bucket.updatedAt) / 1000", "Math.max(0, now - bucket.updatedAt) / 1000")
+      .split("\n"),
+  )
+
+  rateLimit.push({
+    base: { sha: "base-fixed", files: { ...rateLimit.base.files, ...fromMain } },
+    head: {
+      sha: "head-fixed",
+      files: { ...rateLimit.head.files, ...fromMain, [path]: fixed.head },
+    },
+    changedFiles: rateLimit.changedFiles.map((file) => (file.path === path ? fixed.change : file)),
+  })
+}
+
 export const seedDemoPullRequests = (github: FakeGitHub) => {
   const rateLimit = seed(
     github,
@@ -346,6 +369,7 @@ export const seedDemoPullRequests = (github: FakeGitHub) => {
       author: "hubot",
       body: "Adds a per-client token bucket in front of the public API.",
       requestedReviewers: [VIEWER.login],
+      mergeStateStatus: "BLOCKED",
       checkRuns: [
         ["build", "SUCCESS"],
         ["lint", "SUCCESS"],

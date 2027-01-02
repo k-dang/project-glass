@@ -189,14 +189,14 @@ describe("Reading Tour and Agent review inputs", () => {
         review.files.map(({ path }) => path),
         ["new.ts"],
       )
-      assert.deepStrictEqual((yield* Fiber.join(earlier)).files, review.files)
+      assert.deepStrictEqual((yield* Fiber.join(earlier)).workspace.files, review.files)
     }),
   )
 
   it.live("a stale PR fails without waiting for the changed files", () =>
     Effect.gen(function* () {
       const { client, pr, ref, revision, hold } = yield* startRelay
-      hold(FILES)
+      void hold(FILES)
       pr.push({ head: { sha: "h2", files: { "greet.ts": "hello again\n" } } })
 
       assert.instanceOf(yield* Effect.flip(client.tourInput(ref, revision)), StaleRevision)
@@ -245,7 +245,7 @@ describe("Opening a PR that changes while it loads", () => {
         yield* releaseDetails
         yield* release
 
-        const workspace = yield* Fiber.join(opening)
+        const { workspace } = yield* Fiber.join(opening)
 
         assert.deepStrictEqual(workspace.revision, new Revision({ base: "b0", head: "h2" }))
         assert.deepStrictEqual(
@@ -274,7 +274,7 @@ describe("Opening a PR that changes while it loads", () => {
       yield* releaseDetails
       yield* comments.release
 
-      const workspace = yield* Fiber.join(opening)
+      const { workspace } = yield* Fiber.join(opening)
 
       assert.deepStrictEqual(workspace.timeline, [])
       assert.isTrue(DateTime.isLessThan(workspace.updatedAt, DateTime.makeUnsafe(missed.createdAt)))

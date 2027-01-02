@@ -36,7 +36,8 @@ export interface ReloadFeedback {
 }
 
 interface Hold {
-  lock(): Promise<void>
+  lock(): void
+  drain(): Promise<void>
   unlock(): void
 }
 
@@ -125,10 +126,12 @@ export class WorkspaceFeedback {
     proceed: Effect.Effect<void, E, R>,
   ): Effect.Effect<boolean, E, R> {
     return Effect.acquireUseRelease(
-      Effect.sync(() => Promise.all(holds.map((hold) => hold.lock()))),
-      (drained) =>
+      Effect.sync(() => {
+        for (const hold of holds) hold.lock()
+      }),
+      () =>
         Effect.gen({ self: this }, function* () {
-          yield* Effect.promise(() => drained)
+          yield* Effect.promise(() => Promise.all(holds.map((hold) => hold.drain())))
 
           const proceeding = yield* confirm(lost())
 

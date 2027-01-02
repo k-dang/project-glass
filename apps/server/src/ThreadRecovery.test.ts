@@ -21,7 +21,7 @@ import { withSkippableWaits } from "../test/deadlines"
 import { hostExited, killHost, runningHost } from "../test/agentHostProcesses"
 import { eventually } from "../test/eventually"
 import { listenLocally } from "../test/ports"
-import { hostJournalShows, recordedHost } from "../test/recordedHost"
+import { hostTurnsAcknowledged, hostJournalShows, recordedHost } from "../test/recordedHost"
 import { LAUNCH_TOKEN } from "../test/harness"
 import { requestsOf } from "../test/needsYouWhen"
 import { until } from "../test/until"
@@ -362,20 +362,18 @@ it.live("sends no token to a program that takes a dead host's port while Glass r
   ),
 )
 
-// Flaky: on Linux CI the host process was still running when the wait for its exit ran out.
-it.live.skipIf(process.platform === "linux")(
-  "stops the agent host when Glass quits with no Turn running",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      const thread = yield* f.start("First")
-      yield* f.transcript(thread.id, settled(1))
-      const host = runningHost(f.home)
+it.live("stops the agent host when Glass quits with no Turn running", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    const thread = yield* f.start("First")
+    yield* f.transcript(thread.id, settled(1))
+    const host = runningHost(f.home)
+    yield* hostTurnsAcknowledged(f.home)
 
-      yield* f.quit
+    yield* f.quit
 
-      yield* hostExited(host)
-    }),
+    yield* hostExited(host)
+  }),
 )
 
 it.live(

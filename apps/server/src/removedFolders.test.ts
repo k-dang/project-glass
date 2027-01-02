@@ -72,7 +72,6 @@ it.live("deletes a removed folder without following its links", () =>
 const refusal = (reason: "NotFound" | "PermissionDenied", method: string) =>
   Effect.fail(
     PlatformError.systemError({
-      // oxlint-disable-next-line anti-slop-effect/no-manual-tagged-construction -- systemError requires a reason tag option.
       _tag: reason,
       module: "FileSystem",
       method,

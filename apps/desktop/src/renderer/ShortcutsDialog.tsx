@@ -65,6 +65,7 @@ const groups: ReadonlyArray<ShortcutGroup> = [
     shortcuts: [
       { label: "Show or hide the Threads panel", keys: ["Mod", "B"] },
       { label: "Show or hide the side panel", keys: ["Mod", "D"] },
+      { label: "Show or hide Details", keys: ["Mod", "Shift", "B"] },
       { label: "Cite the selected text of a reply", keys: ["Mod", "Shift", "C"] },
       { label: "Delete the previous word in a message", keys: ["Ctrl", "W"] },
       { label: "Stash the message, or restore one when empty", keys: ["Mod", "S"] },

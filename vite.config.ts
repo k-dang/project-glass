@@ -1,3 +1,4 @@
+import { antipattern, correctness } from "@effect/tsgo/oxlint-presets"
 import { defineConfig } from "vite-plus"
 
 const ignorePatterns = [
@@ -36,6 +37,10 @@ const testDeadlines = {
 const noModuleMocking =
   "Replace module mocking with dependency injection through a real interface, service layer, or faithful test implementation."
 
+const effectCategoryRulesOff = Object.fromEntries(
+  Object.keys({ ...correctness.rules, ...antipattern.rules }).map((rule) => [rule, "off" as const]),
+)
+
 export default defineConfig({
   fmt: {
     printWidth: 100,
@@ -44,7 +49,16 @@ export default defineConfig({
   },
   lint: {
     ignorePatterns,
-    plugins: ["typescript", "unicorn", "oxc", "import", "react", "jsx-a11y", "vitest"],
+    plugins: [
+      "typescript",
+      "unicorn",
+      "oxc",
+      "import",
+      "react",
+      "jsx-a11y",
+      "vitest",
+      ...(correctness.plugins ?? []),
+    ],
     jsPlugins: [
       { name: "vite-plus", specifier: "vite-plus/oxlint-plugin" },
       { name: "anti-slop", specifier: "./tools/oxlint/anti-slop/index.ts" },
@@ -83,6 +97,7 @@ export default defineConfig({
       "no-self-compare": "error",
       "no-var": "error",
       "preserve-caught-error": "error",
+      "typescript/consistent-return": "off",
       "typescript/no-misused-promises": "error",
       "typescript/no-non-null-assertion": "error",
       "typescript/switch-exhaustiveness-check": [
@@ -115,6 +130,22 @@ export default defineConfig({
       "anti-slop-effect/prefer-effect-match": "error",
       "anti-slop-effect/require-cause-when-narrowing": "error",
       "anti-slop-effect/throw-in-effect-gen": "error",
+      ...effectCategoryRulesOff,
+      "effecttsgo/floating-effect": "error",
+      "effecttsgo/floating-effect-in-vitest": "error",
+      "effecttsgo/missing-return-yield-star": "error",
+      "effecttsgo/missing-star-in-yield-effect-gen": "error",
+      "effecttsgo/lazy-promise-in-effect-sync": "error",
+      "effecttsgo/effect-in-void-success": "error",
+      "effecttsgo/effect-in-failure": "error",
+      "effecttsgo/promise-in-effect-success": "error",
+      "effecttsgo/layer-merge-all-with-dependencies": "error",
+      "effecttsgo/scope-in-layer-effect": "error",
+      "effecttsgo/leaking-requirements": "error",
+      "effecttsgo/catch-unfailable-effect": "error",
+      "effecttsgo/outdated-api": "error",
+      "effecttsgo/obsolete-schema-import": "error",
+      "effecttsgo/obsolete-match-import": "error",
       "landmines-testing/no-flake-masking": "error",
       "landmines-testing/no-real-waits": [
         "error",
@@ -123,7 +154,6 @@ export default defineConfig({
             ...testDeadlines,
             "apps/desktop/src/main/backendIo.test.ts": 1,
             "apps/server/test/fakeSandboxProvider.ts": 1,
-            "apps/server/test/everydayDemo.ts": 1,
             "apps/server/test/fakeAnthropic.ts": 1,
             "apps/server/test/fakeModelProvider.ts": 1,
             "apps/server/test/demoHome.ts": 1,
@@ -176,7 +206,6 @@ export default defineConfig({
           "anti-slop/no-chained-type-assertions": "off",
           "landmines-style/no-comments": "off",
           "typescript/no-unsafe-type-assertion": "off",
-          "typescript/consistent-return": "off",
           "typescript/unbound-method": "off",
           "typescript/no-misused-spread": "off",
           "unicorn/consistent-function-scoping": "off",
@@ -198,6 +227,7 @@ export default defineConfig({
     options: {
       typeAware: true,
       typeCheck: true,
+      reportUnusedDisableDirectives: "error",
     },
   },
 })

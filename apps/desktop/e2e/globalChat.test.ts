@@ -17,7 +17,7 @@ test("restores the Global chat after Glass restarts, with its waiting Turn cut o
   await expect(question).toBeVisible()
   const waiting = chat.getByText("Waiting on you")
   await expect(waiting).toBeInViewport()
-  await expect(chat.getByText("Working…")).toBeHidden()
+  await expect(chat.getByText(/^Working/)).toBeHidden()
 
   await window.setViewportSize({ width: 720, height: 480 })
   await chat.getByText("Please ask me something").scrollIntoViewIfNeeded()

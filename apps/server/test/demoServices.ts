@@ -1,6 +1,6 @@
 import { Effect } from "effect"
 import { demoControls } from "./demoControls.ts"
-import { seedDemoPullRequests } from "./demoPullRequests"
+import { pushRateLimitFix, seedDemoPullRequests } from "./demoPullRequests"
 import { readyPullRequests } from "./demoReadyPullRequests"
 import { demoShowcase } from "./demoThread"
 import { seedTourOverviewPullRequests } from "./demoTourOverviews"
@@ -8,7 +8,7 @@ import { startFakeGitHub } from "./fakeGitHub"
 import { VIEWER } from "./fakePullRequest"
 
 export const startDemoServices = Effect.fnUntraced(function* (home: string) {
-  const { offline, comment, waitForReplies } = demoControls(home)
+  const { offline, comment, push, waitForReplies } = demoControls(home)
 
   const github = yield* startFakeGitHub({
     git: true,
@@ -28,6 +28,12 @@ export const startDemoServices = Effect.fnUntraced(function* (home: string) {
         })
 
         console.log(`Added external comment ${added.id} on ${pr.owner}/${pr.repo}#${pr.number}`)
+      }
+
+      if (graphql && push.take()) {
+        const pr = service.pullRequest(reviewed)
+        pushRateLimitFix(pr)
+        console.log(`Rebased and pushed ${pr.owner}/${pr.repo}#${pr.number} to ${pr.head.sha}`)
       }
 
       return undefined

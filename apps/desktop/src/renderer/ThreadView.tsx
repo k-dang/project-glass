@@ -67,6 +67,7 @@ import { type Action, useActions } from "./actions"
 import { BrowserLinks, BrowserPane } from "./BrowserPane"
 import { endedTurnsStateAtom, fileIcon, FileLinks, FilePane, useFileLinks } from "./ThreadFiles"
 import { InBackground, KeptView } from "./inBackground"
+import { ThreadSubagents } from "./ThreadSubagents"
 import { MarkTurnSeen, ThreadChat, TranscriptProblem } from "./ThreadChat"
 
 const paneLooks = {
@@ -518,6 +519,7 @@ const OpenThread = memo(function OpenThread(props: {
             usersFolder: thread.usersFolder,
             branch: thread.branch ?? undefined,
             pullRequests,
+            subagents: <ThreadSubagents threadId={thread.id} />,
             subscriptions: <ThreadSubscriptions threadId={thread.id} pullRequests={pullRequests} />,
             changesAction,
             actions,

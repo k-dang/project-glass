@@ -4,7 +4,7 @@ import { VIEWER } from "../test/fakePullRequest"
 import { withSkippableWaits } from "../test/deadlines"
 import { listsUnfinished, needsYouWhen, requestsOf } from "../test/needsYouWhen"
 import { fail, failed, subscribe } from "../test/pullRequestUpdates"
-import { holding, settled, threadsFixture } from "../test/threadsFixture"
+import { hiddenFromScriptedAskUser, holding, settled, threadsFixture } from "../test/threadsFixture"
 import { greeterPullRequest, pullRequestFor } from "../test/threadWithPullRequest"
 import { QUICK_RETRY_SPACING } from "./reconnecting"
 
@@ -50,7 +50,7 @@ it.live("lists a Thread whose Update stopped at a Permission request", () =>
   Effect.gen(function* () {
     const f = yield* ownPullRequest("Keep it green")
     const asking = subscribe("Keep it green\nduring-update:ask permission", f.pullRequest)
-    yield* f.send(f.thread.id, asking.replace("ask", "\\u0061sk"))
+    yield* f.send(f.thread.id, hiddenFromScriptedAskUser(asking))
     yield* f.transcript(f.thread.id, settled(3))
 
     fail(f.pullRequest, failed("lint"))

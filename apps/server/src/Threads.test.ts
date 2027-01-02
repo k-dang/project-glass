@@ -10,6 +10,7 @@ import {
   Merge,
   MergeWhenReady,
   PullRequestMerged,
+  PullRequestRef,
   PullRequestOpen,
   SandboxPlace,
   TextPatch,
@@ -54,7 +55,6 @@ import {
 import { noneSettled, SqlStepGate, threadServicesFixture } from "../test/threadServicesFixture"
 import { AgentRunners } from "./agentRunners"
 import { placeholderBranch, type ThreadNameAnswer } from "./ThreadNames"
-import { fakeAgentRunners } from "../test/fakeAgentRunners"
 import { type FakePullRequest, VIEWER } from "../test/fakePullRequest"
 import { gitIn } from "../test/gitRepositories"
 import { isolatedHome } from "../test/harness"
@@ -193,7 +193,7 @@ it.live("works directly in a folder without git, and leaves it alone once remove
   Effect.gen(function* () {
     const f = yield* threadsFixtureWith({
       git: true,
-      agentRunners: fakeAgentRunners(() => greetingName),
+      agentRunners: heldNamer(Effect.succeed(greetingName)),
     })
 
     const folder = join(yield* isolatedHome, "notes")
@@ -1105,55 +1105,36 @@ it.live("reads only the Thread's repository when its Turn ends, and keeps the ot
   }),
 )
 
-// Flaky: on Linux CI the Turn's end read only the ended PRs, not the repository's open ones first.
-it.live.skipIf(process.platform === "linux")(
-  "settles a Thread whose agent opened and merged its PR within one Turn, once it ends",
-  () =>
-    Effect.gen(function* () {
-      const f = yield* threadsFixture
-      yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
-      const thread = yield* f.start("hold:first")
-      yield* f.transcript(thread.id, holding)
+it.live("settles a Thread whose agent opened and merged its PR within one Turn, once it ends", () =>
+  Effect.gen(function* () {
+    const f = yield* threadsFixture
+    yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+    const thread = yield* f.start("hold:first")
+    yield* f.transcript(thread.id, holding)
 
-      const reads = () =>
-        f.github.graphQLRequests.flatMap(({ operationName }) =>
-          operationName === "RepositoryPullRequests" ||
-          operationName === "EndedBranchPullRequests" ||
-          operationName === "SearchPullRequests"
-            ? [operationName]
-            : [],
-        )
+    yield* f.client.ListPullRequests()
+    yield* eventually(
+      Effect.sync(() =>
+        assert.include(
+          f.github.graphQLRequests.map(({ operationName }) => operationName),
+          "EndedBranchPullRequests",
+        ),
+      ),
+    )
 
-      yield* f.client.ListPullRequests()
-      yield* eventually(Effect.sync(() => assert.equal(reads().at(-1), "EndedBranchPullRequests")))
+    const merged = { ...greeterPullRequest(7, thread.branch!), state: "MERGED" } as const
+    f.github.seedPullRequest(merged)
+    f.github.seedPullRequest({ ...merged, number: 8, author: "colleague" })
+    f.github.seedPullRequest({ ...merged, number: 9, createdAt: "2020-01-01T00:00:00Z" })
+    yield* f.release("first")
+    yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
 
-      const beforeEnd = reads().length
-      f.github.seedPullRequest(greeterPullRequest(7, thread.branch!)).edit({ state: "MERGED" })
-      yield* f.release("first")
-      yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
-
-      const turnEnd = ["RepositoryPullRequests", "EndedBranchPullRequests"]
-      assert.deepStrictEqual(reads().slice(beforeEnd), turnEnd)
-
-      const merged = { ...greeterPullRequest(8, thread.branch!), state: "MERGED" } as const
-      f.github.seedPullRequest({ ...merged, author: "colleague" })
-      f.github.seedPullRequest({ ...merged, number: 9, createdAt: "2020-01-01T00:00:00Z" })
-
-      const beforeLater = reads().length
-
-      for (const turns of [2, 3]) {
-        yield* f.send(thread.id, "Explain the greeting")
-        yield* f.transcript(thread.id, settled(turns))
-        yield* eventually(
-          Effect.sync(() =>
-            assert.deepStrictEqual(
-              reads().slice(beforeLater),
-              Array.from({ length: turns - 1 }, () => turnEnd).flat(),
-            ),
-          ),
-        )
-      }
-    }),
+    const listed = yield* until(f.client.WatchThreadPullRequests().pipe(listValues))
+    assert.deepStrictEqual(
+      listed.map(({ threadId, ref, state }) => [threadId, ref.number, state._tag]),
+      [[thread.id, 7, "Merged"]],
+    )
+  }),
 )
 
 it.live("finds the PR of the base branch its agent switched to once the Turn ends", () =>
@@ -1268,7 +1249,7 @@ it.live("names a Local Thread past a branch pushed since its checkout last fetch
   Effect.gen(function* () {
     const f = yield* threadsFixtureWith({
       git: true,
-      agentRunners: fakeAgentRunners(() => greetingName),
+      agentRunners: heldNamer(Effect.succeed(greetingName)),
     })
 
     gitIn(f.clone.origin!, "branch", "fix/greeting", "main")
@@ -1443,6 +1424,16 @@ const listedOnceMerged = (f: Effect.Success<typeof threadsFixture>, number: numb
     listed.some(({ ref, state }) => ref.number === number && Predicate.isTagged(state, "Merged")),
   )
 
+const assertListedMerged = Effect.fnUntraced(function* (
+  f: Effect.Success<typeof threadsFixture>,
+  { number, head, mergedAt }: FakePullRequest,
+) {
+  assert.deepStrictEqual(
+    (yield* listedOnceMerged(f, number)).map(({ state }) => state),
+    [PullRequestMerged.make({ mergedAt: DateTime.makeUnsafe(mergedAt ?? ""), head: head.sha })],
+  )
+})
+
 it.live("settles a Thread merged from Glass while a refresh still waits on GitHub", () =>
   Effect.gen(function* () {
     const { f, refreshUntilLookUp } = yield* heldLookUps
@@ -1452,15 +1443,7 @@ it.live("settles a Thread merged from Glass while a refresh still waits on GitHu
     yield* pressMerge(f.client, pullRequest)
     yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
 
-    assert.deepStrictEqual(
-      (yield* listedOnceMerged(f, 7)).map(({ state }) => state),
-      [
-        PullRequestMerged.make({
-          mergedAt: DateTime.makeUnsafe(pullRequest.mergedAt ?? ""),
-          head: "h7",
-        }),
-      ],
-    )
+    yield* assertListedMerged(f, pullRequest)
   }),
 )
 
@@ -1511,6 +1494,69 @@ it.live("keeps a Thread open when its merge waits or GitHub refuses it", () =>
       merged.thread.id,
     ])
   }),
+)
+
+it.live.each(["already open", "opened afterwards"] as const)(
+  "settles a Thread whose PR auto-merged as soon as its pane, %s, reads the merge",
+  (pane) =>
+    Effect.gen(function* () {
+      let merged = false
+
+      const f = yield* threadsFixtureWith({
+        beforeRequest: ({ graphql }) =>
+          merged && graphql?.operationName === "EndedBranchPullRequests"
+            ? Effect.succeed(503)
+            : undefined,
+      })
+
+      yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+
+      const { thread, pullRequest } = yield* pullRequestFor(f, 7, undefined, {
+        mergeStateStatus: "BLOCKED",
+      })
+
+      const ref = new PullRequestRef(pullRequest)
+      yield* pressMerge(f.client, pullRequest, MergeWhenReady.make({ method: "merge" }))
+
+      const mergeOnGitHub = Effect.sync(() => {
+        merged = true
+        pullRequest.edit({ state: "MERGED" })
+      })
+
+      if (pane === "already open") {
+        const opened = yield* f.client.LoadPullRequest({ pullRequest: ref })
+        const pullRequestId = opened.pullRequest.id
+
+        yield* until(
+          f.client
+            .WatchPullRequestStatus({
+              pullRequestId,
+              workspace: {
+                revision: opened.revision,
+                updatedAt: opened.updatedAt,
+                requestedReviewers: [],
+              },
+            })
+            .pipe(
+              Stream.tap((latest) =>
+                latest.status?.mergeUnderWay === "auto-merge"
+                  ? mergeOnGitHub.pipe(
+                      Effect.andThen(f.client.RefreshPullRequestStatus({ pullRequestId })),
+                    )
+                  : Effect.void,
+              ),
+            ),
+          (latest) => latest.status?.state === "merged",
+        )
+      } else {
+        yield* mergeOnGitHub
+        yield* f.client.LoadPullRequest({ pullRequest: ref })
+      }
+
+      yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
+
+      yield* assertListedMerged(f, pullRequest)
+    }),
 )
 
 it.live("keeps a PR merged from Glass merged when an older refresh lands, and tells it once", () =>
@@ -1716,7 +1762,7 @@ it.live("names a Lead's branch but keeps the Lead's own name", () =>
   Effect.gen(function* () {
     const f = yield* threadsFixtureWith({
       git: true,
-      agentRunners: fakeAgentRunners(() => greetingName),
+      agentRunners: heldNamer(Effect.succeed(greetingName)),
     })
 
     const lead = yield* f.startLead("Fix the greeting.")

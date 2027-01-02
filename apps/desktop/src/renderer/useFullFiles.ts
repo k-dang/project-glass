@@ -3,6 +3,7 @@ import type { FileDiffLoadedFiles, FileDiffMetadata } from "@pierre/diffs"
 import { Cause, Data, Effect, Exit, Match, Option } from "effect"
 import { useState } from "react"
 import { Backend, useBackendRuntime } from "./backend"
+import { type SinceLook, withoutChanges } from "./sinceLook"
 import { describeError, type Problem, unexpectedProblem } from "./problems"
 
 class Unreadable extends Data.TaggedError("Unreadable")<{ readonly detail: string }> {}
@@ -12,7 +13,11 @@ interface Load {
   readonly problem: Problem | null
 }
 
-export function useFullFiles(pullRequest: PullRequestRef, revision: Revision) {
+export function useFullFiles(
+  pullRequest: PullRequestRef,
+  revision: Revision,
+  narrowed: SinceLook | null,
+) {
   const backendRuntime = useBackendRuntime()
   const [last, setLast] = useState<Load | null>(null)
 
@@ -36,14 +41,18 @@ export function useFullFiles(pullRequest: PullRequestRef, revision: Revision) {
     const load: Load = { revision, problem: null }
     setLast(load)
 
+    const oldName = fileDiff.prevName ?? fileDiff.name
+    const newFile = read("head", fileDiff.name)
+
+    const patchStartsAtBase = narrowed === null || narrowed.unclear.has(fileDiff.name)
+
     const exit = await backendRuntime.runPromiseExit(
-      Effect.all(
-        {
-          oldFile: read("base", fileDiff.prevName ?? fileDiff.name),
-          newFile: read("head", fileDiff.name),
-        },
-        { concurrency: "unbounded" },
-      ),
+      patchStartsAtBase
+        ? Effect.all({ oldFile: read("base", oldName), newFile }, { concurrency: "unbounded" })
+        : Effect.map(newFile, (file) => ({
+            oldFile: { name: oldName, contents: withoutChanges(file.contents, fileDiff) },
+            newFile: file,
+          })),
     )
 
     if (Exit.isSuccess(exit)) return exit.value

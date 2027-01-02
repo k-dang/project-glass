@@ -117,6 +117,7 @@ const prNode = (pr: FakePullRequest) => ({
   baseRefOid: pr.base.sha,
   headRefOid: pr.head.sha,
   updatedAt: pr.updatedAt,
+  mergedAt: pr.mergedAt,
   state: pr.state,
   isDraft: pr.isDraft,
   bodyHTML: pr.bodyHtml,
@@ -197,6 +198,10 @@ const GraphQLRequest = Schema.Union([
       ...MergeVariables.fields,
       mergeMethod: Schema.NullOr(MergeMethodVariable),
     }),
+  }),
+  Schema.Struct({
+    operationName: Schema.Literal("DisablePullRequestAutoMerge"),
+    variables: Schema.Struct({ pullRequestId: Schema.String }),
   }),
   Schema.Struct({
     operationName: Schema.Literal("EnqueuePullRequest"),
@@ -427,6 +432,12 @@ const TreeParams = Schema.Struct({
   repo: Schema.String,
   sha: Schema.String,
   recursive: Schema.Literal("1"),
+})
+
+const CompareParams = Schema.Struct({
+  owner: Schema.String,
+  repo: Schema.String,
+  range: Schema.String,
 })
 
 const BODY_LIMIT = 65_536
@@ -899,7 +910,7 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
         pr.mergedWith = request.variables.mergeMethod
         pr.edit({ state: "MERGED" })
 
-        return { data: { [field]: { pullRequest: { ...prNode(pr), mergedAt: pr.mergedAt } } } }
+        return { data: { [field]: { pullRequest: prNode(pr) } } }
       }
 
       case "EnablePullRequestAutoMerge":
@@ -920,12 +931,31 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
     return { data: { [field]: { clientMutationId: null } } }
   }
 
+  const disableAutoMerge = (pullRequestId: string) => {
+    const field = "disablePullRequestAutoMerge"
+    const pr = pullRequestById(pullRequestId)
+
+    if (pr === undefined) return unresolvedMutationNode(field, pullRequestId)
+
+    if (pr.state !== "OPEN" || !pr.autoMerge || pr.viewerPermission === "READ") {
+      return unprocessable(field, "Can't disable auto-merge for this pull request")
+    }
+
+    pr.autoMerge = false
+    pr.edit({})
+
+    return { data: { [field]: { clientMutationId: null } } }
+  }
+
   const answerGraphQL = (request: typeof GraphQLRequest.Type) => {
     switch (request.operationName) {
       case "MergePullRequest":
       case "EnablePullRequestAutoMerge":
       case "EnqueuePullRequest":
         return merge(request)
+
+      case "DisablePullRequestAutoMerge":
+        return disableAutoMerge(request.variables.pullRequestId)
 
       case "PullRequest":
       case "TourInput":
@@ -1149,6 +1179,18 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
     })
   })
 
+  const compare = Effect.gen(function* () {
+    const { owner, repo, range } = yield* Effect.orDie(HttpRouter.schemaParams(CompareParams))
+
+    const sha = pullRequests
+      .find((pr) => inRepo(owner, repo)(pr) && pr.mergeBases.has(range))
+      ?.mergeBases.get(range)
+
+    return sha === undefined
+      ? HttpServerResponse.jsonUnsafe({ message: "Not Found" }, { status: 404 })
+      : HttpServerResponse.jsonUnsafe({ merge_base_commit: { sha } })
+  })
+
   const Routes = Layer.mergeAll(
     HttpRouter.add(
       "GET",
@@ -1201,6 +1243,7 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
     ),
     HttpRouter.add("GET", "/repos/:owner/:repo/pulls/:number/files", pullRequestFiles),
     HttpRouter.add("GET", "/repos/:owner/:repo/git/trees/:sha", gitTree),
+    HttpRouter.add("GET", "/repos/:owner/:repo/compare/:range", compare),
     ...(gitRemote === undefined ? [] : [gitRemote.route]),
     FailuresAndAuth,
   )

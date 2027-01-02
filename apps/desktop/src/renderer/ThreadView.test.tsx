@@ -323,7 +323,7 @@ it("folds a subagent's Visualization under the subagent", async () => {
   expect(screen.queryByTitle("Latency by week")).toBeNull()
 
   await user.click(worked)
-  await user.click(await screen.findByRole("button", { name: "Done: Agent agent-1" }))
+  await user.click(await screen.findByRole("button", { name: /^Done: Subagent agent-1/ }))
   expect(await screen.findByTitle("Latency by week")).toBeTruthy()
 })
 
@@ -832,7 +832,7 @@ it("shows the setup command while it runs, folds it once it finished, and leaves
 
   const output = await screen.findByLabelText("Setup command output")
   expect(output.textContent).toBe("two\nthree\nfour\nfive")
-  expect(screen.queryByText(/Working…/)).toBeNull()
+  expect(screen.queryByText(/Working/)).toBeNull()
 
   Queue.offerUnsafe(
     updates,
@@ -841,7 +841,7 @@ it("shows the setup command while it runs, folds it once it finished, and leaves
 
   const ran = await screen.findByRole("button", { name: "Ran pnpm install 14s" })
   expect(ran.getAttribute("aria-expanded")).toBe("false")
-  expect(screen.getByText("Working…")).toBeTruthy()
+  expect(screen.getByText("Working")).toBeTruthy()
   await user.click(ran)
   expect((await screen.findByLabelText("Setup command output")).textContent).toBe(running.output)
 
@@ -972,7 +972,7 @@ it("shows a message sent offline in the chat, waiting for the connection instead
   await screen.findByText("Waiting for connection")
   const transcript = screen.getByRole("region", { name: "Transcript" })
   expect(within(transcript).getByText("Fix the tests")).toBeTruthy()
-  expect(within(transcript).queryByText(/Working…/)).toBeNull()
+  expect(within(transcript).queryByText(/Working/)).toBeNull()
 })
 
 it("shows a Lead's task in a bubble that opens as Markdown, and leaves the user's message whole", async () => {
@@ -1006,6 +1006,31 @@ it("shows a Lead's task in a bubble that opens as Markdown, and leaves the user'
 
   await user.click(arrow)
   await waitFor(() => expect(screen.queryByText("pnpm test")).toBeNull())
+})
+
+it("closes a Lead's task from the Show less row by keyboard, and returns focus to the bubble", async () => {
+  const { user } = mount({
+    seed: seeded(
+      ...turnEvents({
+        ...runningTurn,
+        message: "Fix the greeter.\n\nRun the tests before you finish.",
+        context: StartedByLead.make({ lead: "Work", rules: "" }),
+        ended: { at: sentAt, ending: TurnDone.make({}) },
+      }),
+    ),
+  })
+
+  const bubble = await screen.findByRole("button", { name: /^From Work/ })
+  await user.click(bubble)
+  await screen.findByText(/before you finish/)
+
+  await user.tab()
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show less" }))
+
+  await user.keyboard("{Enter}")
+  await waitFor(() => expect(screen.queryByText(/before you finish/)).toBeNull())
+  expect(bubble.getAttribute("aria-expanded")).toBe("false")
+  expect(document.activeElement).toBe(bubble)
 })
 
 it("names the Lead that started the Thread as it's called now", async () => {
@@ -1761,7 +1786,7 @@ it("shows in the pane that auto-merge is on, where Merge would be missing withou
   const pane = await screen.findByRole("tabpanel", { name: "#42" })
 
   expect(await within(pane).findByText("Auto-merge on")).toBeTruthy()
-  expect(within(pane).queryByRole("button", { name: /merge/i })).toBeNull()
+  expect(within(pane).queryByRole("button", { name: /^merge/i })).toBeNull()
 })
 
 it("shows the PR as merged after merging it from the pane", async () => {
@@ -2681,7 +2706,7 @@ it("lists a Sandbox Thread under Sandboxes, and shows the step its Sandbox is at
   expect(within(sections[2]!).getByRole("link", { name: inSandbox.name })).toBeTruthy()
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
-  expect(await within(transcript).findByText("Cloning the repository…")).toBeTruthy()
+  expect(await within(transcript).findByText("Cloning the repository")).toBeTruthy()
   await screen.findByRole("button", { name: "Claude Code: Opus 5.5" })
   expect(screen.queryByRole("combobox", { name: "Permission mode" })).toBeNull()
 })
@@ -2813,9 +2838,9 @@ it("nests a subagent's tool calls under the tool call that started it", async ()
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
   await user.click(
-    await within(transcript).findByRole("button", { name: "Working… · 1 subagent · 1 done" }),
+    await within(transcript).findByRole("button", { name: "Working · 1 subagent · 1 done" }),
   )
-  const parent = await within(transcript).findByRole("button", { name: "Done: Agent task-1" })
+  const parent = await within(transcript).findByRole("button", { name: /^Done: Subagent task-1/ })
   expect(within(transcript).queryByRole("button", { name: "Done: Bash bash-1" })).toBeNull()
 
   await user.click(parent)
@@ -2855,10 +2880,10 @@ it("folds the latest steps of a running Turn into its Working line", async () =>
   const transcript = await screen.findByRole("region", { name: "Transcript" })
   expect(
     await within(transcript).findByRole("button", {
-      name: "Working… · 3 tool calls, 1 thought, 1 failed",
+      name: "Working · 3 tool calls, 1 thought, 1 failed",
     }),
   ).toBeTruthy()
-  expect(within(transcript).getAllByText(/Working…/)).toHaveLength(1)
+  expect(within(transcript).getAllByText(/Working/)).toHaveLength(1)
   expect(within(transcript).queryByRole("button", { name: "Done: Read read-1" })).toBeNull()
 })
 
@@ -2894,9 +2919,7 @@ it("says a Turn replied, not that it is done, while its background work runs", a
       name: "1 tool call, 1 thought, 1 in the background",
     }),
   ).toBeTruthy()
-  expect(
-    within(transcript).getByText(turnEnding("Replied in 0s · 1 task in the background")),
-  ).toBeTruthy()
+  expect(within(transcript).getByText(turnEnding("Replied in 0s"))).toBeTruthy()
   expect(within(transcript).queryByText(/^Done in/)).toBeNull()
 })
 
@@ -2927,7 +2950,7 @@ it("counts background tasks only under the latest Turn while an earlier Turn's b
   })
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
-  expect(await within(transcript).findByText("Working…")).toBeTruthy()
+  expect(await within(transcript).findByText("Working")).toBeTruthy()
   expect(within(transcript).getByRole("button", { name: "Worked for 0s" })).toBeTruthy()
   expect(within(transcript).queryByText(/^Replied in/)).toBeNull()
 })
@@ -2981,11 +3004,13 @@ it("folds background tasks into one line that opens to stop each, and shows the 
     },
   })
 
-  const summary = await screen.findByRole("button", {
+  const transcript = await screen.findByRole("region", { name: "Transcript" })
+
+  const summary = await within(transcript).findByRole("button", {
     name: /^1 subagent, 1 command running · Run the tests, Trace it/,
   })
 
-  expect(screen.getByText(turnEnding("Replied in 0s · 2 tasks in the background"))).toBeTruthy()
+  expect(screen.getByText(turnEnding("Replied in 0s"))).toBeTruthy()
   expect(screen.queryByRole("list", { name: "Background tasks" })).toBeNull()
 
   await user.click(summary)
@@ -3016,7 +3041,103 @@ it("folds background tasks into one line that opens to stop each, and shows the 
   await waitFor(() => expect(within(statuses).queryByText(/Run the tests/)).toBeNull())
   expect(within(statuses).getByRole("listitem").textContent).toMatch(/^SubagentTrace it Explore/)
   expect(screen.queryByRole("button", { name: /running · / })).toBeNull()
-  expect(screen.getByText(turnEnding("Replied in 0s · 1 task in the background"))).toBeTruthy()
+  expect(screen.getByText(turnEnding("Replied in 0s"))).toBeTruthy()
+})
+
+it("lists only running subagents in Details, where each can be stopped, until none run", async () => {
+  const stops: Array<{ threadId: string; taskId: string }> = []
+  const stopped = Deferred.makeUnsafe<void>()
+  const tests = backgroundTask("task-1", "command", "Run the tests", "bash-1")
+  const trace = backgroundTask("task-2", "subagent", "Trace it", "agent-1", "Explore")
+
+  const { user } = mount({
+    handlers: {
+      WatchTranscript: () =>
+        Stream.make(
+          TranscriptSnapshot.make({
+            queued: [],
+            status: null,
+            backgroundTasks: [tests, trace],
+            turns: [],
+          }),
+        ).pipe(
+          Stream.concat(
+            Stream.fromEffect(
+              Deferred.await(stopped).pipe(
+                Effect.as(
+                  AgentStatusesChanged.make({ agentStatuses: [], backgroundTasks: [tests] }),
+                ),
+              ),
+            ),
+          ),
+        ),
+      StopBackgroundTask: (request) =>
+        Effect.sync(() => stops.push(request)).pipe(Effect.andThen(Deferred.await(stopped))),
+    },
+  })
+
+  await user.click(await screen.findByRole("button", { name: "Details" }))
+  const subagents = await screen.findByRole("list", { name: "Subagents" })
+  expect(screen.getByText("Subagents · 1 running")).toBeTruthy()
+  expect(within(subagents).getAllByRole("listitem")).toHaveLength(1)
+
+  await user.click(within(subagents).getByRole("button", { name: "Stop Trace it" }))
+  await waitFor(() => expect(stops).toEqual([{ threadId: thread.id, taskId: "task-2" }]))
+
+  Deferred.doneUnsafe(stopped, Exit.void)
+  await waitFor(() => expect(screen.queryByText(/^Subagents ·/)).toBeNull())
+})
+
+it("says a subagent failed on its folded Turn when only its report says so", async () => {
+  mount({
+    seed: seeded(
+      ...turnEvents({
+        id: "turn-1",
+        message: "",
+        context: BackgroundWorkEnded.make({
+          work: [{ kind: "subagent", description: "Explore: Trace it", outcome: "failed" }],
+        }),
+        sentAt,
+        ended: { at: sentAt, ending: TurnDone.make({}) },
+        parts: [call("read-1", "Read", null), TextPart.make({ text: "It failed." })],
+      }),
+    ),
+  })
+
+  expect(
+    await screen.findByRole("button", { name: "Worked for 0s · 1 subagent failed" }),
+  ).toBeTruthy()
+})
+
+it("folds subagents that report back together into one line that counts the failed ones", async () => {
+  const { user } = mount({
+    seed: seeded(
+      ...turnEvents({
+        id: "turn-1",
+        message: "",
+        context: BackgroundWorkEnded.make({
+          work: [
+            { kind: "subagent", description: "Explore: Trace it", outcome: "completed" },
+            { kind: "subagent", description: "subagent: Fix: the bug", outcome: "failed" },
+          ],
+        }),
+        sentAt,
+        ended: { at: sentAt, ending: TurnDone.make({}) },
+        parts: [TextPart.make({ text: "Both are back." })],
+      }),
+    ),
+  })
+
+  await user.click(
+    await screen.findByRole("button", { name: "2 subagents reported back · 1 failed" }),
+  )
+
+  expect(screen.getByText("Trace it").closest("[data-slot=trace-title]")?.textContent).toBe(
+    "Subagent finished: Trace it ExploreFinished",
+  )
+  expect(screen.getByText("Fix: the bug").closest("[data-slot=trace-title]")?.textContent).toBe(
+    "Subagent failed: Fix: the bugFailed",
+  )
 })
 
 it("keeps a background task that wouldn't stop in view when another one starts", async () => {
@@ -3128,7 +3249,7 @@ it("marks a tool call running in the background until its work ends, then contin
   const transcript = await screen.findByRole("region", { name: "Transcript" })
   expect(
     await within(transcript).findByRole("button", {
-      name: "Running in the background: Agent agent-1",
+      name: /^Running in the background: Subagent agent-1/,
     }),
   ).toBeTruthy()
 
@@ -3136,13 +3257,15 @@ it("marks a tool call running in the background until its work ends, then contin
 
   expect(await within(transcript).findByText("It failed.")).toBeTruthy()
   const worked = within(transcript).getAllByRole("button", { name: /^Worked for/ })
-  expect(worked).toHaveLength(1)
+  expect(worked.map(({ textContent }) => textContent)).toEqual([
+    "Worked for 0s · 1 subagent failed",
+  ])
 
   await user.click(worked[0]!)
   expect(
-    await within(transcript).findByRole("button", { name: "Failed: Agent agent-1" }),
+    await within(transcript).findByRole("button", { name: /^Failed: Subagent agent-1/ }),
   ).toBeTruthy()
-  expect(within(transcript).getByText("Subagent general-purpose: Count failed")).toBeTruthy()
+  expect(within(transcript).getByText("Subagent failed:")).toBeTruthy()
 })
 
 it("keeps the Turns Claude Code starts on its own with the Turn before them, under one ending", async () => {
@@ -3211,6 +3334,12 @@ it("shows ended background work by the first line of its command, with the whole
   })
 
   const transcript = await screen.findByRole("region", { name: "Transcript" })
+
+  await user.click(
+    await within(transcript).findByRole("button", {
+      name: "2 commands reported back · 1 failed",
+    }),
+  )
 
   const row = await within(transcript).findByRole("button", {
     name: /^Command for file in .*… finished$/,
@@ -3298,11 +3427,11 @@ it("folds subagents started together into one line counting how they stand", asy
   await user.click(subagents)
   expect(
     await within(transcript).findByRole("button", {
-      name: "Running in the background: Agent agent-1",
+      name: /^Running in the background: Subagent agent-1/,
     }),
   ).toBeTruthy()
-  expect(within(transcript).getByRole("button", { name: "Failed: Agent agent-2" })).toBeTruthy()
-  expect(within(transcript).getByRole("button", { name: "Done: Agent agent-3" })).toBeTruthy()
+  expect(within(transcript).getByRole("button", { name: /^Failed: Subagent agent-2/ })).toBeTruthy()
+  expect(within(transcript).getByRole("button", { name: /^Done: Subagent agent-3/ })).toBeTruthy()
 })
 
 it("makes the open Thread the Saved place, which Activity leaves for Dashboard to continue", async () => {
@@ -3392,8 +3521,8 @@ it("marks a Thread waiting on a Permission request, and denies it with a reason 
   const card = await screen.findByRole("region", { name: "Allow Bash?" })
   expect(within(card).getByText("Waiting on you")).toBeTruthy()
   const transcript = screen.getByRole("region", { name: "Transcript" })
-  expect(within(transcript).queryByText(/Working…/)).toBeNull()
-  await user.click(within(transcript).getByRole("button", { name: "Running: Agent agent-1" }))
+  expect(within(transcript).queryByText(/Working/)).toBeNull()
+  await user.click(within(transcript).getByRole("button", { name: /^Running: Subagent agent-1/ }))
   await user.click(within(transcript).getByRole("button", { name: "1 tool call, 1 thought" }))
   expect(within(transcript).getByRole("button", { name: "Running: Read read-1" })).toBeTruthy()
   expect(within(transcript).getByRole("button", { name: "Running: Bash bash-1" })).toBeTruthy()
@@ -3454,7 +3583,7 @@ it("answers a Question with an option for one and the user's own words for anoth
   expect(within(card).getByText("Waiting on you")).toBeTruthy()
   expect(within(card).queryByRole("button")).toBeNull()
   expect(
-    within(screen.getByRole("region", { name: "Transcript" })).queryByText(/Working…/),
+    within(screen.getByRole("region", { name: "Transcript" })).queryByText(/Working/),
   ).toBeNull()
 
   const dock = screen.getByRole("region", { name: "Question" })
@@ -4306,9 +4435,10 @@ it("offers skills after a $, or a / inside the message, and names them with a $"
   await user.type(composer, "Please $gr")
   expect(await optionsIn("Skills")).toEqual(["$greetGreets the user by name."])
   await user.keyboard("{Enter}")
-  expect((await within(composer).findByTitle("Greets the user by name.")).textContent).toBe(
-    "$greet",
-  )
+  const [sigil, name] = await within(composer).findAllByTitle("Greets the user by name.")
+  expect(sigil?.textContent).toBe("$")
+  expect(sigil?.classList).toContain("text-transparent")
+  expect(name?.textContent).toBe("greet")
 
   await user.type(composer, "then /gr")
   expect(await optionsIn("Skills")).toEqual(["$greetGreets the user by name."])

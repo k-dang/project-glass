@@ -96,7 +96,7 @@ it("previews a Turn's first line, final reply and ending on hover", async () => 
   )
 })
 
-it("keeps a previewed Turn's count of background tasks current", async () => {
+it("says a previewed Turn replied while its background work runs", async () => {
   const call = ToolCallPart.make({
     toolCallId: "bash-1",
     name: "Bash",
@@ -107,17 +107,12 @@ it("keeps a previewed Turn's count of background tasks current", async () => {
     parentToolCallId: null,
   })
 
-  const { rerender } = renderTranscript({
+  renderTranscript({
     turns: [...turns.slice(0, 2), turn("turn-3", { message: "Serve it", parts: [call] })],
-    backgroundTaskCount: 2,
   })
 
   await userEvent.hover(screen.getByRole("button", { name: "Turn 3: Serve it" }))
-  const preview = await screen.findByRole("tooltip")
-  expect(preview.textContent).toContain("Replied in 12s · 2 tasks in the background")
-
-  rerender({ backgroundTaskCount: 1 })
-  expect(preview.textContent).toContain("Replied in 12s · 1 task in the background")
+  expect((await screen.findByRole("tooltip")).textContent).toContain("Replied in 12s")
 })
 
 it("keeps previewing the same Turn when earlier Turns load above it", async () => {

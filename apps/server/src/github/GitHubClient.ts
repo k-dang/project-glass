@@ -1,4 +1,6 @@
 import {
+  AutoMergeNotOn,
+  AutoMergeRejected,
   BinaryFile,
   type ChangedFile,
   ReactionSubjectNotFound,
@@ -106,7 +108,14 @@ import {
   toReviewRequestsPage,
   toSubscribedDetails,
 } from "./repositoryPullRequests"
-import { HEAD_MOVED, type MergedPullRequest, mergedIn, mergeOperation } from "./merging"
+import {
+  DISABLE_AUTO_MERGE_MUTATION,
+  HEAD_MOVED,
+  type MergedPullRequest,
+  mergedIn,
+  mergeOperation,
+  mergeProgress,
+} from "./merging"
 import { toPullRequestStatus } from "./pullRequestStatus"
 import { type LookedUpPullRequest, QueuedPullRequests } from "./queuedPullRequests"
 import { type Branch, EndedBranchPullRequests, type EndedPullRequest } from "./branchPullRequests"
@@ -192,6 +201,10 @@ export interface ReviewInput
 const GitTree = Schema.Struct({
   tree: Schema.Array(Schema.Struct({ path: Schema.String, type: Schema.String })),
   truncated: Schema.Boolean,
+})
+
+const Comparison = Schema.Struct({
+  merge_base_commit: Schema.Struct({ sha: Schema.String }),
 })
 
 type RepositoryName = Pick<FollowedRepository, "owner" | "repo">
@@ -288,7 +301,7 @@ export class GitHubClient extends Context.Service<
     readonly pullRequest: (
       ref: PullRequestRef,
     ) => Effect.Effect<
-      PullRequestWorkspace,
+      { readonly workspace: PullRequestWorkspace; readonly merged: MergedPullRequest | null },
       PullRequestNotFound | PullRequestAccessDenied | ConnectionError
     >
     readonly tourInput: (
@@ -304,6 +317,7 @@ export class GitHubClient extends Context.Service<
         readonly status: PullRequestStatus
         readonly revision: Revision
         readonly updatedAt: DateTime.Utc
+        readonly merged: MergedPullRequest | null
       },
       ConnectionError
     >
@@ -345,6 +359,10 @@ export class GitHubClient extends Context.Service<
       repository: Pick<FollowedRepository, "owner" | "repo">,
       ref: string,
     ) => Effect.Effect<RepositoryFiles, ConnectionError>
+    readonly mergeBase: (
+      repository: RepositoryName,
+      revision: Revision,
+    ) => Effect.Effect<string, ConnectionError>
     readonly repositoryBranches: (
       repository: FollowedRepository,
       startingWith: string,
@@ -378,6 +396,9 @@ export class GitHubClient extends Context.Service<
       revision: Revision,
       action: MergeAction,
     ) => Effect.Effect<MergedPullRequest | null, StaleRevision | MergeRejected | ConnectionError>
+    readonly turnOffAutoMerge: (
+      pullRequestId: string,
+    ) => Effect.Effect<void, AutoMergeRejected | AutoMergeNotOn | ConnectionError>
     readonly updateDescription: (
       pullRequestId: string,
       previous: string,
@@ -569,7 +590,7 @@ export class GitHubClient extends Context.Service<
 
         if (!Equal.equals(revisionOf(pr), contents.revision)) return yield* new StaleRevision()
 
-        return new PullRequestWorkspace({
+        const workspace = new PullRequestWorkspace({
           viewer: new Viewer(data.viewer),
           pullRequest: new PullRequest({
             id: pr.id,
@@ -592,6 +613,8 @@ export class GitHubClient extends Context.Service<
           }),
           ...contents,
         })
+
+        return { workspace, merged: mergedIn({ mergePullRequest: { pullRequest: pr } }) }
       })
 
       const pullRequestContents = Effect.fnUntraced(function* (ref: PullRequestRef) {
@@ -639,6 +662,7 @@ export class GitHubClient extends Context.Service<
           status: new PullRequestStatus(toPullRequestStatus(node)),
           revision: revisionOf(node),
           updatedAt: node.updatedAt,
+          merged: mergedIn({ mergePullRequest: { pullRequest: node } }),
         }
       })
 
@@ -1052,6 +1076,20 @@ export class GitHubClient extends Context.Service<
         })
       })
 
+      const mergeBase = Effect.fn("GitHubClient.mergeBase")(function* (
+        { owner, repo }: RepositoryName,
+        { base, head }: Revision,
+      ) {
+        const { body } = yield* send(
+          HttpClientRequest.get(`/repos/${owner}/${repo}/compare/${base}...${head}`).pipe(
+            HttpClientRequest.setUrlParams({ per_page: 1, page: 2 }),
+          ),
+          Comparison,
+        )
+
+        return body.merge_base_commit.sha
+      })
+
       const repositoryDefaultBranch = (repository: FollowedRepository) => {
         const notFound = repositoryNotFound(repository)
 
@@ -1158,7 +1196,7 @@ export class GitHubClient extends Context.Service<
         id: string,
         body: string,
       ) {
-        if ((yield* draftState(id)) !== "PENDING") yield* new DraftNotFound({ id })
+        if ((yield* draftState(id)) !== "PENDING") return yield* new DraftNotFound({ id })
         yield* graphql({
           name: "UpdatePullRequestReviewComment",
           query: UPDATE_DRAFT_MUTATION,
@@ -1241,6 +1279,35 @@ export class GitHubClient extends Context.Service<
         })
 
         return mergedIn(answer)
+      })
+
+      const turnOffAutoMerge = Effect.fn("GitHubClient.turnOffAutoMerge")(function* (
+        pullRequestId: string,
+      ) {
+        yield* graphql({
+          name: "DisablePullRequestAutoMerge",
+          query: DISABLE_AUTO_MERGE_MUTATION,
+          variables: { pullRequestId },
+          response: MutationResponse,
+          domainError: ({ message }) => new AutoMergeRejected({ message }),
+        }).pipe(
+          Effect.catchTag("AutoMergeRejected", (rejected) =>
+            graphql({
+              name: "PullRequestStatus",
+              query: PULL_REQUEST_STATUS_QUERY,
+              variables: { id: pullRequestId },
+              response: PullRequestStatusResponse,
+              domainError: () => undefined,
+            }).pipe(
+              Effect.catch(() => Effect.fail(rejected)),
+              Effect.flatMap(({ node }) => {
+                const now = node == null ? "auto-merge" : mergeProgress(node)
+
+                return Effect.fail(now === "auto-merge" ? rejected : new AutoMergeNotOn({ now }))
+              }),
+            ),
+          ),
+        )
       })
 
       const updateDescription = Effect.fn("GitHubClient.updateDescription")(function* (
@@ -1384,6 +1451,7 @@ export class GitHubClient extends Context.Service<
         viewerTeams,
         fileContents,
         repositoryFiles,
+        mergeBase,
         repositoryBranches,
         repositoryDefaultBranch,
         setFileViewed,
@@ -1393,6 +1461,7 @@ export class GitHubClient extends Context.Service<
         deleteDraft,
         submitReview,
         mergePullRequest,
+        turnOffAutoMerge,
         updateDescription,
         replyToReviewThread,
         setReviewThreadResolved,

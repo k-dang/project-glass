@@ -65,7 +65,8 @@ const isSystemReminder = (text: string | undefined) => (text ?? "").startsWith("
 const lastWords = (message: Message | undefined) =>
   blocks(message)
     .filter((block) => block.type === "text" && !isSystemReminder(block.text))
-    .at(-1)?.text ?? ""
+    .at(-1)
+    ?.text?.split("\n\n<glass_handoff>")[0] ?? ""
 
 const decodeJson = Schema.decodeUnknownOption(Schema.fromJsonString(Schema.Json))
 

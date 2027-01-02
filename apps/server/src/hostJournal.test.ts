@@ -89,7 +89,7 @@ it.effect("resumes a partially committed batch even when fresh text arrives befo
           if (id === "b" && !replaying) {
             yield* Deferred.succeed(writingB, undefined)
 
-            yield* Effect.never
+            return yield* Effect.never
           }
 
           for (const event of events)

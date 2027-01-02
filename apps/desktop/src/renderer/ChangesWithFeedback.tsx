@@ -163,7 +163,7 @@ export function ChangesWithFeedback(props: {
             )
           }
           fileCount={changes === "loading" ? "loading" : layout.files.length}
-          viewedCount={null}
+          viewed={null}
           display={display}
           onDisplayChange={setDisplay}
           all={

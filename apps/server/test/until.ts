@@ -1,6 +1,10 @@
-import { Effect, Formatter, Option, Stream } from "effect"
+import { Context, Effect, Formatter, Option, Stream } from "effect"
 
 export const waitLimit = 20_000
+
+export const UntilLimitMs = Context.Reference<number>("@glass/server/test/UntilLimitMs", {
+  defaultValue: () => waitLimit,
+})
 
 export const nativeSleep = (millis: number) =>
   Effect.callback<void>((resume) => {
@@ -31,7 +35,7 @@ export function until<A, E, R>(
   arrived?: (value: A) => boolean,
   waitingFor?: string,
 ): Effect.Effect<A, E, R> {
-  return Effect.suspend(() => {
+  return Effect.flatMap(UntilLimitMs, (limitMs) => {
     let last = Option.none<A>()
 
     const failure = (problem: string) =>
@@ -54,7 +58,7 @@ export function until<A, E, R>(
         }),
       ),
       Effect.raceFirst(
-        nativeSleep(waitLimit).pipe(Effect.andThen(failure(`Waited ${waitLimit / 1000}s for`))),
+        nativeSleep(limitMs).pipe(Effect.andThen(failure(`Waited ${limitMs / 1000}s for`))),
       ),
     )
   })

@@ -94,12 +94,13 @@ Code: [`glassTools.ts`](../apps/server/src/mcp/glassTools.ts), [`toolAudience.ts
 
 ![Sources write Events to one log, and Subscriptions tell Threads and Leads about them in Updates](architecture/events.svg)
 
-| Subject          | Subscribed by                                                                                         | Ends when                                  |
-| ---------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------ |
-| A PR             | Glass, for the Thread that opened it when a Lead started that Thread; the agent; or the user's toggle | The PR merges or closes, or Glass gives up |
-| A started Thread | Glass, for the Thread that started or messaged it                                                     | The Thread is removed                      |
-| A messaged Lead  | Glass, for the Thread that messaged it                                                                | The Lead replies                           |
-| A set time       | The agent, while it carries out a message                                                             | It comes due once, or someone ends it      |
+| Subject         | Subscribed by                                                                                         | Ends when                                  |
+| --------------- | ----------------------------------------------------------------------------------------------------- | ------------------------------------------ |
+| A PR            | Glass, for the Thread that opened it when a Lead started that Thread; the agent; or the user's toggle | The PR merges or closes, or Glass gives up |
+| A Lead's Thread | Glass, for the Lead that started or messaged it                                                       | The Thread is removed                      |
+| A messaged Lead | Glass, for the Lead that messaged it                                                                  | That Lead next finishes or fails           |
+| Another Thread  | The agent, when it starts or messages that Thread                                                     | That Thread next finishes or fails         |
+| A set time      | The agent, while it carries out a message                                                             | It comes due once, or someone ends it      |
 
 An agent or the user can end any of them early. Glass subscribes a Thread to its PR only once, when it first saves the PR
 as that Thread's, so a Subscription someone ended stays off. Glass gives up on a PR after too many Updates in a row without

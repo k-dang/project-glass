@@ -62,6 +62,7 @@ export const startDemoWorkspace = async (
     scale?: string | undefined
     galleryTestDir?: string
     persist?: boolean
+    fresh?: boolean
   } = {},
 ) => {
   const { signal } = options
@@ -90,7 +91,8 @@ export const startDemoWorkspace = async (
         GLASS_AGENT_HOST_BUNDLE: join(server, "agentHost.mjs"),
         GLASS_FAKE_SCALE: options.scale,
         GLASS_GALLERY_TEST_DIR: options.galleryTestDir,
-        GLASS_DEMO_TEMP_ROOT: tmpdir(),
+        GLASS_DEMO_TEMP_ROOT: process.env["GLASS_DEMO_TEMP_ROOT"] ?? tmpdir(),
+        GLASS_DEMO_FRESH: options.fresh ? "1" : undefined,
       },
       detached: options.persist ?? false,
       signal,

@@ -60,11 +60,13 @@ import { PullRequestLists } from "./PullRequestLists"
 import { PullRequestMirror } from "./PullRequestMirror"
 import { PullRequestStatuses } from "./pullRequestStatus"
 import { PullRequestWorkspaces } from "./PullRequestWorkspaces"
+import { SinceLastLook } from "./SinceLastLook"
 import { Queue } from "./Queue"
 import { SettingsStore } from "./SettingsStore"
 import { SavedPlaces } from "./SavedPlaces"
 import { ThreadStandings } from "./ThreadStandings"
 import { LocalSkills } from "./LocalSkills"
+import { RecordSeenMerges } from "./mergePullRequest"
 import { StartedWork } from "./StartedWork"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
@@ -178,6 +180,7 @@ const services = (
     GlassSource,
     ClockSource,
     CompleteToDosOnMerge,
+    RecordSeenMerges,
     Updates,
   )
     .pipe(
@@ -193,7 +196,7 @@ const services = (
       Layer.provideMerge(Layer.merge(ScheduleList.layer, HarnessUpgrades.layer)),
       Layer.provide(PullRequestLists.layer),
       Layer.provide(TrackedRepositories.layer),
-      Layer.provide(PullRequestMirror.layer),
+      Layer.provide(SinceLastLook.layer.pipe(Layer.provideMerge(PullRequestMirror.layer))),
       Layer.provide(ToDos.layer),
       Layer.provide(SavedPlaces.layer),
       Layer.provide(PullRequestWorkspaces.layer),

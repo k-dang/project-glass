@@ -31,6 +31,7 @@ it.effect(
         return {
           revision: calls < 4 ? revision : new Revision({ base: "base", head: "next" }),
           updatedAt,
+          merged: null,
           status: new PullRequestStatus({
             state: "open",
             approval: null,
@@ -117,6 +118,7 @@ it.effect("discards a pre-merge read and immediately retries a failed observatio
       return {
         revision: new Revision({ base: "base", head: "head" }),
         updatedAt: yield* DateTime.now,
+        merged: null,
         status: new PullRequestStatus({
           state: call === 1 ? "open" : "merged",
           approval: null,
@@ -156,7 +158,7 @@ it.effect("discards a pre-merge read and immediately retries a failed observatio
 
       yield* Deferred.await(started)
       yield* TestClock.adjust("1 second")
-      yield* statuses.merged("pr")
+      yield* statuses.reread("pr")
       yield* Deferred.succeed(release, undefined)
       yield* Fiber.join(watcher)
       assert.deepStrictEqual(seen, ["merged"])

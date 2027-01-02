@@ -70,7 +70,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
 
   launch [--github real|fake] [--fake-mode ok|401|500|down|busy-500] [--no-credentials]
          [--real-agents] [--fail-backend-start] [--demo]
-         [--scenario everyday|empty|permission] [--scale <spec>] [--no-build] [--run <id>]
+         [--scenario everyday|empty|permission] [--scale <spec>] [--fresh] [--no-build] [--run <id>]
                                          build, start an isolated Glass, wait until ready
                                          every span the backend and agent host end goes to
                                          evidence/spans.jsonl
@@ -84,6 +84,8 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          --scenario permission seeds one Claude Code request
                                          --scale passes <spec> to the everyday workspace as
                                          GLASS_FAKE_SCALE, e.g. threads=500,turns=40,busy=3
+                                         --fresh seeds the everyday workspace again instead of
+                                         restoring its saved snapshot
                                          a demo launch returns once the Dashboard has painted;
                                          its live Threads are still being seeded
   seeded                                 wait until the demo's live Threads are seeded and print
@@ -126,6 +128,7 @@ const USAGE = `Usage: node .agents/skills/verify-glass/scripts/glass-verify.ts <
                                          cancel it; a pick with nothing set is cancelled
   fake-github <ok|401|500|down|busy-500|lose-draft-replies> change what the run's fake GitHub answers (demo: ok or down)
   fake-github comment                    queue a comment on Rate-limit the public API in a demo
+  fake-github push                       queue a rebase and push to it in a demo
   fake-model <hold|release>              pause or resume scripted agent replies in a demo
   kill-backend                           kill the backend process, as a crash would
   reset                                  discard demo changes and reopen the same scenario
@@ -468,6 +471,7 @@ const launch = async (options: {
   demo: boolean
   scenario: string | undefined
   scale: string | undefined
+  fresh: boolean
   noBuild: boolean
 }) => {
   const github = githubMode(options.github, options.demo)
@@ -486,6 +490,8 @@ const launch = async (options: {
 
   if (options.scale !== undefined && workspace !== "everyday")
     fail("--scale needs the everyday demo")
+
+  if (options.fresh && workspace !== "everyday") fail("--fresh needs the everyday demo")
 
   if (workspace && (options.realAgents || options.noCredentials || options.fakeMode !== "ok"))
     fail("The workspace owns its GitHub, credentials and agents")
@@ -535,6 +541,7 @@ const launch = async (options: {
         logFile: join(paths.evidence, "services.log"),
         persist: true,
         scale: options.scale,
+        fresh: options.fresh,
       })
 
       helper = local.child
@@ -1124,6 +1131,7 @@ const main = async (args: Array<string>): Promise<void> => {
       text: { type: "string" },
       timeout: { type: "string", default: "15000" },
       scale: { type: "string" },
+      fresh: { type: "boolean", default: false },
       until: { type: "string" },
       by: { type: "string" },
       x: { type: "string" },
@@ -1160,6 +1168,7 @@ const main = async (args: Array<string>): Promise<void> => {
         demo: values.demo,
         scenario: values.scenario,
         scale: values.scale,
+        fresh: values.fresh,
         noBuild: values["no-build"],
         run: values.run,
       })
@@ -1202,6 +1211,7 @@ const main = async (args: Array<string>): Promise<void> => {
         demo: true,
         scenario: services.scenario,
         scale: services.scale,
+        fresh: false,
         noBuild: true,
         github: undefined,
         fakeMode: "ok",
@@ -1264,7 +1274,15 @@ const main = async (args: Array<string>): Promise<void> => {
           )
         }
 
-        if (arg !== "ok" && arg !== "down") fail("Demo GitHub supports ok, down or comment")
+        if (arg === "push") {
+          demo.push.queue()
+
+          return console.log(
+            "Queued a rebase and push to Rate-limit the public API for the next online GraphQL request",
+          )
+        }
+
+        if (arg !== "ok" && arg !== "down") fail("Demo GitHub supports ok, down, comment or push")
         demo.offline.set(arg === "down")
 
         return console.log(`Demo GitHub API: ${arg}`)

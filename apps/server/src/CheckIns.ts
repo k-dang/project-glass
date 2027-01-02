@@ -238,7 +238,7 @@ export class CheckIns extends Context.Service<
           taken.length === 0 &&
           given.message === null
         )
-          yield* new CheckInError({
+          return yield* new CheckInError({
             message: "Leave a Feedback note or a message before you send feedback.",
           })
 
@@ -258,7 +258,8 @@ export class CheckIns extends Context.Service<
 
         if (!answered) {
           yield* notes.restore(owner, taken).pipe(Effect.ignore)
-          yield* new CheckInNotWaiting()
+
+          return yield* new CheckInNotWaiting()
         }
       })
 

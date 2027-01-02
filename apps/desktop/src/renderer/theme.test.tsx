@@ -38,6 +38,8 @@ afterEach(() => {
   registry = AtomRegistry.make()
   localStorage.clear()
   delete document.documentElement.dataset.theme
+  delete document.documentElement.dataset.textFont
+  delete document.documentElement.dataset.codeFont
   vi.unstubAllGlobals()
   Reflect.deleteProperty(document, "startViewTransition")
 })
@@ -60,7 +62,12 @@ it("keeps native appearance and mounted consumers aligned with the saved appeara
 
   expect(observer.result.current.theme).toBe("charcoal")
   expect(document.documentElement.dataset.theme).toBe("charcoal")
-  expect(savedAppearance()).toEqual({ theme: "charcoal", colorScheme: "system" })
+  expect(savedAppearance()).toEqual({
+    theme: "charcoal",
+    colorScheme: "system",
+    textFont: "geist",
+    codeFont: "system",
+  })
 
   act(() => settings.result.current.setColorScheme("dark"))
 
@@ -69,23 +76,38 @@ it("keeps native appearance and mounted consumers aligned with the saved appeara
     colorScheme: "dark",
   })
 
+  act(() => settings.result.current.setTextFont("inter"))
+  act(() => settings.result.current.setCodeFont("jetbrains-mono"))
+
+  expect(observer.result.current).toMatchObject({ textFont: "inter", codeFont: "jetbrains-mono" })
+  expect(document.documentElement.dataset).toMatchObject({
+    textFont: "inter",
+    codeFont: "jetbrains-mono",
+  })
+
   settings.unmount()
   const reopened = renderHook(useAppearance, { wrapper })
   expect(reopened.result.current).toMatchObject({
     theme: "charcoal",
     colorScheme: "dark",
+    textFont: "inter",
+    codeFont: "jetbrains-mono",
   })
   expect(nativeAppearances).toEqual([
-    { theme: "charcoal", colorScheme: "system" },
-    { theme: "charcoal", colorScheme: "dark" },
+    { theme: "charcoal", colorScheme: "system", textFont: "geist", codeFont: "system" },
+    { theme: "charcoal", colorScheme: "dark", textFont: "geist", codeFont: "system" },
+    { theme: "charcoal", colorScheme: "dark", textFont: "inter", codeFont: "system" },
+    { theme: "charcoal", colorScheme: "dark", textFont: "inter", codeFont: "jetbrains-mono" },
   ])
 })
 
-it("uses the Glass theme and the system color scheme when nothing valid is saved", () => {
-  const defaults = { theme: "glass", colorScheme: "system" }
+it("uses the default appearance when nothing valid is saved", () => {
+  const defaults = { theme: "glass", colorScheme: "system", textFont: "geist", codeFont: "system" }
 
   expect(savedAppearance()).toEqual(defaults)
   localStorage.setItem("glass.theme", "catppuccin-mocha")
   localStorage.setItem("glass.colorScheme", "sepia")
+  localStorage.setItem("glass.textFont", "papyrus")
+  localStorage.setItem("glass.codeFont", "papyrus")
   expect(savedAppearance()).toEqual(defaults)
 })

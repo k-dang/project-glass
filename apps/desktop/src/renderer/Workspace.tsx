@@ -65,7 +65,12 @@ import { useLivePullRequest } from "./liveStatus"
 import { MergePullRequest } from "./MergePullRequest"
 import { OpenPullRequestButton } from "./CommandMenu"
 import { closedAs, PullRequestStateIcon, ReloadPullRequest, StatusChips } from "./PullRequestStatus"
-import { type ChangesOrder, type WorkspaceTab, workspaceViewAtom } from "./reviewsArea"
+import {
+  type ChangesOrder,
+  type WorkspaceTab,
+  type WorkspaceView,
+  workspaceViewAtom,
+} from "./reviewsArea"
 import { ShortSha } from "./shortSha"
 import { ShellTitleSlot, useShellSlotHost } from "./shellSlots"
 import type { HotspotFocus } from "./Hotspots"
@@ -83,6 +88,9 @@ import { useTour } from "./useTour"
 import { useAgentReview } from "./useAgentReview"
 import { positionOf } from "./reviewPosition"
 import { rememberPlace } from "./savedPlace"
+import type { OwnComment } from "./OwnComments"
+import { SinceLookedStrip, UnchangedFiles } from "./SinceLookedStrip"
+import { holdsPlace, useSinceLooked } from "./sinceLook"
 import { TourSidebar, useTourReadyToast } from "./TourSidebar"
 
 const wideWorkspaceQuery = "(min-width: 1024px)"
@@ -115,7 +123,7 @@ export function Workspace(props: {
 
   const registry = useContext(RegistryContext)
   const [workspaceView, setView] = useAtom(workspaceViewAtom)
-  const { tab, file: currentPath, order: chosenOrder, repositoryFile } = workspaceView
+  const { tab, file: currentPath, changes: chosenChanges, repositoryFile } = workspaceView
 
   useEffect(() => {
     rememberPlace(registry, {
@@ -139,7 +147,6 @@ export function Workspace(props: {
   const [panelTab, setPanelTab] = useState<FilePanelTab>("tree")
   const [reviewOpen, setReviewOpen] = useState(false)
 
-  const fullFiles = useFullFiles(pullRequest.ref, revision)
   const { activity, drafts, asks, replies, resolutions, reactions } = props
   const draftCount = useDraftCount(drafts)
   const draftsLocked = useDraftsLocked(drafts)
@@ -157,7 +164,12 @@ export function Workspace(props: {
 
   const cacheScope = pullRequestCacheScope(pullRequest.ref, revision)
   const layout = useMemo(() => layOut(files, cacheScope), [files, cacheScope])
+  const since = useSinceLooked(props.workspace, layout)
+  const narrowed = chosenChanges === "since" ? since.look : null
+  const fullFiles = useFullFiles(pullRequest.ref, revision, narrowed)
+  const scoped = narrowed ?? { files, layout }
   useRetainDiffCache(layout.files)
+  useRetainDiffCache(scoped.layout.files)
   const { saved } = tour
 
   const reading = useMemo(
@@ -165,8 +177,8 @@ export function Workspace(props: {
     [layout, saved, revision, currentReview],
   )
 
-  const tourShown = chosenOrder === "tour" ? reading : null
-  const shown = tourShown?.files ?? layout.files
+  const tourShown = chosenChanges === "tour" ? reading : null
+  const shown = tourShown?.files ?? scoped.layout.files
 
   const inChanges = tab === "changes"
   const tourInChanges = inChanges && tourShown !== null
@@ -188,6 +200,8 @@ export function Workspace(props: {
 
   const revisionKey = `${pullRequest.id}:${revision.base}...${revision.head}`
 
+  const shownKey = narrowed === null ? revisionKey : `${revisionKey}:since`
+
   const viewOf = (path: string) =>
     tourView.current === null ? view.current : tourView.current.viewOf(path)
 
@@ -203,7 +217,9 @@ export function Workspace(props: {
     setFilesOpen(paths, !checked)
   }
 
-  const viewedInTree = { store: props.viewedFiles, onChange: setViewed }
+  const canView = (path: string) => since.look?.noLongerChanged.has(path) !== true
+  const viewedInTree = { store: props.viewedFiles, canView, onChange: setViewed }
+  const viewable = scoped.files.filter(({ path }) => canView(path))
 
   const returnToCurrent = (inTour: boolean) => {
     if (current === undefined) return
@@ -213,7 +229,7 @@ export function Workspace(props: {
   }
 
   const showOrder = (next: ChangesOrder) => {
-    flushSync(() => setView((previous) => ({ ...previous, order: next })))
+    flushSync(() => setView((previous) => ({ ...previous, changes: next })))
     returnToCurrent(next === "tour" && reading !== null)
   }
 
@@ -227,7 +243,7 @@ export function Workspace(props: {
         setView((previous) => ({
           ...previous,
           tab: "changes",
-          order: "tour",
+          changes: "tour",
           file: chapter.paths[0] ?? previous.file,
         })),
       )
@@ -267,23 +283,37 @@ export function Workspace(props: {
 
   useTourReadyToast(tour.latest, reading, startReading)
 
-  const openInChanges = (path: string, order: ChangesOrder = chosenOrder) =>
+  const narrow = (toWhatChanged: boolean) =>
+    flushSync(() =>
+      setView((previous) => ({
+        ...previous,
+        tab: "changes",
+        changes: toWhatChanged ? "since" : "path",
+      })),
+    )
+
+  const openInChanges = (path: string, chosen: WorkspaceView["changes"]) =>
     flushSync(() => {
-      setView((previous) => ({ ...previous, tab: "changes", order, file: path }))
+      setView((previous) => ({ ...previous, tab: "changes", changes: chosen, file: path }))
       setOpened((paths) => (paths.get(path) === true ? paths : new Map(paths).set(path, true)))
     })
 
   const showFile = (path: string, behavior: "instant" | "smooth" = "smooth") => {
-    openInChanges(path)
+    const leavesNarrowed = narrowed !== null && !narrowed.paths.has(path)
+
+    openInChanges(path, leavesNarrowed ? "path" : chosenChanges)
 
     if (tourShown !== null) tourView.current?.showFile(path, behavior)
     else view.current?.scrollTo({ type: "item", id: path, align: "start", behavior })
   }
 
-  const showPlace = (place: TourCodeTarget, order: ChangesOrder = chosenOrder) => {
-    openInChanges(place.path, order)
+  const showPlace = (place: TourCodeTarget, order?: ChangesOrder) => {
+    const leavesNarrowed = narrowed !== null && !holdsPlace(narrowed, place)
+    const chosen = order ?? (leavesNarrowed ? "path" : chosenChanges)
 
-    if (order === "tour" && reading !== null) {
+    openInChanges(place.path, chosen)
+
+    if (chosen === "tour" && reading !== null) {
       tourView.current?.showRange(place)
 
       return
@@ -307,6 +337,11 @@ export function Workspace(props: {
 
   const showLine = (path: string, side: DiffSide, line: number) =>
     showPlace({ path, side, startLine: line, endLine: line })
+
+  const showOwnComment = (comment: OwnComment) => {
+    if ("line" in comment) showLine(comment.path, comment.side, comment.line)
+    else showTab("overview")
+  }
 
   const show: ShowNote = { file: showFile, line: showLine }
 
@@ -363,7 +398,7 @@ export function Workspace(props: {
     },
   ])
 
-  const { additions, deletions } = lineCountsOf(files)
+  const { additions, deletions } = lineCountsOf(scoped.files)
   const filePanelLabel = filePanelOpen ? "Hide file panel" : "Show file panel"
   const noteCount = lineReviewThreads.length + draftCount
 
@@ -428,6 +463,20 @@ export function Workspace(props: {
       )}
       <ProblemBanner problem={fullFiles.problem} />
       <ViewedFilesProblem store={props.viewedFiles} onReload={props.onReload} />
+      {since.state !== null && tab !== "files" && (
+        <SinceLookedStrip
+          state={since.state}
+          look={since.look}
+          narrowed={narrowed !== null}
+          inChanges={inChanges}
+          workspace={props.workspace}
+          replies={replies}
+          resolutions={resolutions}
+          onNarrow={narrow}
+          onShowComment={showOwnComment}
+          onRetry={since.retry}
+        />
+      )}
       {layoutKnown && (
         <div className="flex min-h-0 flex-1">
           <aside
@@ -453,14 +502,21 @@ export function Workspace(props: {
                 </FilePanelTabTrigger>
               </FilePanelTabsList>
               <TabsContent value="tree" keepMounted className="flex min-h-0 flex-col">
-                {files.length === 0 ? (
+                {scoped.files.length === 0 ? (
                   <p className="px-4 py-6 text-sm text-muted-foreground">No files changed.</p>
                 ) : (
                   <ChangedFilesTree
-                    key={revisionKey}
-                    layout={layout}
+                    key={shownKey}
+                    layout={scoped.layout}
                     onSelect={showFile}
                     viewedFiles={viewedInTree}
+                  />
+                )}
+                {narrowed !== null && (
+                  <UnchangedFiles
+                    look={narrowed}
+                    viewed={viewed.viewed}
+                    onShowFull={() => narrow(false)}
                   />
                 )}
               </TabsContent>
@@ -486,7 +542,7 @@ export function Workspace(props: {
               <summary className="flex cursor-pointer list-none items-center gap-2 py-3 text-xs font-medium text-muted-foreground hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring [&::-webkit-details-marker]:hidden">
                 <ChevronRight aria-hidden className="size-3 group-open/stats:rotate-90" />
                 <FileDiff aria-hidden className="size-3.5" />
-                Diff stats
+                {narrowed === null ? "Diff stats" : "Diff stats since you looked"}
               </summary>
               <table className="w-full text-xs" aria-label="Diff stats for this Revision">
                 <tbody>
@@ -495,7 +551,7 @@ export function Workspace(props: {
                       Files
                     </th>
                     <td className="text-right font-mono tabular-nums">
-                      {files.length.toLocaleString()}
+                      {scoped.files.length.toLocaleString()}
                     </td>
                   </tr>
                   <tr className="border-t">
@@ -547,14 +603,19 @@ export function Workspace(props: {
               <TabsContent value="changes" className="@container/changes flex min-w-0 flex-col">
                 <ChangesToolbar
                   filePanelToggle={tourInChanges ? null : filePanelToggle}
-                  fileCount={files.length}
-                  viewedCount={viewed.viewed.size}
+                  fileCount={scoped.files.length}
+                  viewed={{
+                    count: viewable.filter(({ path }) => viewed.viewed.has(path)).length,
+                    of: viewable.length,
+                  }}
                   display={display}
                   onDisplayChange={setDisplay}
                   all={all}
                   onAllChange={changeAll}
                   tourOrder={
-                    reading === null ? null : { current: chosenOrder, onChange: showOrder }
+                    reading === null || narrowed !== null
+                      ? null
+                      : { current: tourShown === null ? "path" : "tour", onChange: showOrder }
                   }
                   expand={{ label: "Full screen", on: fullScreen, onChange: setFullScreen }}
                   agentWork={fullScreen && agentWork}
@@ -584,9 +645,9 @@ export function Workspace(props: {
                     onCurrentPathChange={setCurrentPath}
                   />
                 ) : (
-                  files.length > 0 && (
+                  scoped.files.length > 0 && (
                     <ChangedFilesView
-                      key={revisionKey}
+                      key={shownKey}
                       initialPath={currentPath}
                       ref={view}
                       files={shown}
@@ -601,6 +662,9 @@ export function Workspace(props: {
                       onViewedChange={setViewed}
                       display={display}
                       loadDiffFiles={fullFiles.loadDiffFiles}
+                      {...(since.look !== null && {
+                        since: { look: since.look, narrowed: narrowed !== null },
+                      })}
                       opened={opened}
                       all={all}
                       onOpenChange={setFileOpen}
@@ -770,7 +834,7 @@ function PullRequestHeader(props: {
             </span>
           </span>
           <span className="flex flex-wrap items-center justify-end gap-1">
-            <StatusChips pullRequest={pullRequest} />
+            <StatusChips pullRequest={pullRequest} onReload={props.onReload} />
           </span>
         </div>
       </div>

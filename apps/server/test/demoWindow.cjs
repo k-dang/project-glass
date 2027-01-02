@@ -106,7 +106,7 @@ if (phase)
         })
 
         const { demoControls } = require("./demoControls.ts")
-        const { offline, comment, held } = demoControls(home)
+        const { offline, comment, push, held } = demoControls(home)
 
         const toggles = [
           { label: "GitHub API offline", control: offline },
@@ -137,6 +137,7 @@ if (phase)
             })),
             { type: "separator" },
             { label: "Queue comment on Rate-limit the public API", click: comment.queue },
+            { label: "Queue a push to Rate-limit the public API", click: push.queue },
             ...(controls === "everyday"
               ? [
                   {

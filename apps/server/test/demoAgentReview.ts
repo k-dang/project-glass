@@ -1,6 +1,6 @@
 import type { AgentReviewAnswer } from "../src/agentHost/reviewTools"
 import { RATE_LIMIT_TITLE } from "./demoPullRequests"
-import { decodeMaterial } from "./fakeAgentRunners"
+import { decodeMaterial } from "./taskPrompts"
 
 const middleware = "src/server/middleware.ts"
 

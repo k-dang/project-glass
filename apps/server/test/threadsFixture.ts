@@ -405,6 +405,8 @@ export const threadEventsTold = (turns: ReadonlyArray<Turn>) =>
 export const lastSettled = (message: string) => (turns: ReadonlyArray<Turn>) =>
   turns.at(-1)?.message === message && turns.every((turn) => turn.ended !== null)
 
+export const hiddenFromScriptedAskUser = (json: string) => json.replaceAll("ask", "\\u0061sk")
+
 export const glassCall = (name: string, args: Schema.Json) => `call:${name} ${JSON.stringify(args)}`
 
 const decisionJson = Schema.encodeSync(Schema.toCodecJson(Schema.NullOr(Decision)))

@@ -56,6 +56,10 @@ function useHoldScrollPosition() {
   return React.useContext(MessageScrollerContext)?.holdPosition ?? noop
 }
 
+function useKeepFollowingEnd() {
+  return React.useContext(MessageScrollerContext)?.keepFollowingEnd ?? noop
+}
+
 function noop() {}
 
 function useMessageScrollerScrollable() {
@@ -372,6 +376,7 @@ export {
   MessageScrollerProvider,
   MessageScrollerViewport,
   useHoldScrollPosition,
+  useKeepFollowingEnd,
   useMessageScroller,
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,

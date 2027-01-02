@@ -197,7 +197,7 @@ function LoadedPullRequest(props: {
           />
         )}
         <span className="@container -mr-1 flex min-w-0 flex-1 items-center justify-end gap-0.5">
-          <StatusChips pullRequest={pullRequest} look="inline" />
+          <StatusChips pullRequest={pullRequest} look="inline" onReload={props.onReload} />
         </span>
       </div>
       <TabsContent
@@ -247,7 +247,7 @@ function PaneChanges(props: {
   )
 
   useRetainDiffCache(files)
-  const fullFiles = useFullFiles(pullRequest.ref, revision)
+  const fullFiles = useFullFiles(pullRequest.ref, revision, null)
 
   if (files.length === 0)
     return <p className="px-5 py-4 text-sm text-muted-foreground">No files changed.</p>

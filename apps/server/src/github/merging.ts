@@ -121,6 +121,17 @@ interface Merging {
   readonly mergeUnderWay: MergeUnderWay | null
 }
 
+type GitHubMergeProgress = Pick<GitHubMerging, "state" | "isInMergeQueue" | "autoMergeRequest">
+
+const underWay = (pr: GitHubMergeProgress): MergeUnderWay | null => {
+  if (pr.isInMergeQueue) return "merge-queue"
+
+  return pr.autoMergeRequest === null ? null : "auto-merge"
+}
+
+export const mergeProgress = (pr: GitHubMergeProgress) =>
+  pr.state === "MERGED" ? "merged" : (underWay(pr) ?? "off")
+
 export const toMerging = (pr: GitHubMerging): Merging => {
   const permission = pr.repository.viewerPermission
 
@@ -128,11 +139,9 @@ export const toMerging = (pr: GitHubMerging): Merging => {
     return { mergeAction: null, mergeUnderWay: null }
   }
 
-  if (pr.isInMergeQueue) return { mergeAction: null, mergeUnderWay: "merge-queue" }
+  const mergeUnderWay = underWay(pr)
 
-  if (pr.autoMergeRequest !== null) return { mergeAction: null, mergeUnderWay: "auto-merge" }
-
-  return { mergeAction: actionFor(pr), mergeUnderWay: null }
+  return { mergeAction: mergeUnderWay === null ? actionFor(pr) : null, mergeUnderWay }
 }
 
 const MERGE_MUTATION = `mutation MergePullRequest($pullRequestId: ID!, $expectedHeadOid: GitObjectID!, $mergeMethod: PullRequestMergeMethod!) {
@@ -143,6 +152,10 @@ const MERGE_MUTATION = `mutation MergePullRequest($pullRequestId: ID!, $expected
 
 const AUTO_MERGE_MUTATION = `mutation EnablePullRequestAutoMerge($pullRequestId: ID!, $expectedHeadOid: GitObjectID!, $mergeMethod: PullRequestMergeMethod) {
   enablePullRequestAutoMerge(input: { pullRequestId: $pullRequestId, expectedHeadOid: $expectedHeadOid, mergeMethod: $mergeMethod }) { clientMutationId }
+}`
+
+export const DISABLE_AUTO_MERGE_MUTATION = `mutation DisablePullRequestAutoMerge($pullRequestId: ID!) {
+  disablePullRequestAutoMerge(input: { pullRequestId: $pullRequestId }) { clientMutationId }
 }`
 
 const ENQUEUE_MUTATION = `mutation EnqueuePullRequest($pullRequestId: ID!, $expectedHeadOid: GitObjectID!) {

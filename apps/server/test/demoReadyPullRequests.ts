@@ -1,9 +1,11 @@
 import { bash, scriptedThread, threadLink } from "./demoScript"
+import { switchToNewBranch } from "./demoWorktrees"
 import type { FakePullRequest } from "./fakePullRequest"
 
 export interface ReadyPullRequest {
   readonly thread: ReturnType<typeof scriptedThread>
   readonly reply: string
+  readonly pullRequest: FakePullRequest
 }
 
 export const readyPullRequests = (
@@ -12,6 +14,7 @@ export const readyPullRequests = (
 ): ReadonlyArray<ReadyPullRequest> => {
   return [
     {
+      pullRequest: readmeFix,
       reply: `The ${threadLink("README fix", "Pick up the README typo fix")} is ready to merge once its reviews are in: [#${readmeFix.number}](${readmeFix.url}). Its first line says Hello now.`,
       thread: pickedUp({
         name: "Pick up the README typo fix",
@@ -21,6 +24,7 @@ export const readyPullRequests = (
       }),
     },
     {
+      pullRequest: health,
       reply: `The ${threadLink("health check", "Pick up the health check")} is ready to merge once its reviews are in: [#${health.number}](${health.url}). health() answers ok, but nobody tried it behind the load balancer.`,
       thread: pickedUp({
         name: "Pick up the health check",
@@ -45,5 +49,21 @@ const pickedUp = ({
 }) =>
   scriptedThread({
     name,
-    turns: [[message, [{ tools: [bash(`git switch -c ${branch}`)] }, { text: said }]]],
+    turns: [
+      [
+        message,
+        [
+          {
+            tools: [
+              bash(`git switch -c ${branch}`, (folder) => {
+                switchToNewBranch(folder, branch)
+
+                return `Switched to a new branch '${branch}'\n`
+              }),
+            ],
+          },
+          { text: said },
+        ],
+      ],
+    ],
   })

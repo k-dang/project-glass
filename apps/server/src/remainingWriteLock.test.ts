@@ -178,6 +178,7 @@ it.effect(
                         base: "b0",
                         head: "h1",
                         headBranch: "greet",
+                        baseBranch: "main",
                         viewerIsAuthor: false,
                         viewerHasDrafts: false,
                         viewerHasSubmittedReview: false,

@@ -82,17 +82,18 @@ describe("ReplyStore", () => {
     ])
   })
 
-  it("locks once Replies in flight land, leaving the text still unsent for the next load", async () => {
+  it("drains once Replies in flight land, leaving the text still unsent for the next load", async () => {
     const { store, replies } = replyStore(new Map([["unsent", "Draft reply"]]))
 
     store.edit("sending", "To greet them.")
     store.send("sending")
     const reply = await next(replies)
-    const locked = store.lock()
-    let lockResolved = false
+    store.lock()
+    const draining = store.drain()
+    let drained = false
 
-    void locked.then(() => {
-      lockResolved = true
+    void draining.then(() => {
+      drained = true
     })
 
     store.edit("unsent", "Changed")
@@ -102,7 +103,7 @@ describe("ReplyStore", () => {
 
     await Promise.resolve()
 
-    expect(lockResolved).toBe(false)
+    expect(drained).toBe(false)
     expect(store.locked()).toBe(true)
     expect(store.view("unsent")).toEqual({ body: "Draft reply", feedback: null, published: [] })
     expect(store.view("sending")).toEqual({
@@ -114,7 +115,7 @@ describe("ReplyStore", () => {
 
     reply.answer(Effect.succeed(published))
 
-    await locked
+    await draining
     expect(store.unsent()).toEqual(new Map([["unsent", "Draft reply"]]))
     expect(store.view("sending")).toEqual({ body: "", feedback: null, published: [published] })
 

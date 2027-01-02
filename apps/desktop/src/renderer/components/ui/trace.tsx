@@ -2,7 +2,7 @@ import * as React from "react"
 import { cn } from "cn"
 
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
-import { useHoldScrollPosition } from "@/components/message-scroller"
+import { useHoldScrollPosition, useKeepFollowingEnd } from "@/components/message-scroller"
 import { ChevronRightIcon } from "lucide-react"
 import type { Styled } from "./styled"
 
@@ -67,15 +67,23 @@ function TraceDescription({ className, ...props }: React.ComponentProps<"span">)
   )
 }
 
-function TraceCollapsible({ className, onOpenChange, ...props }: Styled<typeof Collapsible>) {
+function TraceCollapsible({
+  className,
+  growing = false,
+  onOpenChange,
+  ...props
+}: Styled<typeof Collapsible> & { growing?: boolean }) {
   const holdScrollPosition = useHoldScrollPosition()
+  const keepFollowingEnd = useKeepFollowingEnd()
 
   return (
     <Collapsible
       data-slot="trace-collapsible"
       className={cn("flex w-full min-w-0 flex-col", className)}
       onOpenChange={(open, eventDetails) => {
-        holdScrollPosition()
+        if (growing) keepFollowingEnd()
+        else holdScrollPosition()
+
         onOpenChange?.(open, eventDetails)
       }}
       {...props}
@@ -113,7 +121,7 @@ function TraceCollapsibleContent({
   return (
     <CollapsibleContent
       data-slot="trace-collapsible-content"
-      className="group/trace-collapsible-content h-(--collapsible-panel-height) min-w-0 overflow-hidden transition-[height] duration-150 ease-out data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none"
+      className="group/trace-collapsible-content relative h-(--collapsible-panel-height) min-w-0 overflow-hidden transition-[height] duration-200 ease-drawer data-ending-style:h-0 data-starting-style:h-0 motion-reduce:transition-none"
       {...props}
     >
       <div

@@ -64,6 +64,7 @@ it.effect(
           }),
         runUntrimmed: () => Effect.die("unused"),
         isolated: () => Effect.die("unused"),
+        isolatedUntrimmed: () => Effect.die("unused"),
       })
 
       const add = yield* Effect.forkChild(

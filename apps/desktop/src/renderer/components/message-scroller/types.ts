@@ -146,6 +146,7 @@ type MessageScrollerContextValue = {
   handleContentChange: () => void
   handleResize: () => void
   holdPosition: () => void
+  keepFollowingEnd: () => void
   observeVisibility: () => void
   preserveScrollOnPrependRef: React.RefObject<boolean>
   scrollToEnd: (options?: MessageScrollerScrollOptions) => boolean

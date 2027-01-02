@@ -71,7 +71,7 @@ import { FeedbackNote, LineNote } from "./feedbackNote"
 import { Note, NoteChanged, NoteRefused } from "./leadNote"
 import { CheckInAnswer, CheckInChanges, CheckInError, CheckInNotWaiting } from "./checkIn"
 import { FollowedRepository, InvalidRepositoryInput, ThreadRepository } from "./followedRepository"
-import { MergeAction, MergePullRequestError } from "./merge"
+import { MergeAction, MergePullRequestError, TurnOffAutoMergeError } from "./merge"
 import { InputAttachment, InboxItems, AgentInputAnswer, AgentInputNotWaiting } from "./inbox"
 import { ListChange } from "./listChange"
 import { NeedsYouItems, TurnSeen } from "./needsYou"
@@ -99,6 +99,7 @@ import { Revision, RevisionSide, StaleRevision } from "./revision"
 import { ResumableDestination, SavedPlaceError } from "./savedPlace"
 import { InvalidWorktreesFolder, SettingsError } from "./settings"
 import { Highlights } from "./highlight"
+import { SinceLooked } from "./sinceLooked"
 import { StorageError, StorageItem } from "./storage"
 import { ListedSchedule, Subscription } from "./subscription"
 import { ToDo, ToDoError, ToDoImageSize, ToDoImageUploads, ToDoTitle } from "./toDo"
@@ -271,6 +272,11 @@ export class GlassRpcs extends RpcGroup.make(
     success: PullRequestWorkspace,
     error: LoadPullRequestError,
   }),
+  Rpc.make("WatchSinceLooked", {
+    payload: { pullRequest: PullRequestRef, revision: Revision },
+    success: SinceLooked,
+    stream: true,
+  }),
   Rpc.make("WatchPullRequestStatus", {
     payload: {
       pullRequestId: Schema.String,
@@ -340,6 +346,10 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("MergePullRequest", {
     payload: { pullRequestId: Schema.String, revision: Revision, action: MergeAction },
     error: MergePullRequestError,
+  }),
+  Rpc.make("TurnOffAutoMerge", {
+    payload: { pullRequestId: Schema.String },
+    error: TurnOffAutoMergeError,
   }),
   Rpc.make("UpdatePullRequestDescription", {
     payload: {

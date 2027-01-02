@@ -69,9 +69,9 @@ function ThreadChanges(props: {
       {opened !== null && latest !== null && latest.id !== opened.id && (
         <div className="border-b px-6 py-3">
           <Alert role="note">
-            <FileDiff aria-hidden />
             <AlertDescription className="flex flex-wrap items-center gap-x-3 gap-y-2">
-              <span className="min-w-0 flex-1 basis-48">
+              <span className="flex min-w-0 flex-1 basis-48 items-center gap-2">
+                <FileDiff aria-hidden className="size-4 shrink-0 text-card-foreground" />
                 Files have changed since you opened these changes.
               </span>
               <Button variant="outline" size="sm" onClick={() => setOpened(latest)}>

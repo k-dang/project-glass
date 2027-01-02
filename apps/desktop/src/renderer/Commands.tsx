@@ -56,25 +56,29 @@ const nothingOffered: Offered = { commands: new Map(), skills: new Map() }
 
 const key = new PluginKey<Offered>("commandHighlight")
 
+const ICON = "before:content-[''] before:mask-(--command-icon) before:mask-no-repeat"
+
+const COMMAND = `font-medium text-command ${ICON} before:bg-current before:mr-[0.2em] before:inline-block before:size-[0.9em] before:align-[-0.1em] before:mask-contain before:mask-center`
+
+const SKILL_SIGIL = `relative font-medium tracking-[0.5em] text-transparent caret-command selection:bg-[Highlight] selection:text-transparent ${ICON} before:absolute before:inset-0 before:bg-command before:mask-size-[0.9em] before:mask-left`
+
+const SKILL_NAME = "font-medium text-command"
+
+const mark = (from: number, to: number, className: string, title = "") =>
+  Decoration.inline(from, to, { class: className, spellcheck: "false", title })
+
 const highlighted = (doc: ProseMirrorNode, { commands, skills }: Offered) => {
   const leading = leadingCommand(doc, commands)
 
-  const spans = [
-    ...(leading === null ? [] : [{ ...leading, title: commands.get(leading.name) }]),
-    ...referencedSkills(doc, skills).map((span) => ({ ...span, title: skills.get(span.name) })),
-  ]
-
-  return DecorationSet.create(
-    doc,
-    spans.map(({ from, to, title = "" }) =>
-      Decoration.inline(from, to, {
-        class:
-          "font-medium text-command before:mr-[0.2em] before:inline-block before:size-[0.9em] before:bg-current before:align-[-0.1em] before:content-[''] before:mask-(--command-icon) before:mask-contain before:mask-center before:mask-no-repeat",
-        spellcheck: "false",
-        title,
-      }),
-    ),
-  )
+  return DecorationSet.create(doc, [
+    ...(leading === null
+      ? []
+      : [mark(leading.from, leading.to, COMMAND, commands.get(leading.name))]),
+    ...referencedSkills(doc, skills).flatMap(({ name, from, to }) => [
+      mark(from, from + 1, SKILL_SIGIL, skills.get(name)),
+      mark(from + 1, to, SKILL_NAME, skills.get(name)),
+    ]),
+  ])
 }
 
 export const CommandHighlight = Extension.create({

@@ -211,6 +211,7 @@ export const mountTourWorkspace = (
     readonly waiting?: boolean
     readonly agentReview?: (current: Revision) => AgentReview
     readonly reviewThreadTurns?: ReadonlyArray<Turn>
+    readonly sinceLooked?: Handlers["WatchSinceLooked"]
     readonly setup?: (client: Client) => Effect.Effect<unknown, unknown>
   } = {},
 ) => {
@@ -270,7 +271,12 @@ export const mountTourWorkspace = (
 
         if (options.setup !== undefined) yield* options.setup(client)
       }),
-    handlers: { WriteTour: write, CancelTour: cancel, SendMessage: sendMessage },
+    handlers: {
+      WriteTour: write,
+      CancelTour: cancel,
+      SendMessage: sendMessage,
+      ...(options.sinceLooked && { WatchSinceLooked: options.sinceLooked }),
+    },
   })
 
   const registry = renderedRegistry([[backendLayerAtom, layer]])

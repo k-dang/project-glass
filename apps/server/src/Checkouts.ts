@@ -6,22 +6,11 @@ import {
   repositoryKey,
   StaleRevision,
 } from "@glass/contracts"
-import {
-  Context,
-  Data,
-  Effect,
-  Exit,
-  FileSystem,
-  Layer,
-  Predicate,
-  Redacted,
-  type Scope,
-} from "effect"
+import { Context, Data, Effect, Exit, FileSystem, Layer, Predicate, type Scope } from "effect"
 import { randomUUID } from "node:crypto"
 import { dirname, join } from "node:path"
 import { Git, type GitFailed } from "./git"
-import { fetchIntoBareClone } from "./checkoutGit"
-import { gitBasicAuthorization } from "./gitEnv"
+import { authenticatedEnv, fetchIntoBareClone, removeStaleLockFiles } from "./checkoutGit"
 import { storedOr } from "./storedOr"
 import { WriteLock } from "./writeLock"
 import { GitHubAuth } from "./github/GitHubAuth"
@@ -80,15 +69,6 @@ const failureReason = (output: string): CheckoutFailure["reason"] => {
   return "fetch-failed"
 }
 
-const authenticatedEnv = (token: Redacted.Redacted) => ({
-  GIT_TERMINAL_PROMPT: "0",
-  GIT_CONFIG_COUNT: "2",
-  GIT_CONFIG_KEY_0: "credential.helper",
-  GIT_CONFIG_VALUE_0: "",
-  GIT_CONFIG_KEY_1: "http.extraHeader",
-  GIT_CONFIG_VALUE_1: `Authorization: ${gitBasicAuthorization(Redacted.value(token))}`,
-})
-
 const stored = storedOr(() => new CheckoutFailure({ reason: "storage" }))
 
 const asCheckoutResult = (run: Effect.Effect<string, GitFailed>) =>
@@ -128,16 +108,6 @@ export class Checkouts extends Context.Service<
       const git = (args: ReadonlyArray<string>, env: Record<string, string>) =>
         asCheckoutResult(gitService.isolated(args, env))
 
-      const removeStaleLockFiles = Effect.fnUntraced(function* (clone: string) {
-        const top = yield* fs.readDirectory(clone)
-        const refs = yield* fs.readDirectory(join(clone, "refs"), { recursive: true })
-        const paths = [...top, ...refs.map((path) => join("refs", path))]
-
-        for (const lockFile of paths.filter((path) => path.endsWith(".lock"))) {
-          yield* fs.remove(join(clone, lockFile))
-        }
-      })
-
       const ensureClone = Effect.fnUntraced(function* (
         repository: string,
         clone: string,
@@ -149,7 +119,7 @@ export class Checkouts extends Context.Service<
         yield* annotateUnit({ clone: existing ? "existing" : "new" })
 
         if (existing) {
-          yield* removeStaleLockFiles(clone)
+          yield* removeStaleLockFiles(fs, clone)
           yield* git(["--git-dir", clone, "remote", "set-url", "origin", url], env)
 
           return

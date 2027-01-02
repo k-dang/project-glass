@@ -72,6 +72,8 @@ import { InlineVideo } from "./ThreadVideo"
 import { Visualization } from "./Visualization"
 import { PlanLine } from "./PlanLine"
 import { BackgroundReply } from "./BackgroundWorkEnded"
+import { FailedCount } from "./FailedCount"
+import { SubagentLine, subagentOf } from "./SubagentRow"
 import {
   BackgroundToolCalls,
   callStatus,
@@ -80,6 +82,7 @@ import {
   ToolCallView,
   toolCallsOf,
   useToolCallInBackground,
+  failedSubagents,
 } from "./toolCalls"
 
 const builtInView = (call: typeof ToolCallPart.Type) => {
@@ -224,7 +227,7 @@ const subagentsTitle = (parts: ReadonlyArray<TurnPart>, inBackground: ReadonlySe
 
   return [
     counted(calls.length, "subagent"),
-    ...(["running", "done", "failed", "stopped"] as const).map((standing) =>
+    ...(["running", "done", "stopped"] as const).map((standing) =>
       counted(
         countWhere(calls, (call) => standingOf(call, inBackground) === standing),
         standing,
@@ -364,11 +367,14 @@ const PartGroup = memo(
 
     return (
       <Trace>
-        <TraceCollapsible>
+        <TraceCollapsible growing={working !== undefined}>
           <TraceCollapsibleTrigger>
             <TraceLine status={working === undefined ? undefined : "running"}>
               <TraceIcon>{working === undefined ? group.icon : workingIcon}</TraceIcon>
-              <TraceTitle>{working === undefined ? title : `${working} · ${title}`}</TraceTitle>
+              <TraceTitle>
+                {working === undefined ? title : `${working} · ${title}`}
+                <FailedCount count={failedSubagents(parts)} />
+              </TraceTitle>
             </TraceLine>
           </TraceCollapsibleTrigger>
           <TraceCollapsibleContent className="flex flex-col gap-2">
@@ -608,7 +614,7 @@ export function MessageFromAgent(props: {
       <TraceCollapsibleTrigger>
         <span className="max-w-64 shrink-0 truncate font-medium text-foreground">{label}</span>
         {preview !== "" && (
-          <span className="truncate group-aria-expanded/trace-collapsible-trigger:hidden">
+          <span className="truncate transition-[opacity,visibility] duration-150 ease-out group-aria-expanded/trace-collapsible-trigger:invisible group-aria-expanded/trace-collapsible-trigger:opacity-0">
             · {preview}
           </span>
         )}
@@ -641,21 +647,29 @@ function ToolCallPartView(props: {
     <Trace>
       <TraceCollapsible>
         <TraceCollapsibleTrigger>
-          <TraceLine status={line}>
-            <TraceIcon>
-              <Wrench />
-            </TraceIcon>
-            <TraceTitle className="flex items-center gap-1">
-              <span className="sr-only">{status.label}: </span>
-              <span className="shrink-0 font-medium text-foreground">{call.name}</span>{" "}
-              <span className="truncate font-mono text-xs">{call.inputSummary}</span>
-              {shownStatus === "background" && (
-                <span aria-hidden className="shrink-0 text-xs">
-                  · in the background
-                </span>
-              )}
-            </TraceTitle>
-          </TraceLine>
+          {call.name === SUBAGENT_TOOL ? (
+            <SubagentLine
+              subagent={subagentOf(call)}
+              standing={status.standing}
+              spoken={`${status.label}: Subagent`}
+            />
+          ) : (
+            <TraceLine status={line}>
+              <TraceIcon>
+                <Wrench />
+              </TraceIcon>
+              <TraceTitle className="flex items-center gap-1">
+                <span className="sr-only">{status.label}: </span>
+                <span className="shrink-0 font-medium text-foreground">{call.name}</span>{" "}
+                <span className="truncate font-mono text-xs">{call.inputSummary}</span>
+                {shownStatus === "background" && (
+                  <span aria-hidden className="shrink-0 text-xs">
+                    · in the background
+                  </span>
+                )}
+              </TraceTitle>
+            </TraceLine>
+          )}
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent className="flex flex-col gap-2">
           <CodeBlock size="sm">

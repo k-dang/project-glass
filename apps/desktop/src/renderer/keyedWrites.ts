@@ -71,8 +71,8 @@ export const createKeyedWrites = <Input, Value, E extends BackendError>(
         AtomRegistry.getResult(registry, action, { suspendOnWaiting: true }),
       ).finally(release)
     },
-    async lock() {
-      registry.update(holdsAtom, (holds) => holds + 1)
+    lock: () => registry.update(holdsAtom, (holds) => holds + 1),
+    async drain() {
       await Effect.runPromise(
         AtomRegistry.toStream(registry, viewsAtom).pipe(
           Stream.filter(

@@ -174,7 +174,7 @@ export const threadSettling = Effect.fnUntraced(function* <Row extends PlacedThr
         concurrency: STOPS_AT_ONCE,
       })
 
-      if (failed[0] !== undefined) yield* Effect.fail(failed[0])
+      if (failed[0] !== undefined) return yield* Effect.fail(failed[0])
     })
 
     yield* saveAndStop.pipe(Effect.forkIn(scope), Effect.flatMap(Fiber.join))

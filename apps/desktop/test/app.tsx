@@ -16,6 +16,18 @@ import {
   testLayer,
 } from "./testBackend"
 
+await Promise.all([
+  import("../src/renderer/ActivityLogPage"),
+  import("../src/renderer/CheckInPage"),
+  import("../src/renderer/Inbox"),
+  import("../src/renderer/NewThread"),
+  import("../src/renderer/PullRequestListPage"),
+  import("../src/renderer/PullRequestPage"),
+  import("../src/renderer/Settings"),
+  import("../src/renderer/Threads"),
+  import("../src/renderer/ToDos"),
+])
+
 afterAll(() => vi.dynamicImportSettled())
 
 export const renderWithBackend = (element: ReactElement, backend: TestBackend = {}) => {
