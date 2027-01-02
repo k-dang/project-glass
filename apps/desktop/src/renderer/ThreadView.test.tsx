@@ -1008,6 +1008,31 @@ it("shows a Lead's task in a bubble that opens as Markdown, and leaves the user'
   await waitFor(() => expect(screen.queryByText("pnpm test")).toBeNull())
 })
 
+it("closes a Lead's task from the Show less row by keyboard, and returns focus to the bubble", async () => {
+  const { user } = mount({
+    seed: seeded(
+      ...turnEvents({
+        ...runningTurn,
+        message: "Fix the greeter.\n\nRun the tests before you finish.",
+        context: StartedByLead.make({ lead: "Work", rules: "" }),
+        ended: { at: sentAt, ending: TurnDone.make({}) },
+      }),
+    ),
+  })
+
+  const bubble = await screen.findByRole("button", { name: /^From Work/ })
+  await user.click(bubble)
+  await screen.findByText(/before you finish/)
+
+  await user.tab()
+  expect(document.activeElement).toBe(screen.getByRole("button", { name: "Show less" }))
+
+  await user.keyboard("{Enter}")
+  await waitFor(() => expect(screen.queryByText(/before you finish/)).toBeNull())
+  expect(bubble.getAttribute("aria-expanded")).toBe("false")
+  expect(document.activeElement).toBe(bubble)
+})
+
 it("names the Lead that started the Thread as it's called now", async () => {
   const lead = new Thread({
     ...otherThreadFields,

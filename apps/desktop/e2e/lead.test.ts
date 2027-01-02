@@ -1,4 +1,5 @@
 import { localPlace } from "@glass/contracts"
+import type { ElectronApplication, Page } from "@playwright/test"
 import { join } from "node:path"
 import { glassTool } from "../../server/test/demoScript"
 import {
@@ -20,6 +21,31 @@ const threadName = "Write the greeting"
 
 const finished = "Done."
 
+const longBrief = "Get the settings gathered."
+
+const longThreadName = "Gather the settings"
+
+const paragraphs = (about: string) =>
+  Array.from({ length: 40 }, (_, index) => `${about} ${index + 1}.`).join("\n\n")
+
+const longTask = `Gather the settings.\n\n${paragraphs("Setting")}`
+
+const startThread = (name: string, message: string): FakeModelDelta => ({
+  toolCall: {
+    id: "start",
+    ...glassTool("create_thread", {
+      repository,
+      baseBranch: "main",
+      place: localPlace,
+      harness: "pi",
+      model: null,
+      effort: null,
+      name,
+      message,
+    }),
+  },
+})
+
 const reply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => {
   const asked = lastUserText(input)
 
@@ -32,26 +58,16 @@ const reply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => {
       },
     ]
 
-  if (asked.includes(brief))
-    return input.messages.at(-1)?.role === "tool"
-      ? [{ text: "I started a Thread for it." }]
-      : [
-          {
-            toolCall: {
-              id: "start",
-              ...glassTool("create_thread", {
-                repository,
-                baseBranch: "main",
-                place: localPlace,
-                harness: "pi",
-                model: null,
-                effort: null,
-                name: threadName,
-                message: task,
-              }),
-            },
-          },
-        ]
+  for (const [told, started] of [
+    [brief, startThread(threadName, task)],
+    [longBrief, startThread(longThreadName, longTask)],
+  ] as const)
+    if (asked.includes(told))
+      return input.messages.at(-1)?.role === "tool"
+        ? [{ text: "I started a Thread for it." }]
+        : [started]
+
+  if (asked.includes(longTask)) return [{ text: paragraphs("Gathered") }]
 
   return runCommands({
     [task]:
@@ -61,13 +77,12 @@ const reply = (input: FakeModelRequest): ReadonlyArray<FakeModelDelta> => {
 
 test.use({ piModel: { reply } })
 
-test("a Lead's pi starts a Thread, which works in its own worktree, and hears when it finishes", async ({
-  app,
-  home,
-  window,
-}) => {
-  const { checkout } = seedClone(join(home, "repositories"), repository.owner, repository.repo)
-
+const tellNewLead = async (
+  app: ElectronApplication,
+  window: Page,
+  checkout: string,
+  text: string,
+) => {
   await window.getByRole("link", { name: "Threads" }).click()
   await window.getByRole("button", { name: "New Lead" }).click()
   const dialog = window.getByRole("dialog", { name: "New Lead" })
@@ -77,8 +92,18 @@ test("a Lead's pi starts a Thread, which works in its own worktree, and hears wh
   await expect(dialog).toBeHidden()
 
   const message = window.getByRole("textbox", { name: "Message" })
-  await message.fill(brief)
+  await message.fill(text)
   await message.press("Enter")
+}
+
+test("a Lead's pi starts a Thread, which works in its own worktree, and hears when it finishes", async ({
+  app,
+  home,
+  window,
+}) => {
+  const { checkout } = seedClone(join(home, "repositories"), repository.owner, repository.repo)
+
+  await tellNewLead(app, window, checkout, brief)
 
   await expect(window.getByText("The greeting is written.", { exact: true })).toBeVisible()
 
@@ -92,4 +117,32 @@ test("a Lead's pi starts a Thread, which works in its own worktree, and hears wh
     "Add a greeting",
   )
   expect(gitIn(checkout, "status", "--porcelain")).toBe("")
+})
+
+test("a Lead's long task stays on screen when it's closed from its end", async ({
+  app,
+  home,
+  window,
+}) => {
+  const { checkout } = seedClone(join(home, "repositories"), repository.owner, repository.repo)
+  await tellNewLead(app, window, checkout, longBrief)
+
+  await window
+    .getByRole("list", { name: "Threads of Greeter" })
+    .getByRole("link", { name: longThreadName })
+    .click()
+  await expect(window.getByText("Gathered 40.", { exact: true })).toBeVisible()
+
+  const bubble = window.getByRole("button", { name: /^From Greeter/ })
+  await bubble.click()
+  const showLess = window.getByRole("button", { name: "Show less" })
+  await expect(async () => {
+    await showLess.scrollIntoViewIfNeeded()
+    await expect(showLess).toBeInViewport({ ratio: 1, timeout: 500 })
+    await expect(bubble).not.toBeInViewport({ timeout: 500 })
+  }).toPass()
+  await showLess.click()
+
+  await expect(window.getByText("Setting 40.", { exact: true })).toBeHidden()
+  await expect(bubble).toBeInViewport({ ratio: 1 })
 })

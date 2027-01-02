@@ -1,7 +1,11 @@
 import { CollapsiblePanel } from "@ui-sdk/react/collapsible"
 import { type ComponentProps, createContext, use } from "react"
 
-export { Collapsible, CollapsibleTrigger } from "@ui-sdk/react/collapsible"
+export {
+  Collapsible,
+  CollapsibleTrigger,
+  createCollapsibleController,
+} from "@ui-sdk/react/collapsible"
 
 export const RevealsHidden = createContext(false)
 
