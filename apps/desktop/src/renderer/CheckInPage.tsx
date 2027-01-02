@@ -7,6 +7,7 @@ import { useId, useState } from "react"
 import { ArrowLeft } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
+import { useAnswerDraft } from "./answerDraft"
 import { AnswerField } from "./AnswerField"
 import { Backend, useBackendRuntime } from "./backend"
 import {
@@ -138,7 +139,8 @@ const answerHint = (editing: boolean, noteCount: number) => {
 function AnswerBar(props: { checkInId: string; noteCount: number; onAnswered: () => void }) {
   const editing = useNoteOpen() !== "none"
   const runtime = useBackendRuntime()
-  const [text, setText] = useState("")
+  const [draft, update] = useAnswerDraft(props.checkInId, props.checkInId)
+  const text = draft.text[0] ?? ""
   const [answering, setAnswering] = useState(false)
   const [problem, setProblem] = useState<Problem | null>(null)
   const messageId = useId()
@@ -163,6 +165,7 @@ function AnswerBar(props: { checkInId: string; noteCount: number; onAnswered: ()
 
   return (
     <form
+      data-answers={props.checkInId}
       className="flex flex-col gap-2 border-t px-4 py-2"
       onSubmit={(event) => {
         event.preventDefault()
@@ -178,7 +181,7 @@ function AnswerBar(props: { checkInId: string; noteCount: number; onAnswered: ()
           className="min-w-0 flex-1 basis-48"
           placeholder="Message to the agent (optional)"
           value={text}
-          onChange={(event) => setText(event.target.value)}
+          onChange={(event) => update({ ...draft, text: [event.target.value] })}
         />
         <Button
           type="button"

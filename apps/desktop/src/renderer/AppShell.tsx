@@ -41,6 +41,7 @@ import { HistoryNav } from "./HistoryNav"
 import { InboxBadge } from "./InboxCount"
 import { inboxCountAtom } from "./inboxArea"
 import { globalChatWaitingAtom, threadsNeedYouAtom } from "./needsYou"
+import { AttentionHint } from "./AttentionHint"
 import {
   confirmLeave,
   discardPromptAtom,
@@ -203,6 +204,7 @@ export function AppShell() {
       />
       <DiscardDialog />
       <ShortcutsDialog />
+      <AttentionHint />
     </div>
   )
 }

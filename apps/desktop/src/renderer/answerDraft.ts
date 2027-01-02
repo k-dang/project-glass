@@ -14,6 +14,12 @@ const answerDraftAtom = Atom.family((_key: string) =>
 export const useAnswerDraft = (conversation: string, requestId: string) =>
   useAtom(answerDraftAtom(JSON.stringify([conversation, requestId])))
 
+export const freshQuestion = { requestId: "", at: 0, open: true, held: false }
+
+export const shownQuestionAtom = Atom.family((_conversation: string) =>
+  Atom.make(freshQuestion).pipe(Atom.keepAlive),
+)
+
 export const writtenAnswer = (chosen: readonly string[], text: string) =>
   [...chosen, text.trim()].filter((line) => line !== "").join("\n")
 

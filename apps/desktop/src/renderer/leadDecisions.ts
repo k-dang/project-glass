@@ -25,13 +25,18 @@ export const decisionTitle = (name: string, { planDoc }: LeadQuestion) =>
 const askerOf = ({ id, leadId, question }: NeedsYouLeadQuestion) =>
   question.planDoc === undefined ? leadId : id
 
+export const decisionView = (item: NeedsYouLeadQuestion) => ({
+  threadId: askerOf(item),
+  artifact: { kind: "decision" as const, of: item.id },
+})
+
 export const useOpenDecision = () => {
   const show = useAtomSet(artifactViewAtom)
 
   return (item: NeedsYouLeadQuestion) => {
     if (!hasMoreToSee(item.question)) return null
 
-    return () => show({ threadId: askerOf(item), artifact: { kind: "decision", of: item.id } })
+    return () => show(decisionView(item))
   }
 }
 

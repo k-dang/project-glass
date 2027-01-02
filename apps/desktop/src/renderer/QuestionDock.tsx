@@ -1,13 +1,21 @@
-import { useAtomSet, useAtomValue } from "@effect/atom-react"
+import { useAtom, useAtomSet, useAtomValue } from "@effect/atom-react"
 import { AnswerQuestion, holdsTurn, isAsync, type RequestPart } from "@glass/contracts"
 import { cn } from "cn"
 import { Predicate } from "effect"
 import { ChevronDown, ChevronLeft, ChevronRight, X } from "lucide-react"
-import { type FormEvent, useState } from "react"
+import type { FormEvent } from "react"
 import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
-import { isReply, repliesIn, useAnswerDraft, withEntry } from "./answerDraft"
+import {
+  type AnswerDraft,
+  freshQuestion,
+  isReply,
+  repliesIn,
+  shownQuestionAtom,
+  useAnswerDraft,
+  withEntry,
+} from "./answerDraft"
 import { Problem } from "./Problem"
 import { settledProblem } from "./problems"
 import { OwnAnswer, QuestionFields } from "./RequestCard"
@@ -20,23 +28,23 @@ export const questionsIn = (waiting: ReadonlyArray<RequestPart>) =>
 
 export function QuestionDock({ waiting }: { waiting: ReadonlyArray<RequestPart> }) {
   const atoms = useThreadAtoms()
-  const [shown, setShown] = useState({ requestId: "", at: 0, open: true })
-  const [shownDraft] = useAnswerDraft(atoms.composerKey, shown.requestId)
+  const [last, setShown] = useAtom(shownQuestionAtom(atoms.composerKey))
+  const [lastDraft] = useAnswerDraft(atoms.composerKey, last.requestId)
   const open = questionsIn(waiting)
   const waitedOn = open.find(holdsTurn)
 
   const halfAnswered =
-    shown.open &&
-    (shownDraft.chosen.some(({ length }) => length > 0) || shownDraft.text.some(Boolean))
-      ? open.find(({ requestId }) => requestId === shown.requestId)
+    last.held &&
+    last.open &&
+    (lastDraft.chosen.some(({ length }) => length > 0) || lastDraft.text.some(Boolean))
+      ? open.find(({ requestId }) => requestId === last.requestId)
       : undefined
 
   const question = halfAnswered ?? waitedOn ?? open[0]
   const requestId = question?.requestId ?? ""
 
-  if (shown.requestId !== requestId) setShown({ requestId, at: 0, open: true })
-
-  const [draft, setDraft] = useAnswerDraft(atoms.composerKey, requestId)
+  const shown = last.requestId === requestId ? last : { ...freshQuestion, requestId }
+  const [draft, saveDraft] = useAnswerDraft(atoms.composerKey, requestId)
   const answered = useAtomValue(atoms.answer(requestId))
   const answer = useAtomSet(atoms.answer(requestId))
   const dismissed = useAtomValue(atoms.dismiss(requestId))
@@ -55,6 +63,11 @@ export function QuestionDock({ waiting }: { waiting: ReadonlyArray<RequestPart> 
   const problem = settledProblem(answered) ?? settledProblem(dismissed)
   const stepTo = (next: number) => setShown({ ...shown, at: next })
 
+  const setDraft = (next: AnswerDraft) => {
+    setShown({ ...shown, held: true })
+    saveDraft(next)
+  }
+
   const submit = (event: FormEvent) => {
     event.preventDefault()
     const unanswered = replies.findIndex((given) => !isReply(given))
@@ -69,7 +82,11 @@ export function QuestionDock({ waiting }: { waiting: ReadonlyArray<RequestPart> 
     : waitedOn && "· The agent waits for your answer to another question"
 
   return (
-    <div data-slot="question-dock" className="-mb-px px-6 @max-md/chat:px-3">
+    <div
+      data-slot="question-dock"
+      data-answers={atoms.composerKey}
+      className="-mb-px px-6 @max-md/chat:px-3"
+    >
       <Collapsible
         open={shown.open}
         onOpenChange={(opens) => setShown({ ...shown, open: opens })}
@@ -133,16 +150,16 @@ export function QuestionDock({ waiting }: { waiting: ReadonlyArray<RequestPart> 
           data-flat
           className="group/request flex max-h-[max(38vh,18rem)] flex-col gap-2 overflow-y-auto px-3 pb-3 text-sm"
         >
-          <QuestionFields
-            key={at}
-            asked={asked}
-            header={asked.header}
-            chosen={chosen}
-            onChoose={(labels) =>
-              setDraft({ ...draft, chosen: withEntry(draft.chosen, at, labels) })
-            }
-          />
-          <form onSubmit={submit}>
+          <form onSubmit={submit} className="contents">
+            <QuestionFields
+              key={at}
+              asked={asked}
+              header={asked.header}
+              chosen={chosen}
+              onChoose={(labels) =>
+                setDraft({ ...draft, chosen: withEntry(draft.chosen, at, labels) })
+              }
+            />
             <ConfirmationActions>
               {asked.freeText && (
                 <OwnAnswer

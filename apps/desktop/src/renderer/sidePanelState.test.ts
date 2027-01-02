@@ -5,6 +5,7 @@ import {
   type Pane,
   paneId,
   selectPane,
+  showChat,
   shownPane,
   type SidePanelState,
   togglePanel,
@@ -45,4 +46,14 @@ it("starts on a New tab, and hides once its last tab closes", () => {
   const panel = togglePanel(closed)
   expect(shownPane(panel)).toEqual({ kind: "picker" })
   expect(closePane(panel, "picker")).toEqual(closed)
+})
+
+it("uncovers the chat by narrowing full-width Changes, and keeps the tab on show", () => {
+  const panel = opened({ kind: "changes", wide: true }, file("a"))
+
+  expect(shownPane(showChat(panel))).toEqual(file("a"))
+  expect(shownPane(showChat(selectPane(panel, "changes")))).toEqual({
+    kind: "changes",
+    wide: false,
+  })
 })

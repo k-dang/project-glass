@@ -2,6 +2,7 @@ import {
   ThreadContext,
   type ThreadMessageInput,
   type CapturedContext,
+  type EndedGlobalChatSession,
   type MessageInput,
   type ModelChoice,
   PullRequestContext,
@@ -25,6 +26,16 @@ import { showWhileSending, showWhileSendingQueued } from "./sentMessages"
 import { openWorkspaceAtom } from "./reviewsArea"
 
 export const globalChatOpenAtom = Atom.make(false).pipe(Atom.keepAlive)
+
+export type Showing = Data.TaggedEnum<{
+  Current: {}
+  EndedSessions: {}
+  EndedSession: { readonly session: EndedGlobalChatSession }
+}>
+
+export const Showing = Data.taggedEnum<Showing>()
+
+export const globalChatShowingAtom = Atom.make<Showing>(Showing.Current()).pipe(Atom.keepAlive)
 
 export const globalUnseenAtom = watchBackend((backend) => backend.WatchGlobalUnseen()).pipe(
   Atom.keepAlive,

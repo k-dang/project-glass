@@ -10,7 +10,8 @@ import { Button } from "@/components/ui/button"
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible"
 import { ConfirmationAction, ConfirmationActions } from "@/components/ui/confirmation"
 import { isAnswered, noAnswer, unanswered } from "./decisionAnswer"
-import { focusAnswer, OwnChoices, QuestionField } from "./DecisionQuestions"
+import { OwnChoices, QuestionField } from "./DecisionQuestions"
+import { focusAnswer } from "./focusAnswer"
 import { useOpenDecision } from "./leadDecisions"
 import { useDecisionAnswer } from "./leadQuestionReply"
 import { dockedRequestsAtom, minimisedAtom, selectedRequestAtom } from "./leadRequests"
@@ -237,7 +238,12 @@ export function LeadDock({ leadId }: { leadId: string }) {
           )}
         >
           {requests.map(({ key, thread, part }) => (
-            <div key={key} hidden={key !== current.key} className="flex min-h-0 flex-col">
+            <div
+              key={key}
+              data-answers={key}
+              hidden={key !== current.key}
+              className="flex min-h-0 flex-col"
+            >
               <div className="mb-2 flex shrink-0 items-center gap-2 text-xs text-muted-foreground">
                 <Link
                   to="/threads/$threadId"
@@ -253,7 +259,12 @@ export function LeadDock({ leadId }: { leadId: string }) {
             </div>
           ))}
           {asked.map(({ key, item }) => (
-            <div key={key} hidden={key !== current.key} className="flex min-h-0 flex-col">
+            <div
+              key={key}
+              data-answers={key}
+              hidden={key !== current.key}
+              className="flex min-h-0 flex-col"
+            >
               <LeadQuestionAsk item={item} />
             </div>
           ))}

@@ -10,20 +10,13 @@ import { Button } from "@/components/ui/button"
 import { InboxHeadingCount } from "./InboxCount"
 import { InboxDetail, InboxHeader } from "./InboxDetail"
 import { contextOf, ItemIcon, previewOf, titleOf, Waited } from "./inboxItem"
-import { type InboxResult, watchedInboxAtom } from "./inboxArea"
+import { type InboxResult, itemsOf, selectedInboxItemAtom, watchedInboxAtom } from "./inboxArea"
 import { ProblemAlert } from "./ProblemAlert"
 import { streamProblem } from "./problems"
-import { selectedKeyAtom } from "./selectedKey"
 import { useMinuteClock } from "./age"
 
-const itemsOf = (status: InboxResult) => (AsyncResult.isSuccess(status) ? status.value : [])
-
-const selectedItemAtom = selectedKeyAtom(
-  Atom.map(watchedInboxAtom, (status) => itemsOf(status).map(({ id }) => id)),
-)
-
 const openedAtom = Atom.make((get): ReadonlySet<string> => {
-  const selected = get(selectedItemAtom)
+  const selected = get(selectedInboxItemAtom)
   const opened = Option.getOrElse(get.self<ReadonlySet<string>>(), () => new Set<string>())
 
   return selected === null || opened.has(selected) ? opened : new Set([...opened, selected])
@@ -108,7 +101,7 @@ export function Inbox() {
   const now = useMinuteClock()
   const retry = useAtomRefresh(watchedInboxAtom)
   const items = itemsOf(status)
-  const [selectedKey, select] = useAtom(selectedItemAtom)
+  const [selectedKey, select] = useAtom(selectedInboxItemAtom)
   const index = items.findIndex(({ id }) => id === selectedKey)
   const selected = items[index] ?? null
   const opened = useAtomValue(openedAtom)
@@ -149,7 +142,7 @@ export function Inbox() {
           </InboxRows>
         </div>
       </div>
-      <article className="flex min-w-0 flex-1 flex-col">
+      <article data-answers={selected?.id} className="flex min-w-0 flex-1 flex-col">
         {selected !== null && (
           <>
             <InboxHeader item={selected} now={now}>

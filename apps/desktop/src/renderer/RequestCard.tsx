@@ -23,7 +23,7 @@ import {
 import { Label } from "@/components/ui/label"
 import { waitingLook } from "./standing"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { AnswerField } from "./AnswerField"
+import { AnswerField, submitWithEnter } from "./AnswerField"
 import { isReply, repliesIn, useAnswerDraft, withEntry } from "./answerDraft"
 import { useThreadAtoms } from "./thread"
 import { Problem } from "./Problem"
@@ -81,6 +81,7 @@ export function RequestCard(props: { part: RequestPart; flat?: boolean; classNam
   return (
     <div
       data-request-id={part.requestId}
+      data-answers={Predicate.isTagged(part, "PermissionRequest") ? part.requestId : undefined}
       data-flat={flat || undefined}
       data-waiting={part.status === "waiting" || undefined}
       className={cn(
@@ -142,6 +143,7 @@ function Permission(props: {
             />
             <ConfirmationActions>
               <ConfirmationAction
+                data-deny
                 variant="outline"
                 disabled={sending}
                 onClick={() =>
@@ -273,37 +275,45 @@ function Questions({ question }: { question: Question }) {
 
   return (
     <Confirmation aria-label={titleOf(question)} className={flatFrame}>
-      <div className="-m-1 flex min-h-0 flex-col gap-3 overflow-y-auto p-1">
-        {question.questions.map((asked, index) => (
-          <QuestionFields
-            key={index}
-            asked={asked}
-            header={besideAnswer ? null : asked.header}
-            chosen={chosen[index] ?? []}
-            onChoose={(labels) => update({ ...draft, chosen: withEntry(chosen, index, labels) })}
-          >
-            {!besideAnswer && ownAnswer(index)}
-          </QuestionFields>
-        ))}
-      </div>
-      <ConfirmationActions>
-        {besideAnswer && ownAnswer(0)}
-        {isAsync(question) && (
+      <form
+        className="contents"
+        onSubmit={(event) => {
+          event.preventDefault()
+          answer(AnswerQuestion.make({ answers: replies }))
+        }}
+      >
+        <div className="-m-1 flex min-h-0 flex-col gap-3 overflow-y-auto p-1">
+          {question.questions.map((asked, index) => (
+            <QuestionFields
+              key={index}
+              asked={asked}
+              header={besideAnswer ? null : asked.header}
+              chosen={chosen[index] ?? []}
+              onChoose={(labels) => update({ ...draft, chosen: withEntry(chosen, index, labels) })}
+            >
+              {!besideAnswer && ownAnswer(index)}
+            </QuestionFields>
+          ))}
+        </div>
+        <ConfirmationActions>
+          {besideAnswer && ownAnswer(0)}
+          {isAsync(question) && (
+            <ConfirmationAction
+              variant="ghost"
+              disabled={sending || dismissed.waiting}
+              onClick={() => dismiss()}
+            >
+              Dismiss
+            </ConfirmationAction>
+          )}
           <ConfirmationAction
-            variant="ghost"
-            disabled={sending || dismissed.waiting}
-            onClick={() => dismiss()}
+            type="submit"
+            disabled={sending || dismissed.waiting || !replies.every(isReply)}
           >
-            Dismiss
+            Answer
           </ConfirmationAction>
-        )}
-        <ConfirmationAction
-          disabled={sending || dismissed.waiting || !replies.every(isReply)}
-          onClick={() => answer(AnswerQuestion.make({ answers: replies }))}
-        >
-          Answer
-        </ConfirmationAction>
-      </ConfirmationActions>
+        </ConfirmationActions>
+      </form>
       {problem}
       <Problem problem={dismissProblem === null ? null : dismissProblem.detail} />
     </Confirmation>
@@ -364,6 +374,7 @@ export function QuestionFields(props: {
                 description,
                 <Checkbox
                   checked={props.chosen.includes(label)}
+                  onKeyDown={submitWithEnter}
                   onCheckedChange={(checked) =>
                     props.onChoose(
                       checked
@@ -383,7 +394,11 @@ export function QuestionFields(props: {
             onValueChange={(label) => props.onChoose([label])}
           >
             {asked.options.map(({ label, description }) =>
-              option(label, description, <RadioGroupItem value={label} />),
+              option(
+                label,
+                description,
+                <RadioGroupItem value={label} onKeyDown={submitWithEnter} />,
+              ),
             )}
           </RadioGroup>
         ))}

@@ -24,7 +24,7 @@ import { Button, buttonVariants } from "@/components/ui/button"
 import { Kbd } from "@/components/ui/kbd"
 import { Label } from "@/components/ui/label"
 import { RadioGroup, RadioGroupItem } from "@/components/ui/radio-group"
-import { AnswerField } from "./AnswerField"
+import { AnswerField, submitWithEnter } from "./AnswerField"
 import { useAnswerDraft, writtenAnswer } from "./answerDraft"
 import { threadColumn } from "./threadColumn"
 import { Backend, backendRuntime } from "./backend"
@@ -239,7 +239,7 @@ function AgentInputDetail({ item }: { item: AgentInput }) {
                   key={label}
                   className="flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2.5 font-normal transition-colors duration-150 ease-out hover:bg-muted/50 has-data-checked:border-info has-data-checked:bg-info/10"
                 >
-                  <RadioGroupItem value={label} className="mt-px" />
+                  <RadioGroupItem value={label} className="mt-px" onKeyDown={submitWithEnter} />
                   <span className="min-w-0 text-pretty wrap-anywhere">{label}</span>
                 </Label>
               ))}

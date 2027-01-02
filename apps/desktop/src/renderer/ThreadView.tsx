@@ -39,6 +39,7 @@ import {
   paneId,
   requestedPaneAtom,
   selectPane,
+  showChat,
   shownPane,
   type SidePanelState,
   togglePanel,
@@ -59,7 +60,13 @@ import {
 } from "./threadsArea"
 import { threadAtoms, ThreadAtomsContext, useActiveTranscriptAtom } from "./thread"
 import { SideChatPane, WaitingSideChats } from "./SideChatPane"
-import { closeSideChat, openSideChat, sideChatsAtom, waitsOnUser } from "./sideChats"
+import {
+  closeSideChat,
+  openSideChat,
+  shownSideChatAtom,
+  sideChatsAtom,
+  waitsOnUser,
+} from "./sideChats"
 import { addToUnsent } from "./composer"
 import { rememberPlace } from "./savedPlace"
 import { type Action, useActions } from "./actions"
@@ -202,7 +209,9 @@ const OpenThread = memo(function OpenThread(props: {
       if (requested === null) return
 
       requestPane(null)
-      setPanel((current) => openPane(current, requested))
+      setPanel((current) =>
+        requested === "chat" ? showChat(current) : openPane(current, requested),
+      )
     },
     { immediate: true },
   )
@@ -236,6 +245,15 @@ const OpenThread = memo(function OpenThread(props: {
   const sideChats = useAtomValue(sideChatsAtom(thread.id))
 
   useAtomSubscribe(sideChatsAtom(thread.id), () => registry.refresh(changes))
+
+  const shownSideChat = pane?.kind === "sideChat" ? pane.threadId : null
+  const setShownSideChat = useAtomSet(shownSideChatAtom(thread.id))
+
+  useEffect(() => {
+    setShownSideChat(shownSideChat)
+
+    return () => setShownSideChat(null)
+  }, [setShownSideChat, shownSideChat])
 
   const showSideChat = (threadId: string) => show({ kind: "sideChat", threadId })
 
@@ -536,7 +554,7 @@ const OpenThread = memo(function OpenThread(props: {
                       notices={
                         <WaitingSideChats
                           threadId={thread.id}
-                          shown={pane?.kind === "sideChat" ? pane.threadId : null}
+                          shown={shownSideChat}
                           onOpen={showSideChat}
                         />
                       }
