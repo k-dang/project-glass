@@ -92,7 +92,12 @@ import {
   LatestPullRequestListings,
   PullRequestListings,
 } from "./pullRequestList"
-import { Queue, QueueAddition, QueueError, QueuedPullRequest } from "./queue"
+import {
+  ReviewQueue,
+  ReviewQueueAddition,
+  ReviewQueueError,
+  QueuedPullRequest,
+} from "./reviewQueue"
 import { FileContents, GetFileContentsError, RepositoryFiles } from "./repository"
 import { ReviewDecision, SubmitReviewError } from "./review"
 import { Revision, RevisionSide, StaleRevision } from "./revision"
@@ -214,12 +219,12 @@ export class GlassRpcs extends RpcGroup.make(
     success: EngineSettings,
     error: SettingsError,
   }),
-  Rpc.make("GetQueueWork", {
+  Rpc.make("GetReviewQueueWork", {
     payload: { feature: EngineFeature },
     success: Schema.Boolean,
     error: SettingsError,
   }),
-  Rpc.make("SetQueueWork", {
+  Rpc.make("SetReviewQueueWork", {
     payload: { feature: EngineFeature, enabled: Schema.Boolean },
     error: SettingsError,
   }),
@@ -243,25 +248,25 @@ export class GlassRpcs extends RpcGroup.make(
     error: Schema.Union([SettingsError, ConnectionError]),
   }),
   Rpc.make("WatchPullRequests", { success: LatestPullRequestListings, stream: true }),
-  Rpc.make("WatchQueue", { success: Queue, error: QueueError, stream: true }),
-  Rpc.make("WatchQueueRefresh", {
-    success: Schema.NullOr(Schema.Union([QueueError, ConnectionError])),
+  Rpc.make("WatchReviewQueue", { success: ReviewQueue, error: ReviewQueueError, stream: true }),
+  Rpc.make("WatchReviewQueueRefresh", {
+    success: Schema.NullOr(Schema.Union([ReviewQueueError, ConnectionError])),
     stream: true,
   }),
-  Rpc.make("RefreshQueue", { error: Schema.Union([QueueError, ConnectionError]) }),
-  Rpc.make("AddToQueue", {
+  Rpc.make("RefreshReviewQueue", { error: Schema.Union([ReviewQueueError, ConnectionError]) }),
+  Rpc.make("AddToReviewQueue", {
     payload: { references: Schema.Array(PullRequestRef) },
-    success: QueueAddition,
-    error: Schema.Union([QueueError, ConnectionError]),
+    success: ReviewQueueAddition,
+    error: Schema.Union([ReviewQueueError, ConnectionError]),
   }),
-  Rpc.make("RemoveFromQueue", {
+  Rpc.make("RemoveFromReviewQueue", {
     payload: { reference: PullRequestRef },
     success: Schema.NullOr(QueuedPullRequest),
-    error: QueueError,
+    error: ReviewQueueError,
   }),
-  Rpc.make("RestoreToQueue", {
+  Rpc.make("RestoreToReviewQueue", {
     payload: { queued: QueuedPullRequest },
-    error: QueueError,
+    error: ReviewQueueError,
   }),
   Rpc.make("GetConnection", {
     success: GitHubConnection,

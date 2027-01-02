@@ -5,11 +5,11 @@ import { emptyCheckouts } from "../test/scriptedCheckouts"
 import { startFakeGitHub } from "../test/fakeGitHub"
 import { type FakePullRequest, type FakePullRequestState, VIEWER } from "../test/fakePullRequest"
 import { gateDeadline } from "../test/deadlines"
-import { type Backend, isolatedHome, restartableBackend, savedQueue } from "../test/harness"
+import { type Backend, isolatedHome, restartableBackend, savedReviewQueue } from "../test/harness"
 import { connectGlobalChat, toolText } from "../test/mcpClient"
 import { scriptedAgentRunners } from "../test/scriptedAgentRunners"
 import { until } from "../test/until"
-import { QueueWorkChange } from "./mcp/settingsTools"
+import { ReviewQueueWorkChange } from "./mcp/settingsTools"
 import { Deadlines } from "./ServerConfig"
 
 const answer = {
@@ -70,7 +70,7 @@ const fixture = Effect.fnUntraced(function* ({ queueTours = true } = {}) {
     Effect.updateService(Deadlines, (deadlines) => ({ ...deadlines, tourMs: deadline })),
   )
 
-  if (queueTours) yield* client.SetQueueWork({ feature: "tours", enabled: true })
+  if (queueTours) yield* client.SetReviewQueueWork({ feature: "tours", enabled: true })
 
   return {
     deadlineSet,
@@ -91,21 +91,21 @@ const idle: TourState = { tour: null, job: { status: "idle" } }
 const cancelled: TourState = { tour: null, job: { status: "cancelled" } }
 
 it.live(
-  "writes no Tour for the Queue until Tours are turned on, then only for open PRs added after",
+  "writes no Tour for the Review queue until Tours are turned on, then only for open PRs added after",
   () =>
     Effect.gen(function* () {
       const f = yield* fixture({ queueTours: false })
       yield* f.answer
       const before = f.seed("Greet")
-      yield* f.client.AddToQueue({ references: [ref(before)] })
+      yield* f.client.AddToReviewQueue({ references: [ref(before)] })
 
-      assert.isFalse(yield* f.client.GetQueueWork({ feature: "tours" }))
+      assert.isFalse(yield* f.client.GetReviewQueueWork({ feature: "tours" }))
       assert.deepStrictEqual(yield* tourState(f.client, before), idle)
 
-      yield* f.client.SetQueueWork({ feature: "tours", enabled: true })
+      yield* f.client.SetReviewQueueWork({ feature: "tours", enabled: true })
       const after = f.seed("Wave")
       const finished = [f.seed("Merged", "MERGED"), f.seed("Closed", "CLOSED")]
-      yield* f.client.AddToQueue({ references: [...finished, after].map(ref) })
+      yield* f.client.AddToReviewQueue({ references: [...finished, after].map(ref) })
 
       assert.isNotNull((yield* tourState(f.client, after, hasTour)).tour)
       assert.deepStrictEqual(yield* tourState(f.client, before), idle)
@@ -116,19 +116,19 @@ it.live(
     }),
 )
 
-it.live("turning Tours off cancels the Queue's Tours but not one the user started", () =>
+it.live("turning Tours off cancels the Review queue's Tours but not one the user started", () =>
   Effect.gen(function* () {
     const f = yield* fixture()
     const queued = ["Greet", "Wave", "Fibers"].map((title) => f.seed(title))
     const opened = f.seed("Opened")
-    yield* f.client.AddToQueue({ references: queued.map(ref) })
+    yield* f.client.AddToReviewQueue({ references: queued.map(ref) })
     yield* f.client.WriteTour({
       pullRequest: ref(opened),
       revision: (yield* f.client.LoadPullRequest({ pullRequest: ref(opened) })).revision,
     })
     yield* f.runners.ran(3)
 
-    yield* f.client.SetQueueWork({ feature: "tours", enabled: false })
+    yield* f.client.SetReviewQueueWork({ feature: "tours", enabled: false })
 
     for (const pr of queued) assert.deepStrictEqual(yield* tourState(f.client, pr), cancelled)
 
@@ -138,31 +138,33 @@ it.live("turning Tours off cancels the Queue's Tours but not one the user starte
   }),
 )
 
-it.live("the Global chat turning Tours off for the Queue cancels the ones being written", () =>
-  Effect.gen(function* () {
-    const f = yield* fixture()
-    const { call } = yield* f.globalChat
-    const queued = f.seed("Greet")
-    yield* f.client.AddToQueue({ references: [ref(queued)] })
-    yield* f.runners.ran(1)
+it.live(
+  "the Global chat turning Tours off for the Review queue cancels the ones being written",
+  () =>
+    Effect.gen(function* () {
+      const f = yield* fixture()
+      const { call } = yield* f.globalChat
+      const queued = f.seed("Greet")
+      yield* f.client.AddToReviewQueue({ references: [ref(queued)] })
+      yield* f.runners.ran(1)
 
-    const result = yield* call("change_setting", {
-      change: QueueWorkChange.make({ feature: "tours", enabled: false }),
-    })
+      const result = yield* call("change_setting", {
+        change: ReviewQueueWorkChange.make({ feature: "tours", enabled: false }),
+      })
 
-    assert.isFalse(result.isError, toolText(result))
-    assert.isFalse(yield* f.client.GetQueueWork({ feature: "tours" }))
-    assert.deepStrictEqual(yield* tourState(f.client, queued), cancelled)
-  }),
+      assert.isFalse(result.isError, toolText(result))
+      assert.isFalse(yield* f.client.GetReviewQueueWork({ feature: "tours" }))
+      assert.deepStrictEqual(yield* tourState(f.client, queued), cancelled)
+    }),
 )
 
 it.live(
-  "writes the Queue's Tours two at a time, starting a waiting Tour's timeout only once a slot is free",
+  "writes the Review queue's Tours two at a time, starting a waiting Tour's timeout only once a slot is free",
   () =>
     Effect.gen(function* () {
       const f = yield* fixture()
       const prs = ["Greet", "Wave", "Fibers"].map((title) => f.seed(title))
-      yield* f.client.AddToQueue({ references: prs.map(ref) })
+      yield* f.client.AddToReviewQueue({ references: prs.map(ref) })
 
       yield* f.runners.ran(2)
       const states = yield* Effect.forEach(prs, (pr) => tourState(f.client, pr))
@@ -194,15 +196,15 @@ it.live(
     }),
 )
 
-it.live("cancels the Tour of a PR leaving the Queue and starts the next one waiting", () =>
+it.live("cancels the Tour of a PR leaving the Review queue and starts the next one waiting", () =>
   Effect.gen(function* () {
     const f = yield* fixture()
     const [removed, reviewed, next] = ["Greet", "Wave", "Fibers"].map((title) => f.seed(title))
-    yield* f.client.AddToQueue({ references: [ref(removed!), ref(reviewed!), ref(next!)] })
+    yield* f.client.AddToReviewQueue({ references: [ref(removed!), ref(reviewed!), ref(next!)] })
     yield* f.runners.ran(2)
     assert.isTrue(f.runners.runs.some(({ task }) => task.prompt.includes(removed!.title)))
 
-    yield* f.client.RemoveFromQueue({ reference: ref(removed!) })
+    yield* f.client.RemoveFromReviewQueue({ reference: ref(removed!) })
     assert.deepStrictEqual(yield* tourState(f.client, removed!), cancelled)
     yield* f.runners.interrupted(1)
     yield* f.runners.ran(3)
@@ -228,22 +230,22 @@ it.live(
       const f = yield* fixture()
       yield* f.answer
       const written = f.seed("Greet")
-      yield* f.client.AddToQueue({ references: [ref(written)] })
+      yield* f.client.AddToReviewQueue({ references: [ref(written)] })
       const before = yield* tourState(f.client, written, hasTour)
 
       written.push({ head: { sha: "h-pushed", files: { "greet.ts": "hello again" } } })
-      yield* f.client.RefreshQueue()
-      assert.strictEqual((yield* savedQueue(f.client))[0]?.revision?.head, written.head.sha)
+      yield* f.client.RefreshReviewQueue()
+      assert.strictEqual((yield* savedReviewQueue(f.client))[0]?.revision?.head, written.head.sha)
 
       yield* f.runners.configure({ reply: "hold" })
       const interrupted = f.seed("Wave")
-      yield* f.client.AddToQueue({ references: [ref(interrupted)] })
+      yield* f.client.AddToReviewQueue({ references: [ref(interrupted)] })
       yield* f.runners.ran(2)
 
       yield* f.runners.configure({ reply: { answer } })
       const client = yield* f.restart
       const added = f.seed("Fibers")
-      yield* client.AddToQueue({ references: [ref(added)] })
+      yield* client.AddToReviewQueue({ references: [ref(added)] })
 
       assert.isNotNull((yield* tourState(client, added, hasTour)).tour)
       assert.deepStrictEqual(yield* tourState(client, interrupted), {

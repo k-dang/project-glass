@@ -83,7 +83,7 @@ const mount = (
         seed: seedPullRequests(states),
         setup: (client) =>
           Effect.gen(function* () {
-            yield* client.AddToQueue({ references: queued.map(({ ref }) => ref) })
+            yield* client.AddToReviewQueue({ references: queued.map(({ ref }) => ref) })
 
             for (const pr of openedSinceQueued) yield* client.RecordActivity(openedActivity(pr))
           }),
@@ -104,26 +104,27 @@ afterEach(() => {
 })
 
 const openQueue = async (user: ReturnType<typeof userEvent.setup>) => {
-  await user.click(await screen.findByRole("tab", { name: /^Queue/ }))
+  await user.click(await screen.findByRole("tab", { name: /^Review queue/ }))
 
-  return screen.findByRole("tabpanel", { name: /^Queue/ })
+  return screen.findByRole("tabpanel", { name: /^Review queue/ })
 }
 
-const field = () => screen.getByRole<HTMLInputElement>("textbox", { name: "Add to the Queue" })
+const field = () =>
+  screen.getByRole<HTMLInputElement>("textbox", { name: "Add to the Review queue" })
 
-const note = () => screen.getByRole("status", { name: "Queue field status" })
+const note = () => screen.getByRole("status", { name: "Review queue field status" })
 
 const rows = (panel: HTMLElement) =>
-  within(within(panel).getByRole("list", { name: "Queue" }))
+  within(within(panel).getByRole("list", { name: "Review queue" }))
     .getAllByRole("button", { name: /world|fibers/ })
     .map((row) => row.textContent)
 
 it("queues every PR in a paste at once, and reports duplicates and problems", async () => {
   const { user } = mount([])
-  const tab = await screen.findByRole("tab", { name: /^Queue/ })
-  expect(tab.textContent).toBe("Queue")
+  const tab = await screen.findByRole("tab", { name: /^Review queue/ })
+  expect(tab.textContent).toBe("Review queue")
   const panel = await openQueue(user)
-  await within(panel).findByText("Your Queue is empty")
+  await within(panel).findByText("Your Review queue is empty")
 
   await user.click(field())
   await user.paste(`Could you look at ${greet.url} and mona/elsewhere#7 today?`)
@@ -135,7 +136,7 @@ it("queues every PR in a paste at once, and reports duplicates and problems", as
       expect.stringMatching(/Wave at the worldelsewhere#7/),
     ]),
   )
-  expect(tab.textContent).toBe("Queue2")
+  expect(tab.textContent).toBe("Review queue2")
 
   await user.paste(`OCTO-ORG/Glass#42 and ${fibers.url}`)
   await waitFor(() => expect(note().textContent).toBe("1 already queued"))
@@ -163,7 +164,7 @@ it("marks unopened and finished PRs, and Undo puts a removed PR back in its plac
     openedSinceQueued: [greet, fibers],
   })
 
-  const panel = await screen.findByRole("tabpanel", { name: /^Queue/ })
+  const panel = await screen.findByRole("tabpanel", { name: /^Review queue/ })
   await within(panel).findByRole("button", { name: /Greet the world/ })
   expect(rows(panel)).toEqual([
     expect.not.stringMatching(/Not opened|Merged|Closed/),
@@ -171,7 +172,9 @@ it("marks unopened and finished PRs, and Undo puts a removed PR back in its plac
     expect.stringMatching(/^(?!.*Not opened).*Speed up fibers.*Closed/),
   ])
 
-  await user.click(screen.getByRole("button", { name: "Remove mona/elsewhere#7 from the Queue" }))
+  await user.click(
+    screen.getByRole("button", { name: "Remove mona/elsewhere#7 from the Review queue" }),
+  )
   await waitFor(() => expect(rows(panel)).toHaveLength(2))
   await user.click(await screen.findByRole("button", { name: "Undo" }))
   await waitFor(() =>
@@ -223,7 +226,7 @@ it("shows where each queued PR's Tour stands as it changes", async () => {
     handlers: { WatchTour: ({ pullRequest }) => states.get(referenceKey(pullRequest))! },
   })
 
-  const panel = await screen.findByRole("tabpanel", { name: /^Queue/ })
+  const panel = await screen.findByRole("tabpanel", { name: /^Review queue/ })
 
   const row = async (name: RegExp) =>
     expect(await within(panel).findByRole("button", { name })).toBeTruthy()
@@ -244,19 +247,19 @@ it("shows where each queued PR's Tour stands as it changes", async () => {
   await row(/Tour ready Greet the world/)
 })
 
-const bar = () => screen.getByRole("region", { name: "Queue" })
+const bar = () => screen.getByRole("region", { name: "Review queue" })
 
 const showing = (title: string) =>
   screen.findByRole("heading", { level: 1, name: new RegExp(`^${title} #`) })
 
-it("steps through the Queue with ⌘] and ⌘}, and Back to PRs returns to the Queue tab", async () => {
+it("steps through the Review queue with ⌘] and ⌘}, and Back to PRs returns to the Review queue tab", async () => {
   window.history.replaceState(null, "", "#/reviews?list=queue")
   const { user } = mount([greet, wave, fibers])
 
   await user.click(await screen.findByRole("button", { name: /Wave at the world/ }))
   await showing("Wave at the world")
   expect(bar().textContent).toContain("2 of 3")
-  const dots = within(bar()).getByRole("list", { name: "Queue order" })
+  const dots = within(bar()).getByRole("list", { name: "Review queue order" })
 
   expect(
     within(dots)
@@ -295,13 +298,13 @@ it("steps through the Queue with ⌘] and ⌘}, and Back to PRs returns to the Q
   expect(within(bar()).queryByRole("button", { name: "Next PR" })).toBeNull()
 
   await user.click(within(bar()).getByRole("button", { name: /^Remove/ }))
-  await waitFor(() => expect(screen.queryByRole("region", { name: "Queue" })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Review queue" })).toBeNull())
   await showing("Speed up fibers")
 
   await user.click(screen.getByRole("button", { name: "Back to PRs" }))
-  const tab = await screen.findByRole("tab", { name: /^Queue/ })
+  const tab = await screen.findByRole("tab", { name: /^Review queue/ })
   expect(tab.getAttribute("aria-selected")).toBe("true")
-  await screen.findByText("Your Queue is empty")
+  await screen.findByText("Your Review queue is empty")
 })
 
 it("loads the next queued PR while the user reviews one, keeps it however long that takes, and records it opened only once shown", async () => {
@@ -336,40 +339,43 @@ it("loads the next queued PR while the user reviews one, keeps it however long t
   )
 })
 
-it.each(["Queue", "Review"])("keeps the next PR when the %s arrives first", async (first) => {
-  window.history.replaceState(null, "", "#/reviews?list=queue")
-  const submissions: Array<HeldCall<"SubmitReview">> = []
+it.each(["Review queue", "Review"])(
+  "keeps the next PR when the %s arrives first",
+  async (first) => {
+    window.history.replaceState(null, "", "#/reviews?list=queue")
+    const submissions: Array<HeldCall<"SubmitReview">> = []
 
-  const { user, call } = mount([greet, wave, fibers], {
-    handlers: { SubmitReview: hold(submissions) },
-  })
+    const { user, call } = mount([greet, wave, fibers], {
+      handlers: { SubmitReview: hold(submissions) },
+    })
 
-  await user.click(await screen.findByRole("button", { name: /Wave at the world/ }))
-  await showing("Wave at the world")
-  const queueBar = bar()
+    await user.click(await screen.findByRole("button", { name: /Wave at the world/ }))
+    await showing("Wave at the world")
+    const queueBar = bar()
 
-  await user.type(await openReview(user), "Looks good")
-  await user.click(screen.getByRole("button", { name: /^Submit Review/ }))
-  const submission = await next(submissions)
+    await user.type(await openReview(user), "Looks good")
+    await user.click(screen.getByRole("button", { name: /^Submit Review/ }))
+    const submission = await next(submissions)
 
-  const remove = () => call((client) => client.RemoveFromQueue({ reference: wave.ref }))
+    const remove = () => call((client) => client.RemoveFromReviewQueue({ reference: wave.ref }))
 
-  if (first === "Queue") {
-    const removed = waitForElementToBeRemoved(queueBar)
+    if (first === "Review queue") {
+      const removed = waitForElementToBeRemoved(queueBar)
 
-    await remove()
-    await removed
-    submission.answer(Effect.void)
-  } else {
-    submission.answer(Effect.void)
-    await findToast("Review submitted")
-    await remove()
-  }
+      await remove()
+      await removed
+      submission.answer(Effect.void)
+    } else {
+      submission.answer(Effect.void)
+      await findToast("Review submitted")
+      await remove()
+    }
 
-  await waitFor(() => expect(bar().textContent).toContain("Reviewed · out of the Queue"))
-  await user.click(within(bar()).getByRole("button", { name: "Next PR" }))
-  await showing("Speed up fibers")
-})
+    await waitFor(() => expect(bar().textContent).toContain("Reviewed · out of the Review queue"))
+    await user.click(within(bar()).getByRole("button", { name: "Next PR" }))
+    await showing("Speed up fibers")
+  },
+)
 
 it("keeps the bar while a reviewed PR stays open, offering the next one, until the user leaves it", async () => {
   window.history.replaceState(null, "", "#/reviews?list=queue")
@@ -379,30 +385,30 @@ it("keeps the bar while a reviewed PR stays open, offering the next one, until t
   await showing("Greet the world")
   await user.type(await openReview(user), "Looks good")
   await user.click(screen.getByRole("button", { name: /^Submit Review/ }))
-  await waitFor(() => expect(bar().textContent).toContain("Reviewed · out of the Queue"))
+  await waitFor(() => expect(bar().textContent).toContain("Reviewed · out of the Review queue"))
 
   await user.click(screen.getByRole("link", { name: "Settings" }))
   await user.click(screen.getByRole("link", { name: "Reviews" }))
   await showing("Greet the world")
-  expect(bar().textContent).toContain("Reviewed · out of the Queue")
+  expect(bar().textContent).toContain("Reviewed · out of the Review queue")
 
   await user.click(within(bar()).getByRole("button", { name: "Next PR" }))
   await showing("Wave at the world")
   expect(bar().textContent).toContain("1 of 1")
   await user.click(within(bar()).getByRole("button", { name: /^Remove/ }))
-  await waitFor(() => expect(screen.queryByRole("region", { name: "Queue" })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Review queue" })).toBeNull())
 
   await user.click(screen.getByRole("button", { name: "Back to PRs" }))
-  await user.click(await screen.findByRole("textbox", { name: "Add to the Queue" }))
+  await user.click(await screen.findByRole("textbox", { name: "Add to the Review queue" }))
   await user.paste(greet.url)
   await user.click(await screen.findByRole("button", { name: /Greet the world/ }))
   await showing("Greet the world")
   expect(bar().textContent).toContain("1 of 1")
   await user.click(within(bar()).getByRole("button", { name: /^Remove/ }))
-  await waitFor(() => expect(screen.queryByRole("region", { name: "Queue" })).toBeNull())
+  await waitFor(() => expect(screen.queryByRole("region", { name: "Review queue" })).toBeNull())
 })
 
-it("adds PRs to the Queue from the bar without leaving the PR under review", async () => {
+it("adds PRs to the Review queue from the bar without leaving the PR under review", async () => {
   window.history.replaceState(null, "", "#/reviews?list=queue")
   const { user } = mount([greet])
 
@@ -411,19 +417,19 @@ it("adds PRs to the Queue from the bar without leaving the PR under review", asy
   expect(bar().textContent).toContain("1 of 1")
 
   await user.click(within(bar()).getByRole("button", { name: "Add" }))
-  await user.click(await screen.findByRole("textbox", { name: "Add to the Queue" }))
+  await user.click(await screen.findByRole("textbox", { name: "Add to the Review queue" }))
   await user.paste(greet.url)
   await waitFor(() => expect(note().textContent).toBe("Already queued"))
 
   await user.paste(`${wave.url} ${fibers.url}`)
   await waitFor(() => expect(bar().textContent).toContain("1 of 3"))
   await waitFor(() =>
-    expect(screen.queryByRole("textbox", { name: "Add to the Queue" })).toBeNull(),
+    expect(screen.queryByRole("textbox", { name: "Add to the Review queue" })).toBeNull(),
   )
   await showing("Greet the world")
 })
 
-it("offers the open PR's Queue actions in the Command menu, and drops them after leaving", async () => {
+it("offers the open PR's Review queue actions in the Command menu, and drops them after leaving", async () => {
   window.history.replaceState(null, "", "#/reviews?list=queue")
   const { user } = mount([greet, wave, fibers])
 
@@ -432,13 +438,13 @@ it("offers the open PR's Queue actions in the Command menu, and drops them after
   await user.keyboard("{Control>}k{/Control}")
   const menu = await screen.findByRole("dialog", { name: "Command menu" })
   expect(
-    within(menu).getByRole("option", { name: /Remove from Queue & open the next PR/ }),
+    within(menu).getByRole("option", { name: /Remove from Review queue & open the next PR/ }),
   ).toBeTruthy()
   await user.keyboard("next queued{Enter}")
   await showing("Speed up fibers")
 
   await user.click(screen.getByRole("button", { name: "Back to PRs" }))
-  await screen.findByRole("tab", { name: /^Queue/ })
+  await screen.findByRole("tab", { name: /^Review queue/ })
   await user.keyboard("{Control>}k{/Control}")
   const list = await screen.findByRole("dialog", { name: "Command menu" })
   expect(within(list).queryByRole("option", { name: /Next queued PR/ })).toBeNull()
@@ -463,12 +469,12 @@ it("queues PRs pasted into the Command menu in any area: Mod Enter for one, Ente
   const added = within(await findToast("Queued effect-ts/effect#9"))
   expect(added.getByText("1 already queued")).toBeTruthy()
 
-  await user.click(added.getByRole("button", { name: "View Queue" }))
-  const panel = await screen.findByRole("tabpanel", { name: /^Queue/ })
+  await user.click(added.getByRole("button", { name: "View Review queue" }))
+  const panel = await screen.findByRole("tabpanel", { name: /^Review queue/ })
   await waitFor(() => expect(rows(panel)).toHaveLength(3))
 })
 
-it("opens the PR last added to the Queue with Enter in an empty Command menu", async () => {
+it("opens the PR last added to the Review queue with Enter in an empty Command menu", async () => {
   const { user } = mount([greet])
   const panel = await openQueue(user)
 

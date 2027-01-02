@@ -68,20 +68,20 @@ const prs = Command.make(
   }),
 ).pipe(Command.withDescription("List pull requests across followed repositories."))
 
-const queue = Command.make(
-  "queue",
+const reviewQueue = Command.make(
+  "review-queue",
   {},
   Effect.fnUntraced(function* () {
     const client = yield* connect
-    const queued = yield* first(client.WatchQueue())
+    const queued = yield* first(client.WatchReviewQueue())
     yield* print(queued, (list) =>
       rows(
         list.map(({ pullRequest }) => prLine(pullRequest)),
-        "The Queue is empty.",
+        "The Review queue is empty.",
       ),
     )
   }),
-).pipe(Command.withDescription("List pull requests in the Queue."))
+).pipe(Command.withDescription("List pull requests in the Review queue."))
 
 const todosCommand = Command.make(
   "todos",
@@ -134,7 +134,7 @@ export const glass = Command.make("glass").pipe(
     inbox,
     prs,
     prCommand,
-    queue,
+    reviewQueue,
     todosCommand,
     activity,
     threadCommand,

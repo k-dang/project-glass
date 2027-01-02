@@ -28,7 +28,7 @@ State stays on the machine it was made on; Glass does not sync between machines.
 Agent reviews, Asks, and Tours stay on this device, and no words reach GitHub under Kevin's name until he has read them.
 A Suggested draft becomes a Draft only when he adds it, and an Agent review never approves or requests changes.
 Publishing for him without a read waits until it carries a plain mark that his bot wrote it and a way to review what it sent; until then it is refused.
-Inside Glass, automation is welcome when he switches it on and can stop it, such as Agent reviews for the Queue, or auto-merge he queued.
+Inside Glass, automation is welcome when he switches it on and can stop it, such as Agent reviews for the Review queue, or auto-merge he queued.
 An agent never asks the user less than the agent that started it does, except when that agent is on auto and starts one in a Sandbox, or is a Lead and starts pi, and the user can take back anything an agent drives.
 A small fix the user makes by hand, on a line in a Thread's Changes or a PR workspace, is welcome rather than routed through an agent Turn; Glass is not a code editor, and editing stops at small fixes where he reads.
 
@@ -57,7 +57,7 @@ Tests replay recordings of the real harnesses, wait on events rather than time, 
 
 ### Fast enough to stay in
 
-Opening a PR, a Thread, or the next Queue item feels instant, because Glass loads it on hover or before it is needed.
+Opening a PR, a Thread, or the next Review queue item feels instant, because Glass loads it on hover or before it is needed.
 A slow path is a bug: Glass measures its own memory and CPU and fixes regressions at the cause.
 
 ### Scope

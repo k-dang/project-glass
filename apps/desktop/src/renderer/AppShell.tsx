@@ -138,7 +138,7 @@ export function AppShell() {
 
   const toggleChatting = () => setChatting((open) => !open)
 
-  const viewQueue = () =>
+  const viewReviewQueue = () =>
     void navigate({ to: "/reviews", search: { ...registry.get(listSearchAtom), list: "queue" } })
 
   useActions([
@@ -151,12 +151,12 @@ export function AppShell() {
       run: () => void navigate(link),
     })),
     {
-      id: "go-to-queue",
-      title: "Queue",
+      id: "go-to-review-queue",
+      title: "Review queue",
       group: "Go to",
       icon: ListOrdered,
       keywords: ["reviews"],
-      run: viewQueue,
+      run: viewReviewQueue,
     },
     {
       id: "new-thread",
@@ -199,7 +199,7 @@ export function AppShell() {
           void navigate({ to: "/threads/$threadId", params: { threadId } })
         }
         onStartThread={startThread}
-        onViewQueue={viewQueue}
+        onViewReviewQueue={viewReviewQueue}
       />
       <DiscardDialog />
       <ShortcutsDialog />

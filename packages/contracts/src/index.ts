@@ -66,7 +66,7 @@ export * from "./update"
 
 export * from "./pullRequestUrl"
 
-export * from "./queue"
+export * from "./reviewQueue"
 
 export * from "./highlight"
 

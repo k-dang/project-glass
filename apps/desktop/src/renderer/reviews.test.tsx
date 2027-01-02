@@ -22,7 +22,7 @@ import {
   reloadPullRequest,
   targetAtom,
 } from "./reviewsArea"
-import { refreshQueueAtom, savedQueueAtom, watchedQueueAtom } from "./queue"
+import { refreshReviewQueueAtom, savedReviewQueueAtom, watchedReviewQueueAtom } from "./reviewQueue"
 import { backendReachableAtom } from "./backend"
 import { eventually } from "../../test/eventually"
 import { openReview } from "../../test/finishReview"
@@ -658,35 +658,37 @@ it("resumes watching a visible workspace without replacing its Revision and Draf
   expect(refreshes).toHaveLength(0)
 })
 
-it("keeps saved Queue updates separate from visible refreshes across reconnects", async () => {
+it("keeps saved Review queue updates separate from visible refreshes across reconnects", async () => {
   const saved: unknown[] = []
   const active: unknown[] = []
-  const refreshes: Array<HeldCall<"RefreshQueue">> = []
+  const refreshes: Array<HeldCall<"RefreshReviewQueue">> = []
 
   const registry = testRegistry(
     backend({
       handlers: {
-        WatchQueue: recordingStream(saved),
-        WatchQueueRefresh: recordingStream(active),
-        RefreshQueue: hold(refreshes),
+        WatchReviewQueue: recordingStream(saved),
+        WatchReviewQueueRefresh: recordingStream(active),
+        RefreshReviewQueue: hold(refreshes),
       },
     }),
   )
 
-  const passive = registry.mount(savedQueueAtom)
+  const passive = registry.mount(savedReviewQueueAtom)
   await next(saved)
   expect(active).toHaveLength(0)
-  const stop = registry.mount(watchedQueueAtom)
+  const stop = registry.mount(watchedReviewQueueAtom)
   await next(active)
   window.dispatchEvent(new Event("focus"))
   const refresh = await next(refreshes)
   const transient = Atom.make(0)
   registry.get(transient)
   await eventually(() => expect(registry.getNodes().has(transient)).toBe(false))
-  expect(registry.get(refreshQueueAtom).waiting).toBe(true)
+  expect(registry.get(refreshReviewQueueAtom).waiting).toBe(true)
   window.dispatchEvent(new Event("focus"))
   refresh.proceed()
-  await eventually(() => expect(AsyncResult.isSuccess(registry.get(refreshQueueAtom))).toBe(true))
+  await eventually(() =>
+    expect(AsyncResult.isSuccess(registry.get(refreshReviewQueueAtom))).toBe(true),
+  )
   setDocumentVisible(false)
   registry.set(backendReachableAtom, false)
   registry.set(backendReachableAtom, true)
@@ -1223,11 +1225,11 @@ it("waits for the discard choice before reloading unsaved Drafts and unlocks the
   expect(screen.getByText("Private feedback")).toBeTruthy()
 })
 
-it("keeps the list arrangement when passing through the Queue without offering to rearrange it", async () => {
+it("keeps the list arrangement when passing through the Review queue without offering to rearrange it", async () => {
   const { user } = mount()
   const byRepository = { name: "By repository" }
   await user.click(await screen.findByRole("button", byRepository))
-  await user.click(screen.getByRole("tab", { name: /^Queue/ }))
+  await user.click(screen.getByRole("tab", { name: /^Review queue/ }))
   expect(screen.queryByRole("button", byRepository)).toBeNull()
   await user.click(screen.getByRole("tab", { name: "My PRs" }))
   expect((await screen.findByRole("button", byRepository)).getAttribute("aria-pressed")).toBe(
@@ -1235,7 +1237,7 @@ it("keeps the list arrangement when passing through the Queue without offering t
   )
 })
 
-it("starts on the Queue, switches between the PR lists, opens a PR from each, and Back to PRs returns to its list", async () => {
+it("starts on the Review queue, switches between the PR lists, opens a PR from each, and Back to PRs returns to its list", async () => {
   const opens: Array<{ pullRequest: PullRequestRef }> = []
   const subscriptions: Array<void> = []
 
@@ -1250,7 +1252,7 @@ it("starts on the Queue, switches between the PR lists, opens a PR from each, an
 
   const tabs = await screen.findAllByRole("tab")
   expect(tabs.map((tab) => [tab.textContent, tab.getAttribute("aria-selected")])).toEqual([
-    ["Queue", "true"],
+    ["Review queue", "true"],
     ["Needs review", "false"],
     ["My PRs", "false"],
     ["Reviewing", "false"],

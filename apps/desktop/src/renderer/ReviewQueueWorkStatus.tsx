@@ -106,7 +106,7 @@ function StatusIcon(props: { status: WorkStatus | null }) {
   )
 }
 
-export function QueueWorkStatus(props: { queued: QueuedPullRequest }) {
+export function ReviewQueueWorkStatus(props: { queued: QueuedPullRequest }) {
   const { pullRequest, revision } = props.queued
   const tour = Option.getOrNull(AsyncResult.value(useAtomValue(tourStates(pullRequest.ref))))
 

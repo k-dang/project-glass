@@ -151,7 +151,7 @@ Code: [`leadQuestions.ts`](../apps/server/src/leadQuestions.ts), [`leadQuestion.
 The host checks a review as the agent hands it in and says what doesn't fit, so the agent can fix it within its Turn. A
 Turn that ends without an accepted review fails it.
 
-Each PR has one Tour job and one Agent review job. A job waits for a slot when the Queue asks for it and runs at once when
+Each PR has one Tour job and one Agent review job. A job waits for a slot when the Review queue asks for it and runs at once when
 you do. It ends finished, failed or cancelled, or interrupted if Glass quit first, and you can start it again.
 
 Code: [`pullRequestJobs.ts`](../apps/server/src/pullRequestJobs.ts), [`AgentReviews.ts`](../apps/server/src/AgentReviews.ts),

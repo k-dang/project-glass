@@ -14,9 +14,9 @@ export class QueuedPullRequest extends Schema.Class<QueuedPullRequest>("QueuedPu
   problem: Schema.NullOr(GitHubUnavailable),
 }) {}
 
-export const Queue = Schema.Array(QueuedPullRequest)
+export const ReviewQueue = Schema.Array(QueuedPullRequest)
 
-export const canRunQueueWork = <
+export const canRunReviewQueueWork = <
   Row extends {
     readonly state: typeof PullRequestState.Type
     readonly revision: Revision | null
@@ -27,14 +27,14 @@ export const canRunQueueWork = <
 ): row is Row & { readonly revision: Revision; readonly problem: null } =>
   row.problem === null && row.revision !== null && row.state !== "closed" && row.state !== "merged"
 
-export type Queue = typeof Queue.Type
+export type ReviewQueue = typeof ReviewQueue.Type
 
-export class QueueAddition extends Schema.Class<QueueAddition>("QueueAddition")({
+export class ReviewQueueAddition extends Schema.Class<ReviewQueueAddition>("ReviewQueueAddition")({
   added: Schema.Array(PullRequestRef),
   alreadyQueued: Schema.Array(PullRequestRef),
   notFound: Schema.Array(PullRequestRef),
 }) {}
 
-export class QueueError extends Schema.TaggedError<QueueError>()("QueueError", {
+export class ReviewQueueError extends Schema.TaggedError<ReviewQueueError>()("ReviewQueueError", {
   message: Schema.String,
 }) {}

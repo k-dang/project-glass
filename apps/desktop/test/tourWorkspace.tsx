@@ -189,10 +189,10 @@ const tourJob = (client: Client, pullRequest: PullRequestRef, status: TourState[
 
 const queuedBehind = (others: ReadonlyArray<PullRequestRef>, client: Client) =>
   Effect.gen(function* () {
-    yield* client.SetQueueWork({ feature: "tours", enabled: true })
-    yield* client.AddToQueue({ references: others })
+    yield* client.SetReviewQueueWork({ feature: "tours", enabled: true })
+    yield* client.AddToReviewQueue({ references: others })
     yield* Effect.forEach(others, (other) => tourJob(client, other, "writing"))
-    yield* client.AddToQueue({ references: [pullRequestRef] })
+    yield* client.AddToReviewQueue({ references: [pullRequestRef] })
     yield* tourJob(client, pullRequestRef, "waiting")
   })
 

@@ -9,19 +9,19 @@ import { type ReactNode, useContext, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { useActions } from "./actions"
-import { removeFromQueue, reviewedOutAtom, savedQueueAtom } from "./queue"
-import { QueueField } from "./QueueTab"
+import { removeFromReviewQueue, reviewedOutAtom, savedReviewQueueAtom } from "./reviewQueue"
+import { ReviewQueueField } from "./ReviewQueueTab"
 import { listSearchAtom, openWorkspaceAtom, preloadAtom, targetAtom } from "./reviewsArea"
 import { agentReviewStates } from "./useAgentReview"
 import { tourStates } from "./useTour"
 
-export function QueueBar(props: {
+export function ReviewQueueBar(props: {
   current: PullRequestRef
   onOpen: (pullRequest: PullRequestRef) => void
 }) {
   const registry = useContext(RegistryContext)
   const navigate = useNavigate()
-  const entries = Option.getOrElse(AsyncResult.value(useAtomValue(savedQueueAtom)), () => [])
+  const entries = Option.getOrElse(AsyncResult.value(useAtomValue(savedReviewQueueAtom)), () => [])
   const reviewedOut = useAtomValue(reviewedOutAtom)
   const key = referenceKey(props.current)
   const position = entries.findIndex((queued) => referenceKey(queued.pullRequest.ref) === key)
@@ -52,13 +52,14 @@ export function QueueBar(props: {
       if (stayedToKeepUnsavedWork) return
     }
 
-    await removeFromQueue(registry, current)
+    await removeFromReviewQueue(registry, current)
   }
 
   useActions([
     queued && {
-      id: "remove-from-queue",
-      title: next === null ? "Remove from Queue" : "Remove from Queue & open the next PR",
+      id: "remove-from-review-queue",
+      title:
+        next === null ? "Remove from Review queue" : "Remove from Review queue & open the next PR",
       group: "Pull request",
       icon: ListChecks,
       shortcut: { key: "]", mod: true },
@@ -78,7 +79,7 @@ export function QueueBar(props: {
     return (
       <Strip>
         <ol
-          aria-label="Queue order"
+          aria-label="Review queue order"
           className="flex min-w-0 items-center gap-1 overflow-hidden p-1"
         >
           {entries.map((entry, index) => (
@@ -104,7 +105,7 @@ export function QueueBar(props: {
         </span>
         {preload}
         <div className="ml-auto flex items-center gap-2">
-          <AddToQueue />
+          <AddToReviewQueue />
           <Button
             variant="ghost"
             size="sm"
@@ -112,7 +113,7 @@ export function QueueBar(props: {
             aria-keyshortcuts="Meta+] Control+]"
             onClick={() => void removeThenNext()}
           >
-            {next === null ? "Remove from queue" : "Remove & next"}
+            {next === null ? "Remove from Review queue" : "Remove & next"}
           </Button>
           {next !== null && (
             <Button
@@ -134,7 +135,7 @@ export function QueueBar(props: {
 
   return (
     <Strip>
-      <span className="text-muted-foreground">Reviewed · out of the Queue</span>
+      <span className="text-muted-foreground">Reviewed · out of the Review queue</span>
       {preload}
       {after !== null && (
         <Button
@@ -158,7 +159,7 @@ function Preload(props: { pullRequest: PullRequestRef }) {
   return null
 }
 
-function AddToQueue() {
+function AddToReviewQueue() {
   const [open, setOpen] = useState(false)
 
   return (
@@ -176,7 +177,7 @@ function AddToQueue() {
         Add
       </PopoverTrigger>
       <PopoverContent align="end" className="w-96">
-        <QueueField onQueued={() => setOpen(false)} />
+        <ReviewQueueField onQueued={() => setOpen(false)} />
       </PopoverContent>
     </Popover>
   )
@@ -187,7 +188,7 @@ function Strip(props: { children: ReactNode }) {
 
   return (
     <section
-      aria-label="Queue"
+      aria-label="Review queue"
       className="flex h-10 shrink-0 items-center gap-3 border-b bg-muted/40 px-6 text-sm"
     >
       <Link
@@ -196,7 +197,7 @@ function Strip(props: { children: ReactNode }) {
         className="flex items-center gap-1.5 rounded-md px-1.5 py-0.5 font-medium hover:bg-muted"
       >
         <ListOrdered className="size-4 text-muted-foreground" aria-hidden />
-        Queue
+        Review queue
       </Link>
       {props.children}
     </section>

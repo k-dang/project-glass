@@ -97,15 +97,15 @@ it("opens Keyboard shortcuts from the rail's Command menu and returns focus on E
   await waitFor(() => expect(document.activeElement).toBe(opener))
 })
 
-it("turns Tours for the Queue on from Settings, and back off if saving fails", async () => {
-  const saves: Array<HeldCall<"SetQueueWork">> = []
-  const { user } = mount({ handlers: { SetQueueWork: hold(saves) } })
+it("turns Tours for the Review queue on from Settings, and back off if saving fails", async () => {
+  const saves: Array<HeldCall<"SetReviewQueueWork">> = []
+  const { user } = mount({ handlers: { SetReviewQueueWork: hold(saves) } })
   await user.click(await screen.findByRole("link", { name: "Settings" }))
   await user.click(await screen.findByRole("link", { name: "Tours" }))
   const tours = within(await screen.findByRole("region", { name: "Tours" }))
 
   const toggle = await waitFor(() => {
-    const loaded = tours.getByRole("switch", { name: "Tours for the Queue" })
+    const loaded = tours.getByRole("switch", { name: "Tours for the Review queue" })
     expect(loaded.getAttribute("aria-disabled")).toBeNull()
 
     return loaded
@@ -227,7 +227,7 @@ it("shows settings an agent changes while Settings is open, keeping text the use
   await call((client) =>
     Effect.gen(function* () {
       yield* client.SetReviewPrompt({ prompt: "Look only at naming." })
-      yield* client.SetQueueWork({ feature: "tours", enabled: true })
+      yield* client.SetReviewQueueWork({ feature: "tours", enabled: true })
       yield* client.SetEngineSettings({
         feature: "tours",
         engineSettings: { harness: "codex", model: null, effort: null },
@@ -243,7 +243,9 @@ it("shows settings an agent changes while Settings is open, keeping text the use
   const tours = within(await screen.findByRole("region", { name: "Tours" }))
   await waitFor(() =>
     expect(
-      tours.getByRole("switch", { name: "Tours for the Queue" }).getAttribute("aria-checked"),
+      tours
+        .getByRole("switch", { name: "Tours for the Review queue" })
+        .getAttribute("aria-checked"),
     ).toBe("true"),
   )
   await tours.findByRole("button", { name: /^Codex/ })
@@ -255,13 +257,13 @@ it("shows settings an agent changes while Settings is open, keeping text the use
   await call((client) =>
     Effect.gen(function* () {
       yield* client.SetReviewPrompt({ prompt: "Look only at tests." })
-      yield* client.SetQueueWork({ feature: "agentReviews", enabled: true })
+      yield* client.SetReviewQueueWork({ feature: "agentReviews", enabled: true })
     }),
   )
   await waitFor(() =>
     expect(
       screen
-        .getByRole("switch", { name: "Agent reviews for the Queue" })
+        .getByRole("switch", { name: "Agent reviews for the Review queue" })
         .getAttribute("aria-checked"),
     ).toBe("true"),
   )
@@ -272,7 +274,7 @@ const foundSettings = () => screen.getAllByRole("option").map((option) => option
 
 const reviewQueueSettingTaken = () =>
   waitFor(() => {
-    const setting = screen.getByRole("switch", { name: "Agent reviews for the Queue" })
+    const setting = screen.getByRole("switch", { name: "Agent reviews for the Review queue" })
     expect(document.activeElement).toBe(setting.closest("[data-sought]"))
   })
 
@@ -286,14 +288,14 @@ it("finds a setting by its name, and takes you to it", async () => {
   await user.clear(search)
   await user.type(search, "for queue")
   expect(foundSettings()).toEqual([
-    "Tours for the QueueTours",
-    "Agent reviews for the QueueAgent reviews",
+    "Tours for the Review queueTours",
+    "Agent reviews for the Review queueAgent reviews",
   ])
 
   await user.keyboard("{ArrowDown}{Enter}")
   await reviewQueueSettingTaken()
 
-  await user.click(screen.getByRole("option", { name: /^Agent reviews for the Queue/ }))
+  await user.click(screen.getByRole("option", { name: /^Agent reviews for the Review queue/ }))
   await reviewQueueSettingTaken()
 
   await user.click(search)

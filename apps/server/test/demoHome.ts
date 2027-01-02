@@ -67,7 +67,7 @@ export const dashboardLoaded = (
     const dashboard = document.querySelector('[data-slot="dashboard"][data-backend-connected="true"]')
     if (!dashboard) return false
     if (${scenario !== "everyday"}) return true
-    return dashboard.querySelector('ol[aria-label="Queue"]')?.textContent.includes("Agent review ready")
+    return dashboard.querySelector('ol[aria-label="Review queue"]')?.textContent.includes("Agent review ready")
       && dashboard.querySelector('ul[aria-label="Open to-dos"] > li') !== null
   }
   const check = () => {

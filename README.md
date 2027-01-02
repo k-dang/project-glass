@@ -150,7 +150,7 @@ glass inbox
 glass prs
 glass pr show 42                         # infer the repository from this checkout
 glass pr review "owner/repo#42"          # start a private Agent review
-glass queue
+glass review-queue
 glass todos
 glass activity --limit 10 --json
 

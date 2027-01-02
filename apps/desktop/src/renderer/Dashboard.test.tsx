@@ -15,7 +15,7 @@ afterEach(async () => {
   window.history.replaceState(null, "", "#/")
 })
 
-it("lists the Queue and the open To-dos", async () => {
+it("lists the Review queue and the open To-dos", async () => {
   mount({
     seed: Effect.map(FakeGitHub, (github) => {
       github.seedPullRequest({
@@ -37,7 +37,7 @@ it("lists the Queue and the open To-dos", async () => {
     }),
     setup: (client) =>
       Effect.gen(function* () {
-        yield* client.AddToQueue({
+        yield* client.AddToReviewQueue({
           references: [42, 7].map(
             (number) => new PullRequestRef({ owner: "octo-org", repo: "glass", number }),
           ),
@@ -50,7 +50,7 @@ it("lists the Queue and the open To-dos", async () => {
       }),
   })
 
-  const queue = await screen.findByRole("list", { name: "Queue" })
+  const queue = await screen.findByRole("list", { name: "Review queue" })
   expect(
     within(queue)
       .getAllByRole("link")
@@ -65,7 +65,7 @@ it("lists the Queue and the open To-dos", async () => {
     within(dashboard)
       .getAllByRole("heading", { level: 2 })
       .map((heading) => heading.textContent),
-  ).toEqual(["Continue where you left off", "Queue", "To-dos", "Activity"])
+  ).toEqual(["Continue where you left off", "Review queue", "To-dos", "Activity"])
   expect(
     within(toDos)
       .getAllByRole("listitem")

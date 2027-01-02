@@ -112,9 +112,9 @@ export const settings = {
   "claude-code": harness("claude-code"),
   pi: harness("pi"),
   codex: harness("codex"),
-  "tour-queue": { section: "tours", label: "Tours for the Queue" },
+  "tour-queue": { section: "tours", label: "Tours for the Review queue" },
   "tour-engine": { section: "tours", label: "Tour engine", searchTerms: "model effort" },
-  "agent-review-queue": { section: "agent-reviews", label: "Agent reviews for the Queue" },
+  "agent-review-queue": { section: "agent-reviews", label: "Agent reviews for the Review queue" },
   "agent-review-engine": {
     section: "agent-reviews",
     label: "Agent review engine",

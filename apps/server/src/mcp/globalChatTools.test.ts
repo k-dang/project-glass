@@ -3,7 +3,7 @@ import { defaultReviewPrompt, FollowedRepository, PullRequestRef, ToDo } from "@
 import { Deferred, Effect, Fiber, Schema, Stream } from "effect"
 import { startFakeGitHub } from "../../test/fakeGitHub"
 import { VIEWER } from "../../test/fakePullRequest"
-import { savedQueue, startBackend } from "../../test/harness"
+import { savedReviewQueue, startBackend } from "../../test/harness"
 import {
   connectGlobalChat,
   connectMcp,
@@ -19,7 +19,7 @@ import { ChoreTools } from "./choreTools"
 import {
   EngineChange,
   FollowRepository,
-  QueueWorkChange,
+  ReviewQueueWorkChange,
   ReviewPromptChange,
   SettingsTools,
   UnfollowRepository,
@@ -33,8 +33,8 @@ const calls = {
   add_to_do: { title: "Added", notes: "" },
   edit_to_do: { id: 1, title: "Edited", notes: "" },
   set_to_do_done: { id: 1, done: true },
-  add_to_queue: { pullRequests: [greeter] },
-  remove_from_queue: { pullRequest: greeter },
+  add_to_review_queue: { pullRequests: [greeter] },
+  remove_from_review_queue: { pullRequest: greeter },
   rename_thread: { threadId: "thread", name: "Renamed" },
   settle_thread: { threadId: "thread" },
   bring_back_thread: { threadId: "thread" },
@@ -117,7 +117,7 @@ describe("The Global chat's own tools", () => {
       assert.deepStrictEqual(yield* client.ListToDos(), [
         new ToDo({ id, title: "Kept", notes: "", done: false }),
       ])
-      assert.deepStrictEqual(yield* savedQueue(client), [])
+      assert.deepStrictEqual(yield* savedReviewQueue(client), [])
     }),
   )
 
@@ -154,12 +154,15 @@ describe("The Global chat's own tools", () => {
       yield* change(unfollowing(UnfollowRepository.make({ repository: other })))
       yield* change(engine("scripted"))
       yield* change(claudeDefault("default"))
-      yield* change(QueueWorkChange.make({ feature: "agentReviews", enabled: true }))
+      yield* change(ReviewQueueWorkChange.make({ feature: "agentReviews", enabled: true }))
       const last = yield* change(ReviewPromptChange.make({ prompt: "Look only at naming." }))
 
       const settings = {
-        tours: { engine: { harness: "pi", model: "scripted", effort: null }, queueWork: false },
-        agentReviews: { engine: claudeDefault(null).engine, queueWork: true },
+        tours: {
+          engine: { harness: "pi", model: "scripted", effort: null },
+          reviewQueueWork: false,
+        },
+        agentReviews: { engine: claudeDefault(null).engine, reviewQueueWork: true },
         reviewPrompt: "Look only at naming.",
         followedRepositories: [{ owner: "octo-org", repo: "glass" }],
       }
@@ -217,20 +220,20 @@ describe("The Global chat's own tools", () => {
       const { call } = globalChat
       const missing = { ...greeter, number: 99 }
 
-      const added = yield* call("add_to_queue", { pullRequests: [greeter, missing] })
+      const added = yield* call("add_to_review_queue", { pullRequests: [greeter, missing] })
       assert.deepStrictEqual(added.structuredContent, {
         added: [greeter],
         alreadyQueued: [],
         notFound: [missing],
       })
 
-      const [queued] = yield* savedQueue(client)
+      const [queued] = yield* savedReviewQueue(client)
       assert.deepStrictEqual(queued?.pullRequest.ref, new PullRequestRef(pr))
 
-      const remove = call("remove_from_queue", { pullRequest: greeter })
+      const remove = call("remove_from_review_queue", { pullRequest: greeter })
       assert.deepStrictEqual((yield* remove).structuredContent, { removed: true })
       assert.deepStrictEqual((yield* remove).structuredContent, { removed: false })
-      assert.deepStrictEqual(yield* savedQueue(client), [])
+      assert.deepStrictEqual(yield* savedReviewQueue(client), [])
     }),
   )
 

@@ -10,9 +10,9 @@ import type { SettingId } from "./settingsSections"
 import { SwitchSetting } from "./SwitchSetting"
 
 const enabledAtoms = Atom.family((feature: EngineFeature) =>
-  Atom.optimistic(savedSetting(Backend.use((backend) => backend.GetQueueWork({ feature })))).pipe(
-    Atom.keepAlive,
-  ),
+  Atom.optimistic(
+    savedSetting(Backend.use((backend) => backend.GetReviewQueueWork({ feature }))),
+  ).pipe(Atom.keepAlive),
 )
 
 const setEnabledAtoms = Atom.family((feature: EngineFeature) =>
@@ -20,7 +20,7 @@ const setEnabledAtoms = Atom.family((feature: EngineFeature) =>
     Atom.optimisticFn({
       reducer: (_current, enabled: boolean) => AsyncResult.success(enabled),
       fn: savingFn((enabled: boolean) =>
-        Backend.use((backend) => backend.SetQueueWork({ feature, enabled })),
+        Backend.use((backend) => backend.SetReviewQueueWork({ feature, enabled })),
       ),
     }),
     Atom.keepAlive,
@@ -40,7 +40,7 @@ const copy = {
   },
 } satisfies Record<EngineFeature, { setting: SettingId; description: string }>
 
-export function QueueWorkSetting(props: { feature: EngineFeature }) {
+export function ReviewQueueWorkSetting(props: { feature: EngineFeature }) {
   const { setting, description } = copy[props.feature]
   const enabledAtom = enabledAtoms(props.feature)
   const result = useAtomValue(enabledAtom)

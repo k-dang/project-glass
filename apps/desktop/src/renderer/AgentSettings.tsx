@@ -15,7 +15,7 @@ import { autosaveSetting } from "./autosaveSetting"
 import { Backend } from "./backend"
 import { EnginePicker } from "./EnginePicker"
 import { problemOf, settledProblem } from "./problems"
-import { QueueWorkSetting } from "./QueueWorkSetting"
+import { ReviewQueueWorkSetting } from "./ReviewQueueWorkSetting"
 import {
   SettingAlert,
   SettingField,
@@ -77,7 +77,7 @@ export function TourSettings() {
   return (
     <SettingsPage section="tours">
       <SettingsGroup>
-        <QueueWorkSetting feature="tours" />
+        <ReviewQueueWorkSetting feature="tours" />
         <EngineSetting feature="tours" />
       </SettingsGroup>
     </SettingsPage>
@@ -88,7 +88,7 @@ export function AgentReviewSettings() {
   return (
     <SettingsPage section="agent-reviews">
       <SettingsGroup>
-        <QueueWorkSetting feature="agentReviews" />
+        <ReviewQueueWorkSetting feature="agentReviews" />
         <EngineSetting feature="agentReviews" />
         <SettingLoader atoms={promptAtoms} label="review prompt">
           {(saved) => <ReviewPromptEditor saved={saved} />}
@@ -115,7 +115,7 @@ function EngineEditor(props: { feature: EngineFeature; saved: EngineSettings }) 
         setting={props.feature === "tours" ? "tour-engine" : "agent-review-engine"}
         description={
           props.feature === "tours"
-            ? "Writes Queue Tours and the Tours you start from a PR."
+            ? "Writes Review queue Tours and the Tours you start from a PR."
             : "Runs every Agent review and answers Ask."
         }
         value={setting.value}

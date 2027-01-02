@@ -16,40 +16,45 @@ import { TabsTrigger } from "@/components/ui/tabs"
 import { Count, Empty } from "./Lists"
 import { ProblemAlert } from "./ProblemAlert"
 import { describeError, type Problem, problemOf, problemText, streamProblem } from "./problems"
-import { PullRequestRow, queueColumns, repositoryLabeller, subgridRow } from "./PullRequestRow"
 import {
-  addToQueueAtom,
+  PullRequestRow,
+  reviewQueueColumns,
+  repositoryLabeller,
+  subgridRow,
+} from "./PullRequestRow"
+import {
+  addToReviewQueueAtom,
   describeAddition,
-  queueRefreshProblemAtom,
-  removeFromQueue,
-  savedQueueAtom,
-  watchedQueueAtom,
-} from "./queue"
-import { QueueWorkStatus } from "./QueueWorkStatus"
+  reviewQueueRefreshProblemAtom,
+  removeFromReviewQueue,
+  savedReviewQueueAtom,
+  watchedReviewQueueAtom,
+} from "./reviewQueue"
+import { ReviewQueueWorkStatus } from "./ReviewQueueWorkStatus"
 
-export function QueueTabTrigger() {
-  const saved = useAtomValue(watchedQueueAtom)
+export function ReviewQueueTabTrigger() {
+  const saved = useAtomValue(watchedReviewQueueAtom)
 
   return (
     <TabsTrigger value="queue" className="flex-none px-2">
-      Queue
+      Review queue
       <Count count={AsyncResult.isSuccess(saved) ? saved.value.length : 0} />
     </TabsTrigger>
   )
 }
 
-export function QueueTab(props: { onOpen: (pullRequest: PullRequestRef) => void }) {
-  const saved = useAtomValue(savedQueueAtom)
-  const retry = useAtomRefresh(savedQueueAtom)
-  const notRefreshed = useAtomValue(queueRefreshProblemAtom)
+export function ReviewQueueTab(props: { onOpen: (pullRequest: PullRequestRef) => void }) {
+  const saved = useAtomValue(savedReviewQueueAtom)
+  const retry = useAtomRefresh(savedReviewQueueAtom)
+  const notRefreshed = useAtomValue(reviewQueueRefreshProblemAtom)
 
   return (
     <div className="flex flex-col gap-2 pt-4">
-      <QueueField />
+      <ReviewQueueField />
       {AsyncResult.builder(saved)
         .onInitial(() => (
           <output aria-busy className="py-6 text-sm text-muted-foreground">
-            Loading the Queue…
+            Loading the Review queue…
           </output>
         ))
         .onFailure((cause) => (
@@ -57,12 +62,16 @@ export function QueueTab(props: { onOpen: (pullRequest: PullRequestRef) => void 
         ))
         .onSuccess((entries) =>
           entries.length === 0 ? (
-            <Empty title="Your Queue is empty">
+            <Empty title="Your Review queue is empty">
               <p>Paste PR links into the field above, one at a time or a whole message at once.</p>
             </Empty>
           ) : (
-            <ol aria-label="Queue" className={cn("grid gap-x-2.5", queueColumns)}>
-              <QueueRows entries={entries} notRefreshed={notRefreshed} onOpen={props.onOpen} />
+            <ol aria-label="Review queue" className={cn("grid gap-x-2.5", reviewQueueColumns)}>
+              <ReviewQueueRows
+                entries={entries}
+                notRefreshed={notRefreshed}
+                onOpen={props.onOpen}
+              />
             </ol>
           ),
         )
@@ -71,7 +80,7 @@ export function QueueTab(props: { onOpen: (pullRequest: PullRequestRef) => void 
   )
 }
 
-function QueueRows(props: {
+function ReviewQueueRows(props: {
   entries: ReadonlyArray<QueuedPullRequest>
   notRefreshed: Problem | undefined
   onOpen: (pullRequest: PullRequestRef) => void
@@ -83,7 +92,7 @@ function QueueRows(props: {
   )
 
   return props.entries.map((queued) => (
-    <QueueRow
+    <ReviewQueueRow
       key={queued.pullRequest.url}
       queued={queued}
       repository={repositoryLabel(queued.pullRequest.ref)}
@@ -95,7 +104,7 @@ function QueueRows(props: {
   ))
 }
 
-function QueueRow(props: {
+function ReviewQueueRow(props: {
   queued: QueuedPullRequest
   repository: string
   problem: Problem | undefined
@@ -129,13 +138,13 @@ function QueueRow(props: {
             </span>
           )
         }
-        afterStatus={<QueueWorkStatus queued={props.queued} />}
+        afterStatus={<ReviewQueueWorkStatus queued={props.queued} />}
       />
       <Button
         variant="ghost"
         size="icon-xs"
-        aria-label={`Remove ${referenceText(pullRequest.ref)} from the Queue`}
-        onClick={() => void removeFromQueue(registry, pullRequest.ref)}
+        aria-label={`Remove ${referenceText(pullRequest.ref)} from the Review queue`}
+        onClick={() => void removeFromReviewQueue(registry, pullRequest.ref)}
         className="absolute top-1/2 right-1.5 -translate-y-1/2 opacity-0 group-hover/row:opacity-100 focus-visible:opacity-100"
       >
         <X aria-hidden />
@@ -144,9 +153,9 @@ function QueueRow(props: {
   )
 }
 
-export function QueueField(props: { onQueued?: () => void }) {
-  const result = useAtomValue(addToQueueAtom)
-  const add = useAtomSet(addToQueueAtom, { mode: "promiseExit" })
+export function ReviewQueueField(props: { onQueued?: () => void }) {
+  const result = useAtomValue(addToReviewQueueAtom)
+  const add = useAtomSet(addToReviewQueueAtom, { mode: "promiseExit" })
   const [text, setText] = useState("")
   const [notALink, setNotALink] = useState(false)
   const adding = result.waiting
@@ -202,7 +211,7 @@ export function QueueField(props: { onQueued?: () => void }) {
           aria-hidden
         />
         <Input
-          aria-label="Add to the Queue"
+          aria-label="Add to the Review queue"
           placeholder="Paste PR links to queue them"
           value={text}
           readOnly={adding}
@@ -214,7 +223,7 @@ export function QueueField(props: { onQueued?: () => void }) {
         />
       </div>
       <output
-        aria-label="Queue field status"
+        aria-label="Review queue field status"
         className="min-h-4 px-1 text-xs text-muted-foreground"
       >
         {note}

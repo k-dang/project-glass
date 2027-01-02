@@ -27,7 +27,7 @@ import {
   plainMessage,
   type PullRequestAccessDenied,
   type PullRequestNotFound,
-  type QueueError,
+  type ReviewQueueError,
   type RequestNotWaiting,
   type RequestWaiting,
   SandboxProviderInfo,
@@ -68,7 +68,7 @@ import { callingThreadId, McpCaller, type McpCallerIdentity } from "./McpCredent
 import { Sandboxes } from "../Sandboxes"
 import { SETTLED_PAGE_SIZE, type Starter, StartedList, StartedWork } from "../StartedWork"
 import { PullRequestLists } from "../PullRequestLists"
-import { Queue } from "../Queue"
+import { ReviewQueue } from "../ReviewQueue"
 import type { HighlightRefused } from "../Highlights"
 import { ToDos } from "../ToDos"
 import { activityOf, feedbackText, withoutLongMiddle } from "../turnActivity"
@@ -96,9 +96,9 @@ const ListPullRequests = Tool.make("list_pull_requests", {
   failure: GlassToolFailure,
 }).annotateMerge(readsNotForThreads)
 
-const ListQueue = Tool.make("list_queue", {
+const ListReviewQueue = Tool.make("list_review_queue", {
   description:
-    "Lists the PRs in the user's Queue: the PRs they lined up to review next, in order, each with the Revision Glass last saw.",
+    "Lists the PRs in the user's Review queue: the PRs they lined up to review next, in order, each with the Revision Glass last saw.",
   success: Schema.Struct({ queue: Schema.Array(QueuedPullRequest) }),
   failure: GlassToolFailure,
 }).annotateMerge(readsNotForThreads)
@@ -410,7 +410,7 @@ const StartAgentReview = Tool.make("start_agent_review", {
 
 export const GlassTools = Toolkit.make(
   ListPullRequests,
-  ListQueue,
+  ListReviewQueue,
   ListToDos,
   ListRecentActivity,
   ListThreads,
@@ -453,7 +453,7 @@ type ServiceFailure =
   | HighlightRefused
   | PullRequestAccessDenied
   | PullRequestNotFound
-  | QueueError
+  | ReviewQueueError
   | RequestWaiting
   | RequestNotWaiting
   | SettingsError
@@ -495,7 +495,7 @@ export const explained = (error: ServiceFailure) =>
           "The Thread's agent is waiting for the user to answer its Question or Permission request, so it took no message. The user answers it in the Thread; the Lead that started the Thread can answer a Question too.",
         RequestNotWaiting: () =>
           "That Question is no longer waiting: the user may have answered it first, or its Turn ended. Read the Thread's transcript to see what happened.",
-        QueueError: ({ message }) => message,
+        ReviewQueueError: ({ message }) => message,
         SettingsError: ({ message }) => message,
         ToDoError: ({ message }) => message,
         DocError: ({ message }) => message,
@@ -595,7 +595,7 @@ export const checkOffered = Effect.fnUntraced(function* (
 export const GlassToolHandlers = GlassTools.toLayer(
   Effect.gen(function* () {
     const lists = yield* PullRequestLists
-    const queue = yield* Queue
+    const queue = yield* ReviewQueue
     const toDos = yield* ToDos
     const activityLog = yield* ActivityLog
     const github = yield* GitHubClient
@@ -639,7 +639,7 @@ export const GlassToolHandlers = GlassTools.toLayer(
         lists
           .list()
           .pipe(Effect.provideService(BackgroundGitHubRequest, true), Effect.mapError(explained)),
-      list_queue: () =>
+      list_review_queue: () =>
         queue.saved().pipe(
           Effect.map((queued) => ({ queue: queued })),
           Effect.mapError(explained),

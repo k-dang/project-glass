@@ -61,7 +61,7 @@ import { PullRequestMirror } from "./PullRequestMirror"
 import { PullRequestStatuses } from "./pullRequestStatus"
 import { PullRequestWorkspaces } from "./PullRequestWorkspaces"
 import { SinceLastLook } from "./SinceLastLook"
-import { Queue } from "./Queue"
+import { ReviewQueue } from "./ReviewQueue"
 import { SettingsStore } from "./SettingsStore"
 import { SavedPlaces } from "./SavedPlaces"
 import { ThreadStandings } from "./ThreadStandings"
@@ -200,7 +200,7 @@ const services = (
       Layer.provide(ToDos.layer),
       Layer.provide(SavedPlaces.layer),
       Layer.provide(PullRequestWorkspaces.layer),
-      Layer.provide(Queue.layer),
+      Layer.provide(ReviewQueue.layer),
       Layer.provide(Tours.layer),
       Layer.provide(AgentReviews.layer),
       Layer.provide(Asks.layer),

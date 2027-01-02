@@ -118,7 +118,7 @@ it("shows a running review with Cancel and a failed one with Retry", async () =>
   expect(failed.controls.start).toHaveBeenCalledOnce()
 })
 
-it("shows a review the Queue started as waiting, and starts it now or cancels it", async () => {
+it("shows a review the Review queue started as waiting, and starts it now or cancels it", async () => {
   const f = mount({ job: { status: "waiting" } })
   const card = within(f.card!)
 

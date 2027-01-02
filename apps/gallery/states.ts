@@ -33,7 +33,7 @@ export const reviewsList = async (window: Page, list: string, arrangement = "Rec
   if (await back.isVisible()) await back.click()
   await window.getByRole("tab", { name: list }).click()
 
-  if (list === "Queue") return
+  if (list === "Review queue") return
 
   await window
     .getByRole("group", { name: "Arrange PRs" })
@@ -284,10 +284,10 @@ export const states: ReadonlyArray<State> = [
   },
   {
     area: "Reviews",
-    name: "Queue",
+    name: "Review queue",
     reach: async (window) => {
-      await reviewsList(window, "Queue")
-      await window.getByRole("tabpanel", { name: "Queue" }).waitFor()
+      await reviewsList(window, "Review queue")
+      await window.getByRole("tabpanel", { name: "Review queue" }).waitFor()
     },
   },
   {

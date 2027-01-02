@@ -58,11 +58,12 @@ The PR list of open pull requests authored by the user, including drafts.
 The PR list of open, non-draft pull requests by other authors that the user has worked on in Glass
 or on GitHub, for picking them back up.
 
-**Queue**:
+**Review queue**:
 The pull requests the user has added to review next, from any repository, kept on this device in
 the order added; Glass can write a Tour or run an Agent review for each. It sits beside the PR
 lists but is not one of them.
-_Avoid_: Batch, backlog, review list
+_Avoid_: Queue alone (messages queue in a Thread, and GitHub has a merge queue), batch, backlog, review
+list
 
 **PR workspace**:
 One open pull request with its description, changed files, diffs, and comments, pinned to a

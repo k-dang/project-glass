@@ -41,8 +41,8 @@ export const describeError = (error: BackendError): Problem =>
         title: "Couldn't access your to-dos",
         detail: message,
       }),
-      QueueError: ({ message }) => ({
-        title: "Couldn't access your Queue",
+      ReviewQueueError: ({ message }) => ({
+        title: "Couldn't access your Review queue",
         detail: message,
       }),
       InvalidRepositoryInput: () => ({

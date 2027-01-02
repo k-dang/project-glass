@@ -26,7 +26,7 @@ import { AgentReviews } from "./AgentReviews"
 import { EventLog } from "./EventLog"
 import { GitHubClient } from "./github/GitHubClient"
 import { PullRequestMirror } from "./PullRequestMirror"
-import { Queue } from "./Queue"
+import { ReviewQueue } from "./ReviewQueue"
 import { ServerConfig } from "./ServerConfig"
 import { Tours } from "./Tours"
 import { fixedSettings } from "../test/fixedSettings"
@@ -47,7 +47,7 @@ const serverConfig = (home: string) =>
 
 const updatedAt = Effect.fromOption(DateTime.make("2026-03-01T10:00:00.000Z"))
 
-it.effect("keeps a queued PR in the Queue when interrupted after its commit", () =>
+it.effect("keeps a queued PR in the Review queue when interrupted after its commit", () =>
   Effect.gen(function* () {
     const reached = yield* Deferred.make<void>()
     const database = yield* signaled("INSERT INTO queued_pull_request", reached)
@@ -74,7 +74,7 @@ it.effect("keeps a queued PR in the Queue when interrupted after its commit", ()
     const seen = yield* EffectQueue.unbounded<ReadonlyArray<QueuedPullRequest>>()
 
     yield* Effect.gen(function* () {
-      const queue = yield* Queue
+      const queue = yield* ReviewQueue
       const sql = yield* SqlClient.SqlClient
 
       yield* queue.watch().pipe(
@@ -97,7 +97,7 @@ it.effect("keeps a queued PR in the Queue when interrupted after its commit", ()
       )
     }).pipe(
       Effect.provide(
-        Queue.layer.pipe(
+        ReviewQueue.layer.pipe(
           Layer.provide(fixedSettings(defaultHarnessSettings)),
           Layer.provide(
             Layer.mock(GitHubClient)({

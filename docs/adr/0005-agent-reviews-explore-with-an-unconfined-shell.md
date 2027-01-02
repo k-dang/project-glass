@@ -9,7 +9,7 @@ decided for the agent what to read.
 ## Accepted costs
 
 - **A hostile PR can steer a review into running any command as the user**, with their credentials and
-  network, including on Queue reviews the user hasn't opened. The prompt asks the agent to stay in the
+  network, including on Review queue reviews the user hasn't opened. The prompt asks the agent to stay in the
   checkout and change nothing; nothing enforces it.
 
 ## Rejected
@@ -20,6 +20,6 @@ decided for the agent what to read.
 
 ## Revisit when
 
-- A PR in the Queue steers a review into running something harmful.
+- A PR in the Review queue steers a review into running something harmful.
 - pi or Claude Code can confine a shell to a directory.
 - Tours fail on large PRs often enough to need a shell too.

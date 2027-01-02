@@ -1,7 +1,7 @@
-import { MessageText, PullRequestRef, QueueAddition, ToDo, ToDoTitle } from "@glass/contracts"
+import { MessageText, PullRequestRef, ReviewQueueAddition, ToDo, ToDoTitle } from "@glass/contracts"
 import { Context, Effect, Predicate, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
-import { Queue } from "../Queue"
+import { ReviewQueue } from "../ReviewQueue"
 import { Threads } from "../Threads"
 import { ThreadStandings } from "../ThreadStandings"
 import { ToDos } from "../ToDos"
@@ -41,20 +41,22 @@ const SetToDoDone = Tool.make("set_to_do_done", {
   failure: GlassToolFailure,
 }).annotateMerge(actingForTheGlobalChat)
 
-const AddToQueue = Tool.make("add_to_queue", {
+const AddToReviewQueue = Tool.make("add_to_review_queue", {
   description:
-    "Adds PRs to the end of the user's Queue, in the order given. Glass also starts a Tour or an Agent review for each open one if the user turned that on for the Queue.",
+    "Adds PRs to the end of the user's Review queue, in the order given. Glass also starts a Tour or an Agent review for each open one if the user turned that on for the Review queue.",
   parameters: Schema.Struct({ pullRequests: Schema.NonEmptyArray(PullRequestRef) }),
-  success: QueueAddition,
+  success: ReviewQueueAddition,
   failure: GlassToolFailure,
 }).annotateMerge(actingForTheGlobalChat)
 
-const RemoveFromQueue = Tool.make("remove_from_queue", {
+const RemoveFromReviewQueue = Tool.make("remove_from_review_queue", {
   description:
-    "Takes a PR out of the user's Queue, and stops any Tour or Agent review being written for it. The PR itself doesn't change.",
+    "Takes a PR out of the user's Review queue, and stops any Tour or Agent review being written for it. The PR itself doesn't change.",
   parameters: Schema.Struct({ pullRequest: PullRequestRef }),
   success: Schema.Struct({
-    removed: Schema.Boolean.annotate({ description: "False when the PR wasn't in the Queue." }),
+    removed: Schema.Boolean.annotate({
+      description: "False when the PR wasn't in the Review queue.",
+    }),
   }),
   failure: GlassToolFailure,
 }).annotateMerge(actingForTheGlobalChat)
@@ -91,8 +93,8 @@ export const ChoreTools = Toolkit.make(
   AddToDo,
   EditToDo,
   SetToDoDone,
-  AddToQueue,
-  RemoveFromQueue,
+  AddToReviewQueue,
+  RemoveFromReviewQueue,
   RenameThread,
   SettleThread,
   BringBackThread,
@@ -101,7 +103,7 @@ export const ChoreTools = Toolkit.make(
 export const ChoreToolHandlers = ChoreTools.toLayer(
   Effect.gen(function* () {
     const toDos = yield* ToDos
-    const queue = yield* Queue
+    const queue = yield* ReviewQueue
     const threads = yield* Threads
     const standings = yield* ThreadStandings
 
@@ -124,8 +126,8 @@ export const ChoreToolHandlers = ChoreTools.toLayer(
         asGlobalChat(toDos.edit(id, title, notes)).pipe(Effect.andThen(toDoNow(id))),
       set_to_do_done: ({ id, done }) =>
         asGlobalChat(toDos.setDone(id, done)).pipe(Effect.andThen(toDoNow(id))),
-      add_to_queue: ({ pullRequests }) => asGlobalChat(queue.add(pullRequests)),
-      remove_from_queue: ({ pullRequest }) =>
+      add_to_review_queue: ({ pullRequests }) => asGlobalChat(queue.add(pullRequests)),
+      remove_from_review_queue: ({ pullRequest }) =>
         asGlobalChat(queue.remove(pullRequest)).pipe(
           Effect.map((removed) => ({ removed: removed !== null })),
         ),
