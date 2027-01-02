@@ -1,7 +1,6 @@
 import { CodeFont, TextFont } from "@glass/contracts"
 import { cn } from "cn"
 import { SettingOption, SettingOptions } from "./SettingOptions"
-import { SettingsGroup, SettingsPage } from "./SettingsPage"
 import { useAppearance } from "./theme"
 
 interface FontDetails {
@@ -32,35 +31,33 @@ export function FontSettings() {
   const { textFont, codeFont, setTextFont, setCodeFont } = useAppearance()
 
   return (
-    <SettingsPage section="fonts">
-      <SettingsGroup>
-        <SettingOptions setting="text-font" className="grid-cols-3">
-          {TextFont.literals.map((value) => (
-            <SettingOption
-              key={value}
-              name="text-font"
-              label={textFonts[value].label}
-              checked={textFont === value}
-              onSelect={() => setTextFont(value)}
-            >
-              <Sample className={textFonts[value].sample}>Review 1,204 lines</Sample>
-            </SettingOption>
-          ))}
-        </SettingOptions>
-        <SettingOptions setting="code-font" className="grid-cols-3">
-          {CodeFont.literals.map((value) => (
-            <SettingOption
-              key={value}
-              name="code-font"
-              label={codeFonts[value].label}
-              checked={codeFont === value}
-              onSelect={() => setCodeFont(value)}
-            >
-              <Sample className={codeFonts[value].sample}>{"if (a !== 0) {}"}</Sample>
-            </SettingOption>
-          ))}
-        </SettingOptions>
-      </SettingsGroup>
-    </SettingsPage>
+    <>
+      <SettingOptions setting="text-font" className="grid-cols-3">
+        {TextFont.literals.map((value) => (
+          <SettingOption
+            key={value}
+            name="text-font"
+            label={textFonts[value].label}
+            checked={textFont === value}
+            onSelect={() => setTextFont(value)}
+          >
+            <Sample className={textFonts[value].sample}>Review 1,204 lines</Sample>
+          </SettingOption>
+        ))}
+      </SettingOptions>
+      <SettingOptions setting="code-font" className="grid-cols-3">
+        {CodeFont.literals.map((value) => (
+          <SettingOption
+            key={value}
+            name="code-font"
+            label={codeFonts[value].label}
+            checked={codeFont === value}
+            onSelect={() => setCodeFont(value)}
+          >
+            <Sample className={codeFonts[value].sample}>{"if (a !== 0) {}"}</Sample>
+          </SettingOption>
+        ))}
+      </SettingOptions>
+    </>
   )
 }

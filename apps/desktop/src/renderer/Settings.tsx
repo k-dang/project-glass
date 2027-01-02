@@ -15,7 +15,6 @@ import { InputGroup, InputGroupAddon, InputGroupInput } from "@/components/ui/in
 import { AgentReviewSettings, TourSettings } from "./AgentSettings"
 import { AppearanceSettings } from "./AppearanceSettings"
 import { everyWord } from "./everyWord"
-import { FontSettings } from "./FontSettings"
 import { HarnessSettings } from "./HarnessSettings"
 import { harnessOutdatedAtom } from "./harnessVersions"
 import { OutsideAgentsSettings } from "./OutsideAgentsSettings"
@@ -40,7 +39,6 @@ const pages: Record<SettingsSectionId, ComponentType> = {
   schedules: SchedulesSettings,
   "outside-agents": OutsideAgentsSettings,
   appearance: AppearanceSettings,
-  fonts: FontSettings,
   storage: StorageSettings,
 }
 

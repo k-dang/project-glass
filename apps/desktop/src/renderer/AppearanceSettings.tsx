@@ -1,5 +1,6 @@
 import { useAtom } from "@effect/atom-react"
 import { ColorSchemePreference, Theme } from "@glass/contracts"
+import { FontSettings } from "./FontSettings"
 import { railResourceUsageAtom } from "./ResourceUsage"
 import { SettingOption, SettingOptions } from "./SettingOptions"
 import { SettingsGroup, SettingsPage } from "./SettingsPage"
@@ -81,6 +82,7 @@ export function AppearanceSettings() {
             </SettingOption>
           ))}
         </SettingOptions>
+        <FontSettings />
         <RailResourceUsageSetting />
       </SettingsGroup>
     </SettingsPage>
