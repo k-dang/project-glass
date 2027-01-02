@@ -117,6 +117,7 @@ const prNode = (pr: FakePullRequest) => ({
   baseRefOid: pr.base.sha,
   headRefOid: pr.head.sha,
   updatedAt: pr.updatedAt,
+  mergedAt: pr.mergedAt,
   state: pr.state,
   isDraft: pr.isDraft,
   bodyHTML: pr.bodyHtml,
@@ -905,7 +906,7 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
         pr.mergedWith = request.variables.mergeMethod
         pr.edit({ state: "MERGED" })
 
-        return { data: { [field]: { pullRequest: { ...prNode(pr), mergedAt: pr.mergedAt } } } }
+        return { data: { [field]: { pullRequest: prNode(pr) } } }
       }
 
       case "EnablePullRequestAutoMerge":
