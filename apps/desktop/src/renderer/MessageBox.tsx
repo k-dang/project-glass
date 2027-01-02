@@ -22,7 +22,7 @@ import { DialogTrigger } from "@ui-sdk/react/dialog"
 import { createMenuController } from "@ui-sdk/react/menu"
 import { createTriggerMenuController } from "@ui-sdk/react/trigger-menu"
 import { Predicate } from "effect"
-import { ArrowUp, Paperclip, Square, X } from "lucide-react"
+import { Paperclip, Square, X } from "lucide-react"
 import {
   memo,
   type ReactNode,
@@ -57,6 +57,7 @@ import { ComposerPicker } from "./composerPicker"
 import { type Problem } from "./problems"
 import { ProblemAlert } from "./ProblemAlert"
 import { dropStashed, stashAtom, type StashedMessage, stashMessage } from "./messageStash"
+import { SendButton } from "./SendButton"
 import { StashMenu } from "./StashMenu"
 
 export const Attachment = memo(function Attachment(props: {
@@ -590,18 +591,7 @@ function ComposerBox(props: MessageBoxProps & { editor: Editor }) {
                         <Square className="size-3 fill-current" />
                       </InputGroupButton>
                     )}
-                    {showsSend && (
-                      <InputGroupButton
-                        type="submit"
-                        size="icon-sm"
-                        variant="default"
-                        className="rounded-full"
-                        disabled={blocked || nothingToSend}
-                        aria-label="Send"
-                      >
-                        <ArrowUp />
-                      </InputGroupButton>
-                    )}
+                    {showsSend && <SendButton disabled={blocked || nothingToSend} />}
                   </div>
                 </InputGroupAddon>
                 {props.beam === true && <BorderBeam />}
