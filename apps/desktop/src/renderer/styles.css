@@ -263,6 +263,11 @@
   }
 }
 
+.markdown-body {
+  --fontStack-sansSerif: var(--font-ui);
+  --fontStack-monospace: var(--font-code);
+}
+
 :root:not([data-theme="glass"]) .markdown-body {
   --fgColor-default: var(--foreground);
   --fgColor-muted: var(--muted-foreground);
@@ -282,8 +287,6 @@
   --borderColor-danger-emphasis: var(--deleted);
   --borderColor-attention-emphasis: var(--modified);
   --borderColor-done-emphasis: var(--viewed);
-  --fontStack-sansSerif: var(--font-ui);
-  --fontStack-monospace: var(--font-code);
   --color-prettylights-syntax-storage-modifier-import: var(--foreground);
   --color-prettylights-syntax-markup-bold: var(--foreground);
   --color-prettylights-syntax-markup-italic: var(--foreground);
