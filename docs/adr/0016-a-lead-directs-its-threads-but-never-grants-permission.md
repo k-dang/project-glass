@@ -2,7 +2,7 @@
 
 **Decision.** On Threads it started, a Lead can answer a Question, Steer and stop a Turn. Permission requests stay the
 user's alone. The Lead's Threads are its only record of work. Beside them Glass saves only what waits for the
-user's answer, and reads the rest from the Thread and GitHub. What has to wait is in the Lead's Notes. The Lead does the
+user's answer, and reads the rest from the Thread and GitHub. What has to wait is in the Squad's Notes. The Lead does the
 asking, except that a Thread that wrote a Plan asks the user about it directly, and the Lead sleeps until the user
 approves it.
 

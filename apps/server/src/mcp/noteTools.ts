@@ -1,7 +1,7 @@
 import { Note } from "@glass/contracts"
 import { Context, Effect, Option, Schema } from "effect"
 import { Tool, Toolkit } from "effect/ai"
-import { LeadNotes, NoteForAgent } from "../LeadNotes"
+import { NoteForAgent, SquadNotes } from "../SquadNotes"
 import { Threads } from "../Threads"
 import { acting, callingLead, explained, GlassToolFailure, readOnly } from "./glassTools"
 import { callingUnderLead } from "./leadCaller"
@@ -29,7 +29,7 @@ const reads = readOnly.pipe(Context.merge(forThreads))
 
 const ListNotes = Tool.make("list_notes", {
   description:
-    "Lists your Lead's Notes: text files Glass keeps for a Lead, which the Lead and the Threads it started read and write, each with its size, its version, and who last changed it, a Thread's id or null for the user. The Mandate, the Lead's purpose and standing instructions, and the Rules, the standing rules for the Threads the Lead starts, come first. A Lead lists its own Notes, and a Thread a Lead started lists that Lead's.",
+    "Lists your Squad's Notes: text files that a Lead and the Threads it started share, each with its size, its version, and who last changed it, a Thread's id or null for the user. The Mandate, the Lead's purpose and standing instructions, and the Rules, the standing rules for the Threads the Lead starts, come first.",
   success: Schema.Struct({ notes: Schema.Array(NoteSummary) }),
   failure: GlassToolFailure,
 }).annotateMerge(reads)
@@ -61,7 +61,7 @@ const WriteNote = Tool.make("write_note", {
 
 const DeleteNote = Tool.make("delete_note", {
   description:
-    "Permanently deletes one of your Notes. Delete a Note once nothing in it is still needed. Refused for the Mandate and the Rules, or if the Note changed since the version you read.",
+    "Permanently deletes one of your Squad's Notes. Delete a Note once nothing in it is still needed. Refused for the Mandate and the Rules, or if the Note changed since the version you read.",
   parameters: Schema.Struct({
     name: noteName,
     version: Schema.Int.annotate({ description: "The version read_note gave you." }),
@@ -71,14 +71,14 @@ const DeleteNote = Tool.make("delete_note", {
 }).annotateMerge(acting.pipe(Context.add(Tool.Destructive, true), Context.merge(forLeads)))
 
 const notTheLead = new GlassToolFailure({
-  message: "Only the Lead can delete its Notes, and you aren't it.",
+  message: "Only the Lead can delete the Squad's Notes, and you aren't it.",
 })
 
 export const NoteTools = Toolkit.make(ListNotes, ReadNote, WriteNote, DeleteNote)
 
 export const NoteToolHandlers = NoteTools.toLayer(
   Effect.gen(function* () {
-    const leadNotes = yield* LeadNotes
+    const squadNotes = yield* SquadNotes
 
     const threads = yield* Threads
     const calling = callingUnderLead(threads)
@@ -86,13 +86,13 @@ export const NoteToolHandlers = NoteTools.toLayer(
     return NoteTools.of({
       list_notes: () =>
         calling.pipe(
-          Effect.flatMap(({ leadId }) => leadNotes.list(leadId).pipe(Effect.mapError(explained))),
+          Effect.flatMap(({ leadId }) => squadNotes.list(leadId).pipe(Effect.mapError(explained))),
           Effect.map((notes) => ({ notes: notes.map(summaryOf) })),
         ),
       read_note: ({ name }) =>
         calling.pipe(
           Effect.flatMap(({ leadId }) =>
-            leadNotes.read(leadId, name).pipe(Effect.mapError(explained)),
+            squadNotes.read(leadId, name).pipe(Effect.mapError(explained)),
           ),
           Effect.flatMap(
             Option.match({
@@ -109,7 +109,7 @@ export const NoteToolHandlers = NoteTools.toLayer(
       write_note: ({ name, text, version }) =>
         calling.pipe(
           Effect.flatMap(({ writer, leadId }) =>
-            leadNotes
+            squadNotes
               .write(leadId, { name, text, version, writer })
               .pipe(Effect.mapError(explained)),
           ),
@@ -118,7 +118,7 @@ export const NoteToolHandlers = NoteTools.toLayer(
       delete_note: ({ name, version }) =>
         callingLead(threads, notTheLead).pipe(
           Effect.flatMap((lead) =>
-            leadNotes.delete(lead.id, { name, version }).pipe(Effect.mapError(explained)),
+            squadNotes.delete(lead.id, { name, version }).pipe(Effect.mapError(explained)),
           ),
           Effect.as({ deleted: name }),
         ),

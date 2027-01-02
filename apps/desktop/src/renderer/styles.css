@@ -1009,7 +1009,7 @@
   font-size: 0.875rem;
 }
 
-/* No heading in a Lead's Note outgrows the panel's own text. */
+/* No heading in a Squad's Note outgrows the panel's own text. */
 .thread-markdown.lead-text h1 {
   font-size: 1rem;
 }

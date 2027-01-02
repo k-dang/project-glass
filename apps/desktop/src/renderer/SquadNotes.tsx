@@ -18,10 +18,16 @@ import { ConfirmationDialog } from "./ConfirmationDialog"
 import { settledProblem } from "./problems"
 import { ThreadMarkdown } from "./TurnParts"
 import { WarningNote } from "./WarningNote"
-import { deleteNoteAtom, LeadNote, leadNotesAtom, threadsAtom, writeNoteAtom } from "./threadsArea"
+import {
+  deleteNoteAtom,
+  SquadNote,
+  squadNotesAtom,
+  threadsAtom,
+  writeNoteAtom,
+} from "./threadsArea"
 
-export const useLeadNotes = (leadId: string) =>
-  Option.getOrElse(AsyncResult.value(useAtomValue(leadNotesAtom(leadId))), () => [])
+export const useSquadNotes = (leadId: string) =>
+  Option.getOrElse(AsyncResult.value(useAtomValue(squadNotesAtom(leadId))), () => [])
 
 const purposeOf = (name: string) => {
   if (name === MANDATE_NOTE)
@@ -30,7 +36,7 @@ const purposeOf = (name: string) => {
   if (name === RULES_NOTE)
     return "Tell your Lead which rules to give new Threads. Changes apply when a Thread starts. Only you can revise text you save here."
 
-  return "The Lead and the Threads it started read and write it."
+  return "The whole Squad reads and writes it."
 }
 
 const freshCheckOpening = "Before you open a PR that changes behavior"
@@ -76,7 +82,7 @@ function ChangedUnderDraft(props: { note: Note; changedBy: string; onKeep: () =>
 
 function DeleteNote(props: { lead: Thread; note: Note }) {
   const { lead, note } = props
-  const deletion = deleteNoteAtom(new LeadNote({ leadId: lead.id, name: note.name }))
+  const deletion = deleteNoteAtom(new SquadNote({ leadId: lead.id, name: note.name }))
   const deleted = useAtomValue(deletion)
   const remove = useAtomSet(deletion)
   const [askedAt, setAskedAt] = useState<number | null>(null)
@@ -103,7 +109,7 @@ function DeleteNote(props: { lead: Thread; note: Note }) {
       <ConfirmationDialog
         open={askedAt !== null}
         title={`Delete ${note.name}?`}
-        description="Glass deletes this Note for good. The Lead and the Threads it started can no longer read it."
+        description="Glass deletes this Note for good. The Squad can no longer read it."
         confirmLabel="Delete Note"
         onConfirm={() => {
           if (askedAt !== null) remove(askedAt)
@@ -122,7 +128,7 @@ function OpenNote(props: {
   changedBy: (note: Note) => string
 }) {
   const { lead, name, found } = props
-  const noteAtom = writeNoteAtom(new LeadNote({ leadId: lead.id, name }))
+  const noteAtom = writeNoteAtom(new SquadNote({ leadId: lead.id, name }))
   const saved = useAtomValue(noteAtom)
   const write = useAtomSet(noteAtom, { mode: "promiseExit" })
   const forgetSave = useAtomSet(noteAtom)
@@ -235,7 +241,7 @@ function OpenNote(props: {
   )
 }
 
-export function LeadNotes(props: { lead: Thread; notes: ReadonlyArray<Note> }) {
+export function SquadNotes(props: { lead: Thread; notes: ReadonlyArray<Note> }) {
   const { lead, notes } = props
   const [openName, setOpenName] = useState(MANDATE_NOTE)
   const now = useMinuteClock()

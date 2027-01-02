@@ -23,7 +23,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from "node:ht
 import { join } from "node:path"
 import { text } from "node:stream/consumers"
 import { fileURLToPath } from "node:url"
-import { LeadNotes } from "../../server/src/LeadNotes"
+import { SquadNotes } from "../../server/src/SquadNotes"
 import { connectRpcClient } from "../../server/src/rpcSocket"
 import { placeholderBranch } from "../../server/src/ThreadNames"
 import { startFakeGitHub } from "../../server/test/fakeGitHub"
@@ -179,7 +179,7 @@ const run = Effect.gen(function* () {
       yield* client.WriteNote({ threadId: thread.id, name, text: body, version: 1 })
 
   for (const [name, body] of Object.entries(picked.notes ?? {}))
-    yield* Context.get(services, LeadNotes).write(thread.id, {
+    yield* Context.get(services, SquadNotes).write(thread.id, {
       name,
       text: body,
       version: null,

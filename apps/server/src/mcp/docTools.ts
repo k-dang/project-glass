@@ -14,7 +14,7 @@ const reads = readOnly.pipe(Context.merge(forThreads))
 
 const ListDocs = Tool.make("list_glass_docs", {
   description:
-    "Lists the Docs Glass keeps, the latest changed first: finished writing from every Lead and the Threads they started, such as an investigation's findings. Docs are markdown files on the user's device, not part of any repository.",
+    "Lists the Docs Glass keeps, the latest changed first: finished writing from every Squad (a Lead and the Threads it started), such as an investigation's findings. Docs are markdown files on the user's device, not part of any repository.",
   success: Schema.Struct({ docs: Schema.Array(DocSummary) }),
   failure: GlassToolFailure,
 }).annotateMerge(reads)
@@ -28,7 +28,7 @@ const ReadDoc = Tool.make("read_glass_doc", {
 }).annotateMerge(reads)
 
 const SaveDoc = Tool.make("save_glass_doc", {
-  description: `Saves a Doc: a finished piece of writing, such as an investigation's findings or a plan. Glass keeps it as a markdown file on the user's device, outside the repository, so it isn't for the repository's own docs. It stays after your Thread and its Lead are gone. Every Lead and the Threads it started can read it. It isn't for a Lead's learnings or its plan for its area, which it keeps in its Notes. A Doc holds up to ${MAX_DOC_CHARS} characters.`,
+  description: `Saves a Doc: a finished piece of writing, such as an investigation's findings or a plan. Glass keeps it as a markdown file on the user's device, outside the repository, so it isn't for the repository's own docs. Every Squad (a Lead and the Threads it started) can read it, and it stays after yours is gone. It isn't for a Lead's learnings or its plan for its area, which it keeps in the Squad's Notes. A Doc holds up to ${MAX_DOC_CHARS} characters.`,
   parameters: Schema.Struct({
     name: Schema.String.annotate({
       description:

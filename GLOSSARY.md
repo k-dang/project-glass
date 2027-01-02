@@ -272,7 +272,7 @@ Lead's Update that finishes without a word to the user leaves nothing unseen, th
 stays unseen until read. A Lead's started Thread shows a Failed, Cut off or Interrupted ending until its next Turn. The
 Threads list folds Working Threads, those still starting, and Backgrounded ones into a Working
 section, but not a Backgrounded one with an unseen Failed, Cut off or Interrupted ending; Leads that
-aren't Settled and the Threads they started stay under Leads, and grouped Threads in their Thread group.
+aren't Settled stay under Leads with their Squads, and grouped Threads in their Thread group.
 _Avoid_: Status, state, activity
 
 **Settled**:
@@ -293,7 +293,7 @@ _Avoid_: Archived, done, finished, closed
 Threads the user sees under one heading in the Threads list. When a Thread's agent starts another
 Thread, both join a group named after the starter, and the user can rename the group, ungroup it, or
 move Threads in and out. The heading isn't a Thread. Working Threads stay in their group, and the
-group moves to Settled once all its Threads are Settled. Leads and the Threads they started are never
+group moves to Settled once all its Threads are Settled. A Squad's Threads are never
 in one.
 _Avoid_: Folder, family, stack
 
@@ -325,13 +325,17 @@ repositories, with a name, a mark and a color of its own. It can start without a
 work in any that its Mandate covers. It takes what the user asks for within its Mandate, starts a
 Thread for each piece, notes what has to wait, and tells the user only what needs them. A
 Thread is a Lead from its start, by the user's choice alone. The user can settle it, which keeps
-its chat and its Notes, and once it is Settled remove it, which deletes them.
+its chat and its Squad's Notes, and once it is Settled remove it, which deletes them.
 When only the user can answer something, the Lead asks it as a Decision in Needs you, about one of its
 Threads or about none. The Lead reviews each PR its Threads open and tells the user in its chat. When a Thread is finished
 without a PR, the Lead tells the user what came of it and settles it. What it does with an answered
 Decision or an approved Plan is folded in its chat. It hears of every merge, so it can
 start what waited for it.
 _Avoid_: Captain, orchestrator, manager, parent Thread
+
+**Squad**:
+A Lead and the Threads it started, which work on the Lead's area together and share its Notes.
+_Avoid_: Crew, team (GitHub's teams), group (see Thread group)
 
 **Mandate**:
 A Lead's purpose and standing instructions, including which repositories its area covers. The Lead keeps this Note current from what the user
@@ -359,17 +363,17 @@ Thread that opened the PR it reworks, and settles the Thread that wrote it.
 _Avoid_: Proposal, design doc, Brief
 
 **Notes**:
-The text files Glass keeps for a Lead, which the Lead and the Threads it started read and write
-through Glass's tools and the user can read, edit and delete. Only the user and the Lead write the
+The text files a Squad shares to work together. Its Threads read and write them
+through Glass's tools, and the user can read, edit and delete them. Only the user and the Lead write the
 Mandate and the Rules, and nobody deletes them. The Lead deletes any other Note once nothing in it
 is still needed. Glass gives each Thread the Lead starts the Rules in its first message. The other
 Notes hold what they need to keep knowing, such as plans and the learnings the Lead chose to keep.
 _Avoid_: Drive, memory, shared workspace, files (the File pane shows a Thread's folder)
 
 **Doc**:
-A finished piece of writing from a Lead or a Thread it started, such as an investigation's findings
+A finished piece of writing from a Squad, such as an investigation's findings
 or a Plan's full text, which Glass keeps as a markdown file on this device, outside any repository.
-Every Lead and the Threads it started can read it. It stays after they are gone, until the user
+Every Squad can read it. It stays after the Squad is gone, until the user
 deletes the file.
 _Avoid_: Findings, report, Note
 

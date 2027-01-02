@@ -53,7 +53,7 @@ import {
   FakeGitHub,
   hold,
   next,
-  seedLeadNotes,
+  seedSquadNotes,
   seedThreads,
   seedTranscript,
   type HeldCall,
@@ -102,7 +102,7 @@ const ordinary = thread
 
 const itsThreads = seedThreads([lead, asking, working])
 
-const seedNotes = (...notes: ReadonlyArray<Note>) => seedLeadNotes(lead.id, notes)
+const seedNotes = (...notes: ReadonlyArray<Note>) => seedSquadNotes(lead.id, notes)
 
 const withCheckout = combined(
   { seed: itsThreads },
@@ -1379,7 +1379,7 @@ const openNote = async (
   return note
 }
 
-it("lists a Lead's Notes, the Mandate and the Rules first with who last changed each, and saves the user's edits", async () => {
+it("lists a Squad's Notes, the Mandate and the Rules first with who last changed each, and saves the user's edits", async () => {
   const { user } = mount(
     {
       seed: Effect.all([
@@ -1428,7 +1428,7 @@ it("lists a Lead's Notes, the Mandate and the Rules first with who last changed 
   expect(await within(mandate).findByText("Only Settings.", { selector: "p" })).toBeTruthy()
 })
 
-it("shows a Lead's Notes as Markdown with their line breaks and <placeholders>, opens their links, and edits a Note as text", async () => {
+it("shows a Squad's Notes as Markdown with their line breaks and <placeholders>, opens their links, and edits a Note as text", async () => {
   const written = `## Scope\nThe desktop app.\nNot the server, nor feat/<slug>.\n\nSee [the list](glass://thread/${working.id}).`
 
   const { user } = mount(

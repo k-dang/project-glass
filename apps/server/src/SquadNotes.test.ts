@@ -21,7 +21,7 @@ import {
   insertThread,
   startUsersTurn,
 } from "../test/subscriptionStore"
-import { LeadNotes, MAX_NOTES } from "./LeadNotes"
+import { SquadNotes, MAX_NOTES } from "./SquadNotes"
 import { NoteToolHandlers, NoteTools } from "./mcp/noteTools"
 import { Threads } from "./Threads"
 import { Transcripts } from "./Transcripts"
@@ -29,15 +29,15 @@ import { Transcripts } from "./Transcripts"
 it.effect("lands a Note and tells its watchers when interrupted after the insert", () =>
   Effect.gen(function* () {
     const reached = yield* Deferred.make<void>()
-    const database = yield* signaled("INSERT INTO lead_note", reached)
+    const database = yield* signaled("INSERT INTO squad_note", reached)
     const seen = yield* Queue.unbounded<ReadonlyArray<Note>>()
 
     yield* Effect.gen(function* () {
       const sql = yield* SqlClient.SqlClient
-      const leadNotes = yield* LeadNotes
+      const squadNotes = yield* SquadNotes
 
       yield* sql`INSERT INTO lead (thread_id, mark) VALUES ('lead-1', 'compass')`
-      yield* leadNotes.watch("lead-1").pipe(
+      yield* squadNotes.watch("lead-1").pipe(
         Stream.runForEach((notes) => Queue.offer(seen, notes)),
         Effect.forkChild,
       )
@@ -45,7 +45,7 @@ it.effect("lands a Note and tells its watchers when interrupted after the insert
       assert.deepStrictEqual(yield* Queue.take(seen), [])
 
       const exit = yield* interruptedAt(
-        leadNotes.write("lead-1", {
+        squadNotes.write("lead-1", {
           name: "Plan",
           text: "Ship it.",
           version: null,
@@ -63,7 +63,7 @@ it.effect("lands a Note and tells its watchers when interrupted after the insert
         [{ name: "Plan", text: "Ship it.", version: 1, changedBy: null }],
       )
 
-      const again = yield* leadNotes.write("lead-1", {
+      const again = yield* squadNotes.write("lead-1", {
         name: "Plan",
         text: "Ship it again.",
         version: 1,
@@ -73,11 +73,11 @@ it.effect("lands a Note and tells its watchers when interrupted after the insert
       assert.equal(again.version, 2)
       assert.deepStrictEqual(
         yield* sql<{ readonly text: string; readonly version: number }>`
-          SELECT text, version FROM lead_note WHERE lead_id = 'lead-1' AND name = 'Plan'
+          SELECT text, version FROM squad_note WHERE lead_id = 'lead-1' AND name = 'Plan'
         `,
         [{ text: "Ship it again.", version: 2 }],
       )
-    }).pipe(Effect.provide(LeadNotes.layer.pipe(Layer.provideMerge(database))))
+    }).pipe(Effect.provide(SquadNotes.layer.pipe(Layer.provideMerge(database))))
   }),
 )
 
@@ -106,11 +106,11 @@ const refusal = <A, E extends { readonly message: string }, R>(effect: Effect.Ef
 
 const startLead = Effect.fnUntraced(function* (id: string, mandate: string) {
   const sql = yield* SqlClient.SqlClient
-  const leadNotes = yield* LeadNotes
+  const squadNotes = yield* SquadNotes
 
   yield* sql`INSERT INTO lead ${sql.insert({ thread_id: id, mark: "compass" })}`
-  yield* leadNotes.start(id, yield* DateTime.now)
-  yield* leadNotes.write(id, { name: "Mandate", text: mandate, version: 1, writer: null })
+  yield* squadNotes.start(id, yield* DateTime.now)
+  yield* squadNotes.write(id, { name: "Mandate", text: mandate, version: 1, writer: null })
 })
 
 const anotherLead = Effect.gen(function* () {
@@ -147,7 +147,7 @@ const threads = Layer.mock(Threads)({
 
 const services = NoteToolHandlers.pipe(
   Layer.provide(threads),
-  Layer.provideMerge(Layer.merge(LeadNotes.layer, Transcripts.layer)),
+  Layer.provideMerge(Layer.merge(SquadNotes.layer, Transcripts.layer)),
   Layer.provideMerge(Layer.effectContext(databaseWithAThread)),
 )
 
@@ -173,7 +173,7 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { lead } = yield* aLead
-      const leadNotes = yield* LeadNotes
+      const squadNotes = yield* SquadNotes
 
       const revise = (text: string, version: number) =>
         callAs(lead, "write_note", { name: "Mandate", text, version })
@@ -181,7 +181,7 @@ it.effect(
       yield* revise("Review changes.", 2)
       const beforeEdit = yield* readAs(lead, "Mandate")
       const edited = "Fleet 🚢. Leave releases to me."
-      yield* leadNotes.write("thread", {
+      yield* squadNotes.write("thread", {
         name: "Mandate",
         text: edited,
         version: 3,
@@ -190,7 +190,7 @@ it.effect(
       yield* revise("Review Fleet.", 4)
       const read = yield* readAs(lead, "Mandate")
       yield* revise("Review Fleet weekly.", read.version)
-      const [mandate] = yield* leadNotes.list("thread")
+      const [mandate] = yield* squadNotes.list("thread")
 
       assert.deepStrictEqual(
         [beforeEdit, read].map(({ userText, text }) => [userText, text]),
@@ -204,7 +204,7 @@ it.effect(
     }).pipe(Effect.provide(services)),
 )
 
-it.effect("shows a Thread only its own Lead's Notes", () =>
+it.effect("shows a Thread only its own Squad's Notes", () =>
   Effect.gen(function* () {
     const { started } = yield* aLead
     const docs = yield* anotherLead
@@ -226,8 +226,8 @@ it.effect("shows a Thread only its own Lead's Notes", () =>
 it.effect("refuses a change to the Mandate or Rules from a Thread the Lead started", () =>
   Effect.gen(function* () {
     const { started } = yield* aLead
-    const leadNotes = yield* LeadNotes
-    const before = yield* leadNotes.list("thread")
+    const squadNotes = yield* SquadNotes
+    const before = yield* squadNotes.list("thread")
 
     for (const { name, version } of before)
       assert.equal(
@@ -235,7 +235,7 @@ it.effect("refuses a change to the Mandate or Rules from a Thread the Lead start
         "Only the Lead and the user can change the Mandate or Rules.",
       )
 
-    assert.deepStrictEqual(yield* leadNotes.list("thread"), before)
+    assert.deepStrictEqual(yield* squadNotes.list("thread"), before)
   }).pipe(Effect.provide(services)),
 )
 
@@ -273,10 +273,10 @@ it.effect(
     }).pipe(Effect.provide(services)),
 )
 
-it.effect("refuses a Note over the size limit, or one more than a Lead keeps, saying why", () =>
+it.effect("refuses a Note over the size limit, or one more than a Squad keeps, saying why", () =>
   Effect.gen(function* () {
     const { lead } = yield* aLead
-    const leadNotes = yield* LeadNotes
+    const squadNotes = yield* SquadNotes
 
     const add = (name: string, text: string, caller = lead) =>
       callAs(caller, "write_note", { name, text, version: null })
@@ -297,9 +297,9 @@ it.effect("refuses a Note over the size limit, or one more than a Lead keeps, sa
     )
     assert.equal(
       oneMore,
-      "A Lead keeps at most 50 Notes, and this one has 50. Write into one of them instead, or have the Lead delete one nothing needs.",
+      "A Squad keeps at most 50 Notes, and this one has 50. Write into one of them instead, or have the Lead delete one nothing needs.",
     )
-    assert.lengthOf(yield* leadNotes.list("thread"), 50)
+    assert.lengthOf(yield* squadNotes.list("thread"), 50)
   }).pipe(Effect.provide(services)),
 )
 
@@ -308,14 +308,14 @@ it.effect(
   () =>
     Effect.gen(function* () {
       const { lead, started } = yield* aLead
-      const leadNotes = yield* LeadNotes
+      const squadNotes = yield* SquadNotes
 
       const write = (caller: Caller, text: string, version: number | null) =>
         callAs(caller, "write_note", { name: "report.md", text, version })
 
       yield* callAs(lead, "write_note", { name: "Rules", text: "Keep PRs small.", version: 1 })
 
-      const fromUser = yield* leadNotes
+      const fromUser = yield* squadNotes
         .write("thread", { name: "Rules", text: "Never push.", version: 1, writer: null })
         .pipe(Effect.flip)
 
@@ -323,7 +323,7 @@ it.effect(
       yield* write(started, "Halfway.", 1)
       const again = yield* refusal(write(lead, "Done.", null))
       const stale = yield* refusal(write(lead, "Done.", 1))
-      const kept = yield* leadNotes.list("thread")
+      const kept = yield* squadNotes.list("thread")
       yield* write(lead, "Done.", 2)
 
       const changed = `"report.md" isn't at the version you wrote from: it changed since you read it. Read it again, then write your change into its text with the version it has now.`
@@ -341,13 +341,13 @@ it.effect(
 it.effect("lets only the Lead delete a Note, and nobody the Mandate or Rules", () =>
   Effect.gen(function* () {
     const { lead, started } = yield* aLead
-    const leadNotes = yield* LeadNotes
+    const squadNotes = yield* SquadNotes
     yield* callAs(started, "write_note", { name: "report.md", text: "Done.", version: null })
-    const before = yield* leadNotes.list("thread")
+    const before = yield* squadNotes.list("thread")
 
     assert.equal(
       yield* refusal(callAs(started, "delete_note", { name: "report.md", version: 1 })),
-      "Only the Lead can delete its Notes, and you aren't it.",
+      "Only the Lead can delete the Squad's Notes, and you aren't it.",
     )
 
     for (const { name, version } of before.slice(0, 2))
@@ -356,16 +356,16 @@ it.effect("lets only the Lead delete a Note, and nobody the Mandate or Rules", (
         "The Mandate and the Rules can't be deleted.",
       )
 
-    assert.deepStrictEqual(yield* leadNotes.list("thread"), before)
+    assert.deepStrictEqual(yield* squadNotes.list("thread"), before)
     yield* callAs(lead, "delete_note", { name: "report.md", version: 1 })
-    assert.deepStrictEqual(yield* leadNotes.list("thread"), before.slice(0, 2))
+    assert.deepStrictEqual(yield* squadNotes.list("thread"), before.slice(0, 2))
   }).pipe(Effect.provide(services)),
 )
 
 it.effect("refuses to delete or write from a version read before a change or a deletion", () =>
   Effect.gen(function* () {
     const { lead, started } = yield* aLead
-    const leadNotes = yield* LeadNotes
+    const squadNotes = yield* SquadNotes
     const name = "plan.md"
 
     const write = (text: string, version: number | null) =>
@@ -392,6 +392,6 @@ it.effect("refuses to delete or write from a version read before a change or a d
       gone,
       `"plan.md" was deleted after you read it. Add it as a new Note if it's still needed.`,
     )
-    assert.equal(yield* leadNotes.text("thread", name), "New.")
+    assert.equal(yield* squadNotes.text("thread", name), "New.")
   }).pipe(Effect.provide(services)),
 )

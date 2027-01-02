@@ -44,7 +44,7 @@ import { diffLinesOn, fitToDiff } from "../src/AgentReviews"
 import { EventLog } from "../src/EventLog"
 import { GitHubClient } from "../src/github/GitHubClient"
 import { GlassDocs } from "../src/GlassDocs"
-import { LeadNotes } from "../src/LeadNotes"
+import { SquadNotes } from "../src/SquadNotes"
 import { questionColumn } from "../src/leadQuestions"
 import { NewId } from "../src/NewId"
 import { prompt, promptText } from "../src/prompt"
@@ -133,7 +133,7 @@ export const seedDemoHistory = Effect.fnUntraced(function* ({
   const transcripts = yield* Transcripts
   const eventLog = yield* EventLog
   const subscriptions = yield* Subscriptions
-  const notes = yield* LeadNotes
+  const notes = yield* SquadNotes
   const docs = yield* GlassDocs
   const activityLog = yield* ActivityLog
   const github = yield* GitHubClient

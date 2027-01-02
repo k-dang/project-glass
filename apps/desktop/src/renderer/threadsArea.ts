@@ -561,22 +561,22 @@ export const changeLead = (
     `Couldn't change ${thread.name}'s mark or color`,
   )
 
-export const leadNotesAtom = Atom.family((leadId: string) =>
+export const squadNotesAtom = Atom.family((leadId: string) =>
   watchBackend((backend) => backend.WatchNotes({ threadId: leadId })),
 )
 
-export class LeadNote extends Data.Class<{
+export class SquadNote extends Data.Class<{
   readonly leadId: string
   readonly name: string
 }> {}
 
-export const writeNoteAtom = Atom.family(({ leadId, name }: LeadNote) =>
+export const writeNoteAtom = Atom.family(({ leadId, name }: SquadNote) =>
   backendRuntime.fn((write: { readonly text: string; readonly version: number | null }) =>
     Backend.use((backend) => backend.WriteNote({ threadId: leadId, name, ...write })),
   ),
 )
 
-export const deleteNoteAtom = Atom.family(({ leadId, name }: LeadNote) =>
+export const deleteNoteAtom = Atom.family(({ leadId, name }: SquadNote) =>
   backendRuntime.fn((version: number) =>
     Backend.use((backend) => backend.DeleteNote({ threadId: leadId, name, version })),
   ),
