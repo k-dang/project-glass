@@ -109,13 +109,12 @@ import {
   toSubscribedDetails,
 } from "./repositoryPullRequests"
 import {
-  AUTO_MERGE_QUERY,
-  autoMergeNow,
   DISABLE_AUTO_MERGE_MUTATION,
   HEAD_MOVED,
   type MergedPullRequest,
   mergedIn,
   mergeOperation,
+  mergeProgress,
 } from "./merging"
 import { toPullRequestStatus } from "./pullRequestStatus"
 import { type LookedUpPullRequest, QueuedPullRequests } from "./queuedPullRequests"
@@ -161,7 +160,6 @@ import {
   AddReplyResponse,
   DescriptionResponse,
   UpdateDescriptionResponse,
-  AutoMergeResponse,
   MergeResponse,
   MutationResponse,
   ReviewThreadResolutionResponse,
@@ -1291,17 +1289,17 @@ export class GitHubClient extends Context.Service<
         }).pipe(
           Effect.catchTag("AutoMergeRejected", (rejected) =>
             graphql({
-              name: "PullRequestAutoMerge",
-              query: AUTO_MERGE_QUERY,
+              name: "PullRequestStatus",
+              query: PULL_REQUEST_STATUS_QUERY,
               variables: { id: pullRequestId },
-              response: AutoMergeResponse,
+              response: PullRequestStatusResponse,
               domainError: () => undefined,
             }).pipe(
               Effect.catch(() => Effect.fail(rejected)),
               Effect.flatMap(({ node }) => {
-                const now = node === null ? "on" : autoMergeNow(node)
+                const now = node == null ? "auto-merge" : mergeProgress(node)
 
-                return Effect.fail(now === "on" ? rejected : new AutoMergeNotOn({ now }))
+                return Effect.fail(now === "auto-merge" ? rejected : new AutoMergeNotOn({ now }))
               }),
             ),
           ),

@@ -226,11 +226,7 @@ const GraphQLRequest = Schema.Union([
     variables: Schema.Struct({ id: Schema.String }),
   }),
   Schema.Struct({
-    operationName: Schema.Literals([
-      "PullRequestStatus",
-      "PullRequestDescription",
-      "PullRequestAutoMerge",
-    ]),
+    operationName: Schema.Literals(["PullRequestStatus", "PullRequestDescription"]),
     variables: Schema.Struct({ id: Schema.String }),
   }),
   Schema.Struct({
@@ -991,8 +987,7 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
         })
 
       case "PullRequestStatus":
-      case "PullRequestDescription":
-      case "PullRequestAutoMerge": {
+      case "PullRequestDescription": {
         const pr = pullRequestById(request.variables.id)
 
         if (pr === undefined) return unresolvedNode(request.variables.id)

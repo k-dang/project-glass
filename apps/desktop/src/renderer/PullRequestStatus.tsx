@@ -160,13 +160,16 @@ export function StatusChips(props: {
   onReload: () => void
 }) {
   const { pullRequest, look = "chip" } = props
+  const autoMergeIsOn = pullRequest.mergeUnderWay === "auto-merge"
 
   return (
     <>
-      <ReviewersChip pullRequest={pullRequest} look={look} />
-      <ChecksChip pullRequest={pullRequest} look={look} />
-      <ConflictsChip pullRequest={pullRequest} look={look} />
-      {pullRequest.mergeUnderWay === "auto-merge" && (
+      <span data-crowded={autoMergeIsOn || undefined} className="contents">
+        <ReviewersChip pullRequest={pullRequest} look={look} />
+        <ChecksChip pullRequest={pullRequest} look={look} />
+        <ConflictsChip pullRequest={pullRequest} look={look} />
+      </span>
+      {autoMergeIsOn && (
         <AutoMergeChip
           key={pullRequest.id}
           pullRequest={pullRequest}
@@ -216,14 +219,9 @@ const lookClasses: Record<Look, string> = {
   inline: "h-6 gap-1 px-1 text-xs font-normal text-muted-foreground",
 }
 
-function Label(props: { look: Look; lasting?: boolean | undefined; children: string }) {
+function Label(props: { look: Look; children: string }) {
   return props.look === "inline" ? (
-    <span
-      className={cn(
-        "@max-[22rem]:sr-only",
-        !props.lasting && "group-data-merging/statuses:@max-[28rem]:sr-only",
-      )}
-    >
+    <span className="@max-[22rem]:sr-only in-data-crowded:@max-[28rem]:sr-only">
       {props.children}
     </span>
   ) : (
@@ -255,9 +253,7 @@ function StatusChip(props: {
         }
       >
         <Icon aria-hidden className={cn("size-3.5", tone)} />
-        <Label look={props.look} lasting={props.offersAction}>
-          {label}
-        </Label>
+        <Label look={props.look}>{label}</Label>
         {(props.look === "chip" || props.offersAction) && (
           <ChevronDown aria-hidden className="size-3 text-muted-foreground" />
         )}

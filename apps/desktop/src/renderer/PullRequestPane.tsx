@@ -196,10 +196,7 @@ function LoadedPullRequest(props: {
             onAllChange={(next) => changeAllInPlace(view.current, showAll, next)}
           />
         )}
-        <span
-          data-merging={pullRequest.mergeUnderWay === null ? undefined : true}
-          className="group/statuses @container -mr-1 flex min-w-0 flex-1 items-center justify-end gap-0.5"
-        >
+        <span className="@container -mr-1 flex min-w-0 flex-1 items-center justify-end gap-0.5">
           <StatusChips pullRequest={pullRequest} look="inline" onReload={props.onReload} />
         </span>
       </div>

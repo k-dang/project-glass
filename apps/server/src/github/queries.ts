@@ -6,7 +6,7 @@ import { GitHubReactionGroups, REACTION_GROUPS, ReactionMutationPayload } from "
 import { AddedReply } from "./replies"
 import { DescriptionData, UpdatedDescription } from "./description"
 import { GraphQLError } from "./graphQLErrors"
-import { AutoMergeData, MergeAnswer, MergingRepositoryFields } from "./merging"
+import { MergeAnswer, MergingRepositoryFields } from "./merging"
 import { PULL_REQUEST_STATUS_FIELDS, PullRequestStatusFields } from "./pullRequestStatus"
 import {
   RepositoryPullRequestsData,
@@ -227,8 +227,6 @@ export const AddReplyResponse = GraphQLResponse(AddedReply)
 export const ReviewThreadResolutionResponse = GraphQLResponse(ReviewThreadResolution)
 
 export const ReactionMutationResponse = GraphQLResponse(ReactionMutationPayload)
-
-export const AutoMergeResponse = GraphQLResponse(AutoMergeData)
 
 export const MergeResponse = GraphQLResponse(MergeAnswer)
 
