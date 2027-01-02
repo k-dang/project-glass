@@ -367,7 +367,7 @@ const PartGroup = memo(
 
     return (
       <Trace>
-        <TraceCollapsible>
+        <TraceCollapsible growing={working !== undefined}>
           <TraceCollapsibleTrigger>
             <TraceLine status={working === undefined ? undefined : "running"}>
               <TraceIcon>{working === undefined ? group.icon : workingIcon}</TraceIcon>

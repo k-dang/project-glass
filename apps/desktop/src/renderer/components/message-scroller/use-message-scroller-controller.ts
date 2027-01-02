@@ -518,6 +518,12 @@ function useMessageScrollerController({
     lastScrollTopRef.current = viewport.scrollTop
   }, [])
 
+  const keepFollowingEnd = React.useCallback(() => {
+    if (modeRef.current === "holding-position" || !stateStore.getSnapshot().end) {
+      scrollToEnd({ behavior: "auto" })
+    }
+  }, [scrollToEnd, stateStore])
+
   const mirrorStateAttributes = React.useCallback(
     () => writeStateAttributes(stateStore.getSnapshot()),
     [stateStore, writeStateAttributes],
@@ -541,6 +547,7 @@ function useMessageScrollerController({
       handleContentChange,
       handleResize,
       holdPosition,
+      keepFollowingEnd,
       observeVisibility,
       pendingDefaultScrollStore,
       preserveScrollOnPrependRef,
@@ -560,6 +567,7 @@ function useMessageScrollerController({
       handleContentChange,
       handleResize,
       holdPosition,
+      keepFollowingEnd,
       observeVisibility,
       pendingDefaultScrollStore,
       scrollToEnd,

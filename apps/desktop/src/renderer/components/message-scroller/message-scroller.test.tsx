@@ -8,6 +8,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vite-plus/test"
 import {
   MessageScroller as MessageScrollerPrimitive,
   useHoldScrollPosition,
+  useKeepFollowingEnd,
   useMessageScroller,
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
@@ -41,6 +42,7 @@ type TestScrollerApi = {
   visibility: ReturnType<typeof useMessageScrollerVisibility>
   commands: ReturnType<typeof useMessageScroller>
   holdPosition: ReturnType<typeof useHoldScrollPosition>
+  keepFollowingEnd: ReturnType<typeof useKeepFollowingEnd>
 }
 
 type TestScrollerState = ReturnType<typeof useMessageScrollerScrollable>
@@ -386,6 +388,36 @@ describe("MessageScroller", () => {
       { id: "message-2", height: 260, scrollAnchor: true },
       { id: "message-3", height: 60, scrollAnchor: true },
     ])
+
+    expect(rendered.viewport().scrollTop).toBe(scrollTop)
+  })
+
+  it.each([
+    ["follows growing details opened at the end", 140, false, 240],
+    ["follows growing details opened while other details hold the viewport", 140, true, 240],
+    ["stays put for growing details opened further up", 20, false, 20],
+  ])("%s", async (_, openedAt, holding, scrollTop) => {
+    const rendered = await renderTestScroller({
+      autoScroll: true,
+      messages: [
+        { id: "message-1", height: 80 },
+        { id: "message-2", height: 160, scrollAnchor: true },
+      ],
+    })
+
+    await scrollViewportTo(rendered, openedAt)
+
+    if (holding) {
+      rendered.api().holdPosition()
+      rendered.message("message-2").dataset.testHeight = "200"
+      await triggerResize(rendered.content())
+    }
+
+    expect(rendered.viewport().scrollTop).toBe(openedAt)
+
+    await act(async () => rendered.api().keepFollowingEnd())
+    rendered.message("message-2").dataset.testHeight = "260"
+    await triggerResize(rendered.content())
 
     expect(rendered.viewport().scrollTop).toBe(scrollTop)
   })
@@ -776,6 +808,7 @@ function MessageScrollerApiProbe({ apiRef }: { apiRef: React.RefObject<TestScrol
   apiRef.current = {
     commands: useMessageScroller(),
     holdPosition: useHoldScrollPosition(),
+    keepFollowingEnd: useKeepFollowingEnd(),
     visibility: useMessageScrollerVisibility(),
   }
 
