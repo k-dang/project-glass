@@ -69,18 +69,17 @@ const make = Effect.gen(function* () {
     latest: SubscriptionRef.SubscriptionRef<Observation | undefined>,
     started: bigint,
     snapshot: Snapshot | null,
-    nextPollIn = POLL_INTERVAL,
   ) =>
     statusLock.step(id, {
       check: Effect.all([SubscriptionRef.get(latest), Clock.currentTimeMillis], { concurrency: 1 }),
       save: () => Effect.void,
       apply: ([previous, now]) => {
-        const due = now + nextPollIn
+        const due = now + POLL_INTERVAL
 
         if (previous !== undefined && previous.observedAt > started) return Effect.void
 
-        const merged = snapshot?.merged ?? null
-        const isNews = merged !== null && (previous?.snapshot?.merged ?? null) === null
+        const merged = snapshot?.merged
+        const isNews = merged != null && previous?.snapshot?.merged == null
 
         return SubscriptionRef.set(latest, {
           snapshot: snapshot ?? previous?.snapshot ?? null,
@@ -93,18 +92,17 @@ const make = Effect.gen(function* () {
 
   const load = Effect.fnUntraced(function* (ref: PullRequestRef) {
     const started = yield* Clock.monotonicTimeNanos
-    const workspace = yield* github.pullRequest(ref)
+    const { workspace, merged } = yield* github.pullRequest(ref)
     const { pullRequest, revision, updatedAt } = workspace
     yield* Effect.scoped(
       RcMap.get(observations, pullRequest.id).pipe(
         Effect.flatMap((latest) =>
-          publish(
-            pullRequest.id,
-            latest,
-            started,
-            { status: new PullRequestStatus(pullRequest), revision, updatedAt, merged: null },
-            pullRequest.state === "merged" ? 0 : POLL_INTERVAL,
-          ),
+          publish(pullRequest.id, latest, started, {
+            status: new PullRequestStatus(pullRequest),
+            revision,
+            updatedAt,
+            merged,
+          }),
         ),
       ),
     )

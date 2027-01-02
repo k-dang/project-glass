@@ -1424,6 +1424,16 @@ const listedOnceMerged = (f: Effect.Success<typeof threadsFixture>, number: numb
     listed.some(({ ref, state }) => ref.number === number && Predicate.isTagged(state, "Merged")),
   )
 
+const assertListedMerged = Effect.fnUntraced(function* (
+  f: Effect.Success<typeof threadsFixture>,
+  { number, head, mergedAt }: FakePullRequest,
+) {
+  assert.deepStrictEqual(
+    (yield* listedOnceMerged(f, number)).map(({ state }) => state),
+    [PullRequestMerged.make({ mergedAt: DateTime.makeUnsafe(mergedAt ?? ""), head: head.sha })],
+  )
+})
+
 it.live("settles a Thread merged from Glass while a refresh still waits on GitHub", () =>
   Effect.gen(function* () {
     const { f, refreshUntilLookUp } = yield* heldLookUps
@@ -1433,15 +1443,7 @@ it.live("settles a Thread merged from Glass while a refresh still waits on GitHu
     yield* pressMerge(f.client, pullRequest)
     yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
 
-    assert.deepStrictEqual(
-      (yield* listedOnceMerged(f, 7)).map(({ state }) => state),
-      [
-        PullRequestMerged.make({
-          mergedAt: DateTime.makeUnsafe(pullRequest.mergedAt ?? ""),
-          head: "h7",
-        }),
-      ],
-    )
+    yield* assertListedMerged(f, pullRequest)
   }),
 )
 
@@ -1494,23 +1496,8 @@ it.live("keeps a Thread open when its merge waits or GitHub refuses it", () =>
   }),
 )
 
-const openPane = Effect.fnUntraced(function* (
-  client: Effect.Success<typeof threadsFixture>["client"],
-  ref: PullRequestRef,
-) {
-  const { pullRequest, revision, updatedAt } = yield* client.LoadPullRequest({ pullRequest: ref })
-
-  return {
-    pullRequestId: pullRequest.id,
-    status: client.WatchPullRequestStatus({
-      pullRequestId: pullRequest.id,
-      workspace: { revision, updatedAt, requestedReviewers: [] },
-    }),
-  }
-})
-
 it.live.each(["already open", "opened afterwards"] as const)(
-  "settles a Thread whose PR auto-merged once its pane, %s, sees the merge",
+  "settles a Thread whose PR auto-merged as soon as its pane, %s, reads the merge",
   (pane) =>
     Effect.gen(function* () {
       let merged = false
@@ -1537,37 +1524,38 @@ it.live.each(["already open", "opened afterwards"] as const)(
       })
 
       if (pane === "already open") {
-        const { pullRequestId, status } = yield* openPane(f.client, ref)
-        const waiting = yield* Deferred.make<void>()
+        const opened = yield* f.client.LoadPullRequest({ pullRequest: ref })
+        const pullRequestId = opened.pullRequest.id
 
-        yield* status.pipe(
-          Stream.runForEach((latest) =>
-            latest.status?.mergeUnderWay === "auto-merge"
-              ? Deferred.succeed(waiting, undefined)
-              : Effect.void,
-          ),
-          Effect.forkScoped,
+        yield* until(
+          f.client
+            .WatchPullRequestStatus({
+              pullRequestId,
+              workspace: {
+                revision: opened.revision,
+                updatedAt: opened.updatedAt,
+                requestedReviewers: [],
+              },
+            })
+            .pipe(
+              Stream.tap((latest) =>
+                latest.status?.mergeUnderWay === "auto-merge"
+                  ? mergeOnGitHub.pipe(
+                      Effect.andThen(f.client.RefreshPullRequestStatus({ pullRequestId })),
+                    )
+                  : Effect.void,
+              ),
+            ),
+          (latest) => latest.status?.state === "merged",
         )
-        yield* Deferred.await(waiting)
-        yield* mergeOnGitHub
-        yield* f.client.RefreshPullRequestStatus({ pullRequestId })
       } else {
         yield* mergeOnGitHub
-        const { status } = yield* openPane(f.client, ref)
-        yield* Stream.runDrain(status).pipe(Effect.forkScoped)
+        yield* f.client.LoadPullRequest({ pullRequest: ref })
       }
 
       yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
 
-      assert.deepStrictEqual(
-        (yield* listedOnceMerged(f, 7)).map(({ state }) => state),
-        [
-          PullRequestMerged.make({
-            mergedAt: DateTime.makeUnsafe(pullRequest.mergedAt ?? ""),
-            head: "h7",
-          }),
-        ],
-      )
+      yield* assertListedMerged(f, pullRequest)
     }),
 )
 

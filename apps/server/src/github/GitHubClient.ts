@@ -292,7 +292,7 @@ export class GitHubClient extends Context.Service<
     readonly pullRequest: (
       ref: PullRequestRef,
     ) => Effect.Effect<
-      PullRequestWorkspace,
+      { readonly workspace: PullRequestWorkspace; readonly merged: MergedPullRequest | null },
       PullRequestNotFound | PullRequestAccessDenied | ConnectionError
     >
     readonly tourInput: (
@@ -578,7 +578,7 @@ export class GitHubClient extends Context.Service<
 
         if (!Equal.equals(revisionOf(pr), contents.revision)) return yield* new StaleRevision()
 
-        return new PullRequestWorkspace({
+        const workspace = new PullRequestWorkspace({
           viewer: new Viewer(data.viewer),
           pullRequest: new PullRequest({
             id: pr.id,
@@ -601,6 +601,8 @@ export class GitHubClient extends Context.Service<
           }),
           ...contents,
         })
+
+        return { workspace, merged: mergedIn({ mergePullRequest: { pullRequest: pr } }) }
       })
 
       const pullRequestContents = Effect.fnUntraced(function* (ref: PullRequestRef) {

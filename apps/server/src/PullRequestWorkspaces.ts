@@ -83,6 +83,7 @@ export class PullRequestWorkspaces extends Context.Service<
           reading.holdsSlot = true
         }).pipe(
           Effect.andThen(github.pullRequest(ref)),
+          Effect.map(({ workspace }) => workspace),
           slots.withPermits(1),
           Effect.provideService(BackgroundGitHubRequest, true),
           Effect.tapError((error) => warn("Couldn't prefetch a PR", error)),
