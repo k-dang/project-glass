@@ -1,5 +1,5 @@
 import { decisionSummary, holdsTurn, type NeedsYouItem, type Thread } from "@glass/contracts"
-import { DateTime, Equal, Option, Predicate } from "effect"
+import { Equal, Option, Predicate } from "effect"
 import { AsyncResult, Atom } from "effect/reactivity"
 import { artifactViewAtom } from "./artifactView"
 import { globalChat, globalChatOpenAtom } from "./globalChat"
@@ -8,7 +8,6 @@ import { titleOf } from "./inboxItem"
 import { decisionView } from "./leadDecisions"
 import { askedKey, requestKey, selectedRequestAtom, startedThread } from "./leadRequests"
 import { isAboutNoThread, needsYouItemsAtom } from "./needsYou"
-import { standingsAtom, unseenEndOf } from "./standing"
 import { threadsAtom } from "./threadsArea"
 
 export type Place =
@@ -96,7 +95,6 @@ const itemsNeeding = (
 
 export const nextItemsAtom = Atom.make((get): ReadonlyArray<NextItem> => {
   const threads = Option.getOrElse(AsyncResult.value(get(threadsAtom)), () => nothing)
-  const standingOf = get(standingsAtom)
 
   const blocking = itemsOf(get(watchedInboxAtom)).flatMap((item): ReadonlyArray<NextItem> =>
     "blocking" in item && item.blocking
@@ -113,36 +111,7 @@ export const nextItemsAtom = Atom.make((get): ReadonlyArray<NextItem> => {
 
   const asks = get(needsYouItemsAtom).flatMap((item) => itemsNeeding(threads, item))
 
-  const asking = new Set(
-    asks.flatMap(({ place }) => {
-      if (place.in === "thread") return [place.threadId]
-
-      return "leadId" in place ? [place.leadId] : []
-    }),
-  )
-
-  const replies = threads
-    .flatMap((thread) => {
-      const standing = standingOf(thread.id)
-
-      const isResting =
-        Predicate.isTagged(standing, "Idle") || Predicate.isTagged(standing, "Backgrounded")
-
-      const ended = isResting ? unseenEndOf(standing) : null
-
-      return thread.lead !== null && !asking.has(thread.id) && ended !== null
-        ? [{ thread, at: DateTime.toEpochMillis(ended.at) }]
-        : []
-    })
-    .toSorted((one, other) => one.at - other.at)
-    .map(({ thread }): NextItem => ({
-      key: `reply-${thread.id}`,
-      title: "Unread reply",
-      from: thread.name,
-      place: { in: "thread", threadId: thread.id, answers: null },
-    }))
-
-  return [...blocking, ...asks, ...replies]
+  return [...blocking, ...asks]
 }).pipe(Atom.withEquality(Equal.asEquivalence()))
 
 const isAnswerable = ({ place }: NextItem) => answersOf(place) !== null
