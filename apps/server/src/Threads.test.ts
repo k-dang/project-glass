@@ -10,6 +10,7 @@ import {
   Merge,
   MergeWhenReady,
   PullRequestMerged,
+  PullRequestRef,
   PullRequestOpen,
   SandboxPlace,
   TextPatch,
@@ -1423,6 +1424,16 @@ const listedOnceMerged = (f: Effect.Success<typeof threadsFixture>, number: numb
     listed.some(({ ref, state }) => ref.number === number && Predicate.isTagged(state, "Merged")),
   )
 
+const assertListedMerged = Effect.fnUntraced(function* (
+  f: Effect.Success<typeof threadsFixture>,
+  { number, head, mergedAt }: FakePullRequest,
+) {
+  assert.deepStrictEqual(
+    (yield* listedOnceMerged(f, number)).map(({ state }) => state),
+    [PullRequestMerged.make({ mergedAt: DateTime.makeUnsafe(mergedAt ?? ""), head: head.sha })],
+  )
+})
+
 it.live("settles a Thread merged from Glass while a refresh still waits on GitHub", () =>
   Effect.gen(function* () {
     const { f, refreshUntilLookUp } = yield* heldLookUps
@@ -1432,15 +1443,7 @@ it.live("settles a Thread merged from Glass while a refresh still waits on GitHu
     yield* pressMerge(f.client, pullRequest)
     yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
 
-    assert.deepStrictEqual(
-      (yield* listedOnceMerged(f, 7)).map(({ state }) => state),
-      [
-        PullRequestMerged.make({
-          mergedAt: DateTime.makeUnsafe(pullRequest.mergedAt ?? ""),
-          head: "h7",
-        }),
-      ],
-    )
+    yield* assertListedMerged(f, pullRequest)
   }),
 )
 
@@ -1491,6 +1494,69 @@ it.live("keeps a Thread open when its merge waits or GitHub refuses it", () =>
       merged.thread.id,
     ])
   }),
+)
+
+it.live.each(["already open", "opened afterwards"] as const)(
+  "settles a Thread whose PR auto-merged as soon as its pane, %s, reads the merge",
+  (pane) =>
+    Effect.gen(function* () {
+      let merged = false
+
+      const f = yield* threadsFixtureWith({
+        beforeRequest: ({ graphql }) =>
+          merged && graphql?.operationName === "EndedBranchPullRequests"
+            ? Effect.succeed(503)
+            : undefined,
+      })
+
+      yield* f.client.FollowRepository({ input: "glass-demo/greeter" })
+
+      const { thread, pullRequest } = yield* pullRequestFor(f, 7, undefined, {
+        mergeStateStatus: "BLOCKED",
+      })
+
+      const ref = new PullRequestRef(pullRequest)
+      yield* pressMerge(f.client, pullRequest, MergeWhenReady.make({ method: "merge" }))
+
+      const mergeOnGitHub = Effect.sync(() => {
+        merged = true
+        pullRequest.edit({ state: "MERGED" })
+      })
+
+      if (pane === "already open") {
+        const opened = yield* f.client.LoadPullRequest({ pullRequest: ref })
+        const pullRequestId = opened.pullRequest.id
+
+        yield* until(
+          f.client
+            .WatchPullRequestStatus({
+              pullRequestId,
+              workspace: {
+                revision: opened.revision,
+                updatedAt: opened.updatedAt,
+                requestedReviewers: [],
+              },
+            })
+            .pipe(
+              Stream.tap((latest) =>
+                latest.status?.mergeUnderWay === "auto-merge"
+                  ? mergeOnGitHub.pipe(
+                      Effect.andThen(f.client.RefreshPullRequestStatus({ pullRequestId })),
+                    )
+                  : Effect.void,
+              ),
+            ),
+          (latest) => latest.status?.state === "merged",
+        )
+      } else {
+        yield* mergeOnGitHub
+        yield* f.client.LoadPullRequest({ pullRequest: ref })
+      }
+
+      yield* settledWhen(f.client, (ids) => ids.includes(thread.id))
+
+      yield* assertListedMerged(f, pullRequest)
+    }),
 )
 
 it.live("keeps a PR merged from Glass merged when an older refresh lands, and tells it once", () =>

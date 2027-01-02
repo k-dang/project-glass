@@ -66,6 +66,7 @@ import { SettingsStore } from "./SettingsStore"
 import { SavedPlaces } from "./SavedPlaces"
 import { ThreadStandings } from "./ThreadStandings"
 import { LocalSkills } from "./LocalSkills"
+import { RecordSeenMerges } from "./mergePullRequest"
 import { StartedWork } from "./StartedWork"
 import { Storage } from "./Storage"
 import { ToDos } from "./ToDos"
@@ -179,6 +180,7 @@ const services = (
     GlassSource,
     ClockSource,
     CompleteToDosOnMerge,
+    RecordSeenMerges,
     Updates,
   )
     .pipe(

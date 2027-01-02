@@ -13,6 +13,7 @@ import {
   Equal,
   Latch,
   Option,
+  PubSub,
   RcMap,
   Schema,
   Stream,
@@ -20,6 +21,7 @@ import {
 } from "effect"
 import { GitHubClient } from "./github/GitHubClient"
 import { BackgroundGitHubRequest } from "./github/GitHubRequestPolicy"
+import type { MergedPullRequest } from "./github/merging"
 import { WriteLock } from "./writeLock"
 
 type Read = GitHubClient["Service"]["pullRequestStatus"]
@@ -55,6 +57,8 @@ const differs = (current: Snapshot, workspace: Baseline) =>
 const make = Effect.gen(function* () {
   const github = yield* GitHubClient
 
+  const merges = yield* PubSub.unbounded<MergedPullRequest>()
+
   const observations = yield* RcMap.make({
     idleTimeToLive: POLL_INTERVAL,
     lookup: (_id: string) => SubscriptionRef.make<Observation | undefined>(undefined),
@@ -74,18 +78,21 @@ const make = Effect.gen(function* () {
 
         if (previous !== undefined && previous.observedAt > started) return Effect.void
 
+        const merged = snapshot?.merged
+        const isNews = merged != null && previous?.snapshot?.merged == null
+
         return SubscriptionRef.set(latest, {
           snapshot: snapshot ?? previous?.snapshot ?? null,
           observedAt: snapshot === null ? (previous?.observedAt ?? 0n) : started,
           failed: snapshot === null,
           due,
-        })
+        }).pipe(Effect.andThen(isNews ? PubSub.publish(merges, merged) : Effect.void))
       },
     })
 
   const load = Effect.fnUntraced(function* (ref: PullRequestRef) {
     const started = yield* Clock.monotonicTimeNanos
-    const workspace = yield* github.pullRequest(ref)
+    const { workspace, merged } = yield* github.pullRequest(ref)
     const { pullRequest, revision, updatedAt } = workspace
     yield* Effect.scoped(
       RcMap.get(observations, pullRequest.id).pipe(
@@ -94,6 +101,7 @@ const make = Effect.gen(function* () {
             status: new PullRequestStatus(pullRequest),
             revision,
             updatedAt,
+            merged,
           }),
         ),
       ),
@@ -192,7 +200,9 @@ const make = Effect.gen(function* () {
       }),
     )
 
-  return { load, watch, refresh, reread }
+  const subscribeMerges = PubSub.subscribe(merges).pipe(Effect.map(Stream.fromSubscription))
+
+  return { load, watch, refresh, reread, subscribeMerges }
 })
 
 export class PullRequestStatuses extends Context.Service<
