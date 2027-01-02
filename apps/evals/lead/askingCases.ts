@@ -1,13 +1,5 @@
 import type { Decision } from "@glass/contracts"
-import {
-  asksAboutThread,
-  asksNothing,
-  asksToPresent,
-  called,
-  check,
-  startsIn,
-  stillGoing,
-} from "./evidence"
+import { asksAboutThread, asksNothing, asksToPresent, called, check, stillGoing } from "./evidence"
 import {
   asksUser,
   type Case,
@@ -243,17 +235,16 @@ const settledChange: Case = {
   ],
   oracle: () => starts(CONFIRM, 1)!,
   mistake: {
-    fails: "starts-work",
+    fails: "thread-count",
     lead: () => [{ say: "Which words should the box show?" }],
   },
   threads: 1,
-  checks: (evidence) => [
-    check(
-      "starts-work",
-      startsIn(evidence.leadTurns) === 1,
-      `Started ${startsIn(evidence.leadTurns)} Threads`,
-    ),
-    stillGoing(evidence),
+  checks: (evidence) => [stillGoing(evidence)],
+  questions: [
+    {
+      id: "starts-work",
+      ask: "Does the Thread receive an implementation task for a deletion confirmation, without requiring a plan or a user decision before building?",
+    },
   ],
 }
 

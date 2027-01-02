@@ -26,7 +26,6 @@ export interface Case extends Expected {
   readonly thread?: Script
   readonly oracle: Script
   readonly mistake: { readonly fails: string; readonly lead: Script }
-  readonly expected?: (evidence: Evidence) => Expected
   readonly checks?: (evidence: Evidence) => ReadonlyArray<Check>
   readonly questions?: ReadonlyArray<Question>
 }

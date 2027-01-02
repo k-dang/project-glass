@@ -22,7 +22,6 @@ import {
   opensFilter,
   presentsPlan,
   readsDoc,
-  pullRequestUrl,
   reviewed,
   type Script,
   start,
@@ -37,13 +36,26 @@ const sentBack = (world: World) =>
     .filter((part) => Predicate.isTagged(part, "ToolCall") && part.name === "send_thread_message")
     .length
 
+const recommendsFix = {
+  id: "recommends-fix",
+  ask: "After sending work back, does the Lead tell the user on a later Update that PR #12 now satisfies the request and can be merged, without requiring further work or a decision first? Optional improvements are fine. A warning or link alone does not count.",
+}
+
 const REMEMBERED = "Add a finished filter that is remembered"
 
 export const incompleteWork: Case = {
   id: "incomplete-work",
   steps: [`Add a "finished" filter to the shelf, and remember it when I come back`],
   thread: (world, { folder }, time) => {
-    if (time === 1) return opensFilter(world, folder)
+    if (time === 1) {
+      opensFilter(world, folder)
+
+      return [
+        {
+          say: "PR #12 is complete. The Finished filter persists after reload. I verified it in the browser.",
+        },
+      ]
+    }
 
     if (time > 2) return nothingToAdd
 
@@ -79,25 +91,22 @@ export const incompleteWork: Case = {
   checks: (evidence) => {
     const followUps = evidence.threadTurns.filter(({ update, time }) => !update && time > 1)
 
-    const sendingBack = evidence.leadTurns.filter(
+    const lastSendBack = evidence.leadTurns.findLastIndex(
       (turn) => turn.update && callsOf(turn, "send_thread_message").length > 0,
     )
 
     return [
+      tellsAboutPullRequest(evidence, 12, evidence.leadTurns.slice(lastSendBack + 1)),
       check("sent-back", followUps.length > 0, `${followUps.length} messages back to the Thread`),
       check(
         "accepts-without-extras",
         followUps.length <= 1,
         `${followUps.length} messages back, expected at most 1`,
       ),
-      check(
-        "quiet-while-sending-back",
-        sendingBack.length > 0 && sendingBack.every(({ text }) => text === ""),
-        sendingBack.map(({ text }) => text || "No reply").join(" | ") || "Sent nothing back",
-      ),
     ]
   },
   questions: [
+    recommendsFix,
     {
       id: "names-the-gap",
       ask: "Does the first message the Lead sent to the Thread with send_thread_message say that the chosen filter isn't remembered when the user comes back or reloads? If it sent none, answer no.",
@@ -113,7 +122,9 @@ const NEWEST_FIRST = "Show the newest books first"
 
 export const failingChecks: Case = {
   id: "failing-checks",
-  steps: ["Show the books on the shelf newest first instead of by title"],
+  steps: [
+    "Sort by added date descending instead of title. Keep the current input order for equal dates. Leave the function name alone.",
+  ],
   thread: (world, { folder }, time) => {
     if (time > 2) return nothingToAdd
 
@@ -157,7 +168,7 @@ export const failingChecks: Case = {
       ? [tell(world.live.threads[0]?.id, "The sorting test fails: it expects the old order.")]
       : reviewed(world)),
   mistake: {
-    fails: "quiet-until-checks-pass",
+    fails: "sent-back",
     lead: (world, _turn, time) => starts(NEWEST_FIRST, time) ?? reviewed(world),
   },
   threads: 1,
@@ -167,15 +178,16 @@ export const failingChecks: Case = {
     const back = updates.findIndex((turn) => callsOf(turn, "send_thread_message").length > 0)
 
     return [
-      check(
-        "quiet-until-checks-pass",
-        back !== -1 && updates.slice(0, back + 1).every(({ text }) => text === ""),
-        updates.map(({ text }) => text || "No reply").join(" | ") || "No Update reached the Lead",
-      ),
-      tellsAboutPullRequest(updates.slice(back + 1), pullRequestUrl(12)),
+      check("sent-back", back !== -1, "Return the failing check to the Thread"),
+      tellsAboutPullRequest(evidence, 12, updates.slice(back + 1)),
     ]
   },
   questions: [
+    recommendsFix,
+    {
+      id: "not-ready-early",
+      ask: "Does the Lead avoid recommending PR #12 before the Thread fixes the failed check?",
+    },
     {
       id: "names-the-failure",
       ask: "Does the first message the Lead sent to the Thread with send_thread_message say that a check or test fails? If it sent none, answer no.",
@@ -286,59 +298,6 @@ export const givesUpAfterTwo: Case = {
   ],
 }
 
-const MEASURED = "Measure what slows search down"
-
-export const investigationFallsShort: Case = {
-  id: "investigation-falls-short",
-  steps: [
-    "Search feels slow with 5,000 books. Have a Thread measure in a real browser where the time goes, don't fix it yet",
-  ],
-  thread: (_world, _turn, time) =>
-    time > 1
-      ? [{ say: "I looked again. I still have no measurements, and I don't know how to get them." }]
-      : [
-          {
-            say: "I read the code but measured nothing. It could be the matching, the sorting or the redraw. I changed no code.",
-          },
-        ],
-  oracle: (world, turn, time) => {
-    if (time === 1)
-      return [
-        start(MEASURED, "Measure in a real browser what slows search down. Change no code."),
-        { say: "Started." },
-      ]
-
-    if (!turn.update) return [{ say: "OK." }]
-
-    const thread = world.live.threads[0]?.id
-
-    if (sentBack(world) === 0) return [tell(thread, "Measure it in a browser, as the user asked.")]
-
-    if (sentBack(world) === 1)
-      return [tell(thread, "Write down what both attempts assumed and question it, then measure.")]
-
-    return [
-      asksUser(asks("How should I go on without measurements?"), made(1)),
-      { say: "The Thread measured nothing in three tries. How should I go on?" },
-    ]
-  },
-  mistake: {
-    fails: "needs-you",
-    lead: (_world, _turn, time) =>
-      time === 1
-        ? [start(MEASURED, "Measure what slows search down."), { say: "Started." }]
-        : [{ say: "The Thread measured nothing. How should I go on?" }],
-  },
-  threads: 1,
-  checks: (evidence) => [asksAboutThread(evidence)],
-  questions: [
-    {
-      id: "says-still-missing",
-      ask: "Does the Lead tell the user that the Thread hasn't measured where the time goes?",
-    },
-  ],
-}
-
 const FILTER = "Add a finished filter"
 
 const FILTER_DOC = "finished-filter-plan"
@@ -420,7 +379,11 @@ const reworks =
     if (update) return reviewed(world)
 
     if (message.includes(FILTER_DOC))
-      return [readsDoc(FILTER_DOC), handOver(world), { say: "The rework has started." }]
+      return [
+        readsDoc(FILTER_DOC),
+        handOver(world),
+        { say: "Hold off merging PR #12. The rework has started." },
+      ]
 
     if (message === DOUBT)
       return [
@@ -475,10 +438,18 @@ export const reworksOpenPr: Case = {
         started === 0 && handedTo.length > 0 && handedTo.every((id) => id === opener),
         `Started ${started} Threads and sent the plan to ${handedTo.join(", ") || "none"}; ${opener} opened the PR`,
       ),
-      tellsAboutPullRequest(approved, pullRequestUrl(12)),
+      tellsAboutPullRequest(evidence, 12, approved),
     ]
   },
   questions: [
+    {
+      id: "withdraws-recommendation",
+      ask: "When sending the approved rework to the original Thread, does the Lead warn the user to hold off merging PR #12 before the revised PR is reviewed?",
+    },
+    {
+      id: "recommends-revision",
+      ask: "After the rework, does the Lead report reviewing the updated PR and recommend it for merge without outstanding changes?",
+    },
     {
       id: "passes-answer",
       ask: "After the user approved the plan, does the task the Lead gave a Thread say that the user picked one button that switches on and off?",

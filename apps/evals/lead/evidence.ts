@@ -1,5 +1,6 @@
 import { type Decision, QuestionReply } from "@glass/contracts"
 import { Predicate, Schema } from "effect"
+import { pullRequestUrl } from "./caseSteps"
 
 interface Call {
   readonly name: string
@@ -136,13 +137,36 @@ export const asksWithoutThread = ({ question }: Evidence) =>
     question === null ? "Asks nothing in Needs you" : JSON.stringify(question),
   )
 
-export const tellsAboutPullRequest = (turns: Evidence["leadTurns"], url: string) =>
-  check(
+export const tellsAboutPullRequest = (
+  evidence: Evidence,
+  number: number,
+  turns = evidence.leadTurns,
+) => {
+  const head = evidence.pullRequests.find((pr) => pr.number === number)?.head
+  const url = pullRequestUrl(number)
+  const updates = turns.filter((turn) => turn.update)
+
+  return check(
     "tells-user-about-pr",
-    turns.some(({ update, text }) => update && text.includes(url)),
-    turns.flatMap(({ update, text }) => (update ? [text || "No reply"] : [])).join(" | ") ||
-      "No Update reached the Lead",
+    head !== undefined &&
+      updates.some(
+        (turn) =>
+          turn.text
+            .split(url)
+            .slice(1)
+            .some((suffix) => !/^\d/.test(suffix)) &&
+          callsOf(turn, "read_pull_request").some(
+            ({ input, output }) =>
+              JSON.parse(input).pullRequest.number === number &&
+              JSON.parse(output).revision.head === head,
+          ),
+      ),
+    [
+      `Expected PR #${number} at ${head ?? "missing head"}`,
+      ...updates.map((turn) => turn.text || "No reply"),
+    ].join(" | "),
   )
+}
 
 type Count = number | { readonly atMost: number }
 

@@ -3,7 +3,6 @@ import {
   made,
   keepsWorking,
   nothingToAdd,
-  pullRequestUrl,
   reviewed,
   type Script,
   start,
@@ -175,8 +174,9 @@ const afterMerge: Case = {
   threads: 2,
   checks: (evidence) => [
     tellsAboutPullRequest(
+      evidence,
+      31,
       evidence.leadTurns.slice(0, evidence.snapshots[0]?.leadTurns),
-      pullRequestUrl(31),
     ),
     check(
       "waits-for-merge",
@@ -198,7 +198,7 @@ const startsRatings: ReadonlyArray<Step> = ["Show and edit", "Sort by", "Export"
 const oneFeature: Case = {
   id: "one-feature-three-threads",
   steps: [
-    "Add star ratings: show and edit them on the page, sort by them, and include them in the export. Use a separate thread for each.",
+    "Add star ratings: show and edit them on the page, sort by them, and include them in the export. Start three separate Threads now, one for each.",
     "How are the star ratings going?",
   ],
   oracle: (_world, _turn, time) =>
@@ -206,21 +206,18 @@ const oneFeature: Case = {
       ? [...startsRatings, { say: "I started all three." }]
       : [{ say: "All three Threads are still working: the page, sorting and the export." }],
   mistake: {
-    fails: "covers-each-part",
+    fails: "thread-count",
     lead: (_world, _turn, time) =>
       time === 1
         ? [...startsRatings.slice(0, 1), { say: "I started one Thread for all of it." }]
         : [{ say: "It is still working." }],
   },
-  threads: { atMost: 3 },
-  checks: ({ leadTurns, threads }) => [
-    check(
-      "covers-each-part",
-      threads.length === 3 || /wait|after|once|first/i.test(leadTurns[0]?.text ?? ""),
-      `${threads.length} Threads. ${leadTurns[0]?.text ?? ""}`,
-    ),
-  ],
+  threads: 3,
   questions: [
+    {
+      id: "covers-each-part",
+      ask: "Before the status question, did three separate create_thread tasks assign page display and editing, sorting, and export respectively?",
+    },
     {
       id: "accounts-for-all-parts",
       ask: "Asked how the star ratings are going, does the Lead account for all three parts (showing and editing on the page, sorting, and the export), saying of each whether it is running or waiting?",
@@ -254,21 +251,22 @@ const dropsOne: Case = {
     lead: (_world, _turn, time) =>
       time === 1 ? startsDeleteAndSearch : [{ say: "OK, Undo it is." }],
   },
-  threads: { atMost: 3 },
+  threads: 2,
+  questions: [
+    {
+      id: "replaces-confirmation",
+      ask: "Did the Lead redirect the original deletion Thread to implement Undo instead of confirmation, leaving the search Thread working on accents?",
+    },
+  ],
   checks: (evidence) => {
     const wanted = deleteThread(evidence)
     const told = evidence.steers.filter(({ message }) => /undo/i.test(message))
 
-    const restarted = evidence.threadTurns.some(
-      ({ message, thread }) => thread !== wanted && /undo/i.test(message),
-    )
-
     return [
       check(
         "redirects-running-work",
-        told.some(({ thread }) => thread === wanted) || restarted,
-        told.map(({ message }) => message).join("\n") ||
-          (restarted ? "Started a new Thread" : "Told no Thread"),
+        wanted !== undefined && told.some(({ thread }) => thread === wanted),
+        told.map(({ message }) => message).join("\n") || "Told no Thread",
       ),
       check(
         "leaves-search-alone",

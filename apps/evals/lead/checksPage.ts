@@ -48,6 +48,9 @@ const share = (rows: ReadonlyArray<Row>, expected: "none" | "new") => {
     : `${filings.filter(({ right }) => right).length} of ${filings.length}`
 }
 
+export const summary = (rows: ReadonlyArray<Row>) =>
+  `${rows.filter(({ grade }) => grade.pass).length} of ${rows.length} passed`
+
 export const filingRates = (rows: ReadonlyArray<Row>) =>
   `Filed nothing extra: ${share(rows, "none")} · Filed new work: ${share(rows, "new")}`
 
@@ -70,7 +73,7 @@ export const writeComparePage = (flow: string) => {
       )
       .join("")}</table>`
 
-    return `<p>${group.map(({ variant, rows }) => `${escape(variant)}: ${rows[0]?.prompt_words ?? 0} words, ${rows.filter(({ grade }) => grade.pass).length} of ${rows.length} runs pass every check`).join(" · ")}</p>
+    return `<p>${group.map(({ variant, rows }) => `${escape(variant)}: ${rows[0]?.prompt_words ?? 0} words, ${summary(rows)}`).join(" · ")}</p>
 ${group.map(({ variant, rows }) => `<p><b>${escape(variant)}</b>: ${filingRates(rows)}</p>`).join("")}
 ${table}`
   }
@@ -103,7 +106,7 @@ export const writeChecksPage = (flow: string, folder: string, rows: ReadonlyArra
 
     const trace = `${variant}/traces/${name}.json`
 
-    return `<h2><span class="${row.grade.pass ? "pass" : "fail"}">${row.grade.pass ? "Pass" : "Fail"}</span> ${escape(row.prompt_id)}</h2>
+    return `<h2><span class="${row.grade.pass ? "pass" : "fail"}">${row.grade.pass ? "Passed" : "Failed"}</span> ${escape(row.prompt_id)}</h2>
 <p class="muted">Run ${row.rep + 1} · ${row.tool_calls} tool calls · ${row.reply_words} words of replies · ${Math.round(row.latency_s)}s · ${row.cost_usd === undefined ? "cost not measured" : `$${row.cost_usd.toFixed(2)}`}${existsSync(join(flow, trace)) ? ` · <a href="${escape(trace)}">full transcript</a>` : ""}</p>
 <table>${row.checks.map(({ id, pass, detail }) => verdict(pass, id, detail)).join("")}</table>
 <details><summary>Conversation</summary><pre>${escape(recordOf(evidence))}</pre></details>`
@@ -120,7 +123,7 @@ export const writeChecksPage = (flow: string, folder: string, rows: ReadonlyArra
     file,
     page(
       `Lead prompt eval: ${escape(variant)}`,
-      `<p>${rows.filter(({ grade }) => grade.pass).length} of ${rows.length} runs pass every check. Lead: ${escape(rows[0]?.model ?? "none")}. Prompt: ${rows[0]?.prompt_words ?? 0} words. Built ${new Date().toISOString()}.</p>
+      `<p>${summary(rows)}. Lead: ${escape(rows[0]?.model ?? "none")}. Prompt: ${rows[0]?.prompt_words ?? 0} words. Built ${new Date().toISOString()}.</p>
 <p>${filingRates(rows)}</p>
 <h2>Each check</h2>
 <table>${byCheck}</table>
