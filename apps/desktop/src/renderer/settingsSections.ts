@@ -132,6 +132,12 @@ export const settings = {
     label: "Color scheme",
     searchTerms: "system light dark theme",
   },
+  "text-font": { section: "appearance", label: "Text font", searchTerms: "fonts geist inter" },
+  "code-font": {
+    section: "appearance",
+    label: "Code font",
+    searchTerms: "fonts diffs system monospace geist mono jetbrains",
+  },
   "resource-usage": { section: "appearance", label: "Show CPU and memory" },
 } satisfies Record<string, Setting>
 

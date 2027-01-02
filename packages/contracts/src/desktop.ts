@@ -1,5 +1,5 @@
 import type { CapturedContext } from "./thread"
-import type { ColorSchemePreference, Theme } from "./appearance"
+import type { CodeFont, ColorSchemePreference, TextFont, Theme } from "./appearance"
 
 export interface BackendEndpoint {
   readonly url: string
@@ -17,6 +17,8 @@ export type ColorScheme = "light" | "dark"
 export interface Appearance {
   readonly theme: Theme
   readonly colorScheme: ColorSchemePreference
+  readonly textFont: TextFont
+  readonly codeFont: CodeFont
 }
 
 export type ResourceProcess = "Main" | "Renderer" | "Backend" | "GPU" | "Other"
