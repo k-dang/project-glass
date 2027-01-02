@@ -71,7 +71,7 @@ import { FeedbackNote, LineNote } from "./feedbackNote"
 import { Note, NoteChanged, NoteRefused } from "./leadNote"
 import { CheckInAnswer, CheckInChanges, CheckInError, CheckInNotWaiting } from "./checkIn"
 import { FollowedRepository, InvalidRepositoryInput, ThreadRepository } from "./followedRepository"
-import { MergeAction, MergePullRequestError } from "./merge"
+import { MergeAction, MergePullRequestError, TurnOffAutoMergeError } from "./merge"
 import { InputAttachment, InboxItems, AgentInputAnswer, AgentInputNotWaiting } from "./inbox"
 import { ListChange } from "./listChange"
 import { NeedsYouItems, TurnSeen } from "./needsYou"
@@ -346,6 +346,10 @@ export class GlassRpcs extends RpcGroup.make(
   Rpc.make("MergePullRequest", {
     payload: { pullRequestId: Schema.String, revision: Revision, action: MergeAction },
     error: MergePullRequestError,
+  }),
+  Rpc.make("TurnOffAutoMerge", {
+    payload: { pullRequestId: Schema.String },
+    error: TurnOffAutoMergeError,
   }),
   Rpc.make("UpdatePullRequestDescription", {
     payload: {

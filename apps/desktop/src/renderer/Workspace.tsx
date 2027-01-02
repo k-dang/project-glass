@@ -834,7 +834,7 @@ function PullRequestHeader(props: {
             </span>
           </span>
           <span className="flex flex-wrap items-center justify-end gap-1">
-            <StatusChips pullRequest={pullRequest} />
+            <StatusChips pullRequest={pullRequest} onReload={props.onReload} />
           </span>
         </div>
       </div>

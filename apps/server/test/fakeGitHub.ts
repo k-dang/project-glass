@@ -199,6 +199,10 @@ const GraphQLRequest = Schema.Union([
     }),
   }),
   Schema.Struct({
+    operationName: Schema.Literal("DisablePullRequestAutoMerge"),
+    variables: Schema.Struct({ pullRequestId: Schema.String }),
+  }),
+  Schema.Struct({
     operationName: Schema.Literal("EnqueuePullRequest"),
     variables: MergeVariables,
   }),
@@ -926,12 +930,31 @@ export const startFakeGitHub = Effect.fnUntraced(function* (options: FakeGitHubO
     return { data: { [field]: { clientMutationId: null } } }
   }
 
+  const disableAutoMerge = (pullRequestId: string) => {
+    const field = "disablePullRequestAutoMerge"
+    const pr = pullRequestById(pullRequestId)
+
+    if (pr === undefined) return unresolvedMutationNode(field, pullRequestId)
+
+    if (pr.state !== "OPEN" || !pr.autoMerge) {
+      return unprocessable(field, "Can't disable auto-merge for this pull request")
+    }
+
+    pr.autoMerge = false
+    pr.edit({})
+
+    return { data: { [field]: { clientMutationId: null } } }
+  }
+
   const answerGraphQL = (request: typeof GraphQLRequest.Type) => {
     switch (request.operationName) {
       case "MergePullRequest":
       case "EnablePullRequestAutoMerge":
       case "EnqueuePullRequest":
         return merge(request)
+
+      case "DisablePullRequestAutoMerge":
+        return disableAutoMerge(request.variables.pullRequestId)
 
       case "PullRequest":
       case "TourInput":

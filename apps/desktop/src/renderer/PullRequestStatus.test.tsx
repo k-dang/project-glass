@@ -25,11 +25,18 @@ it("falls back to the reviewers' own states when the repository requires no revi
   ] as const
 
   for (const [reviewers, label] of cases) {
-    render(<StatusChips pullRequest={pullRequest({ approval: null, reviewers })} />)
+    render(
+      <StatusChips pullRequest={pullRequest({ approval: null, reviewers })} onReload={() => {}} />,
+    )
     expect(screen.getByText(label)).toBeDefined()
     cleanup()
   }
 
-  render(<StatusChips pullRequest={pullRequest({ approval: "review-required", reviewers: [] })} />)
+  render(
+    <StatusChips
+      pullRequest={pullRequest({ approval: "review-required", reviewers: [] })}
+      onReload={() => {}}
+    />,
+  )
   expect(screen.getByText("Review required")).toBeDefined()
 })

@@ -156,7 +156,7 @@ it.effect("discards a pre-merge read and immediately retries a failed observatio
 
       yield* Deferred.await(started)
       yield* TestClock.adjust("1 second")
-      yield* statuses.merged("pr")
+      yield* statuses.reread("pr")
       yield* Deferred.succeed(release, undefined)
       yield* Fiber.join(watcher)
       assert.deepStrictEqual(seen, ["merged"])

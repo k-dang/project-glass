@@ -369,6 +369,7 @@ export const seedDemoPullRequests = (github: FakeGitHub) => {
       author: "hubot",
       body: "Adds a per-client token bucket in front of the public API.",
       requestedReviewers: [VIEWER.login],
+      mergeStateStatus: "BLOCKED",
       checkRuns: [
         ["build", "SUCCESS"],
         ["lint", "SUCCESS"],

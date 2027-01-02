@@ -28,7 +28,7 @@ export const mergePullRequest = Effect.gen(function* () {
     action: MergeAction,
   ) {
     const merged = yield* github.mergePullRequest(pullRequestId, revision, action)
-    yield* status.merged(pullRequestId)
+    yield* status.reread(pullRequestId)
 
     if (merged !== null) yield* recordMerged(merged)
   }, Effect.ensuring(lists.refreshSoon))

@@ -3,7 +3,6 @@ import type {
   Approval,
   Check,
   CheckState,
-  MergeUnderWay,
   PullRequest,
   PullRequestState,
   Reviewer,
@@ -26,7 +25,7 @@ import {
   UserRoundCheck,
   Users,
 } from "lucide-react"
-import type { ReactNode } from "react"
+import { type ReactNode, useState } from "react"
 import { Button } from "@/components/ui/button"
 import { Popover, PopoverContent, PopoverTitle, PopoverTrigger } from "@/components/ui/popover"
 import {
@@ -36,6 +35,7 @@ import {
   mergedLabel,
   type StatusLabel,
 } from "./status"
+import { TurnOffAutoMerge } from "./TurnOffAutoMerge"
 
 const approved: StatusLabel = { label: "Approved", icon: UserRoundCheck, tone: "text-added" }
 
@@ -154,7 +154,11 @@ export function ReloadPullRequest(props: {
   )
 }
 
-export function StatusChips(props: { pullRequest: PullRequest; look?: Look }) {
+export function StatusChips(props: {
+  pullRequest: PullRequest
+  look?: Look
+  onReload: () => void
+}) {
   const { pullRequest, look = "chip" } = props
 
   return (
@@ -162,8 +166,16 @@ export function StatusChips(props: { pullRequest: PullRequest; look?: Look }) {
       <ReviewersChip pullRequest={pullRequest} look={look} />
       <ChecksChip pullRequest={pullRequest} look={look} />
       <ConflictsChip pullRequest={pullRequest} look={look} />
-      {pullRequest.mergeUnderWay !== null && (
-        <MergeUnderWayChip underWay={pullRequest.mergeUnderWay} look={look} />
+      {pullRequest.mergeUnderWay === "auto-merge" && (
+        <AutoMergeChip
+          key={pullRequest.id}
+          pullRequest={pullRequest}
+          look={look}
+          onReload={props.onReload}
+        />
+      )}
+      {pullRequest.mergeUnderWay === "merge-queue" && (
+        <HintChip summary={inMergeQueue} look={look} />
       )}
     </>
   )
@@ -204,9 +216,16 @@ const lookClasses: Record<Look, string> = {
   inline: "h-6 gap-1 px-1 text-xs font-normal text-muted-foreground",
 }
 
-function Label(props: { look: Look; children: string }) {
+function Label(props: { look: Look; lasting?: boolean | undefined; children: string }) {
   return props.look === "inline" ? (
-    <span className="@max-[22rem]:sr-only">{props.children}</span>
+    <span
+      className={cn(
+        "@max-[22rem]:sr-only",
+        !props.lasting && "group-data-merging/statuses:@max-[28rem]:sr-only",
+      )}
+    >
+      {props.children}
+    </span>
   ) : (
     props.children
   )
@@ -217,6 +236,7 @@ function StatusChip(props: {
   title: string
   details: ReactNode | null
   look: Look
+  offersAction?: boolean
 }) {
   const { label, icon: Icon, tone } = props.summary
 
@@ -235,8 +255,10 @@ function StatusChip(props: {
         }
       >
         <Icon aria-hidden className={cn("size-3.5", tone)} />
-        <Label look={props.look}>{label}</Label>
-        {props.look === "chip" && (
+        <Label look={props.look} lasting={props.offersAction}>
+          {label}
+        </Label>
+        {(props.look === "chip" || props.offersAction) && (
           <ChevronDown aria-hidden className="size-3 text-muted-foreground" />
         )}
       </PopoverTrigger>
@@ -308,23 +330,37 @@ export function CheckList(props: { checks: ReadonlyArray<Check> }) {
   )
 }
 
-const mergesUnderWay: Record<MergeUnderWay, HintedSummary> = {
-  "auto-merge": {
-    label: "Auto-merge on",
-    icon: GitMerge,
-    tone: "text-viewed",
-    title: "GitHub merges this PR once required checks and Reviews pass.",
-  },
-  "merge-queue": {
-    label: "In merge queue",
-    icon: GitMerge,
-    tone: "text-viewed",
-    title: "GitHub's merge queue merges this PR after its checks pass.",
-  },
+const autoMergeOn: StatusLabel = { label: "Auto-merge on", icon: GitMerge, tone: "text-viewed" }
+
+const inMergeQueue: HintedSummary = {
+  label: "In merge queue",
+  icon: GitMerge,
+  tone: "text-viewed",
+  title: "GitHub's merge queue merges this PR after its checks pass.",
 }
 
-function MergeUnderWayChip(props: { underWay: MergeUnderWay; look: Look }) {
-  return <HintChip summary={mergesUnderWay[props.underWay]} look={props.look} />
+function AutoMergeChip(props: { pullRequest: PullRequest; look: Look; onReload: () => void }) {
+  const [turnedOff, setTurnedOff] = useState(false)
+
+  if (turnedOff) return null
+
+  return (
+    <StatusChip
+      summary={autoMergeOn}
+      title="Auto-merge"
+      details={
+        <TurnOffAutoMerge
+          pullRequest={props.pullRequest}
+          onTurnedOff={() => {
+            setTurnedOff(true)
+            props.onReload()
+          }}
+        />
+      }
+      look={props.look}
+      offersAction
+    />
+  )
 }
 
 interface HintedSummary extends StatusLabel {

@@ -2,6 +2,7 @@ import { assert, describe, it } from "@effect/vitest"
 import {
   AddToMergeQueue,
   AddToMergeQueueWhenReady,
+  AutoMergeNotOn,
   Merge,
   MergeRejected,
   MergeWhenReady,
@@ -9,7 +10,7 @@ import {
   StaleRevision,
 } from "@glass/contracts"
 import { Effect } from "effect"
-import type { FakePullRequestSeed } from "../../test/fakePullRequest"
+import type { FakePullRequest, FakePullRequestSeed } from "../../test/fakePullRequest"
 import { startSignedInBackend } from "../../test/harness"
 
 const base = { sha: "b0", files: { "greet.ts": "hello\n" } }
@@ -104,6 +105,45 @@ describe("Merging", () => {
           [reloaded.state, reloaded.mergeAction, reloaded.mergeUnderWay],
           ["open", null, expected],
         )
+      }
+    }),
+  )
+
+  it.live("turns off auto-merge, then offers the merge action again", () =>
+    Effect.gen(function* () {
+      const { github, client } = yield* startSignedInBackend
+      const pr = github.seedPullRequest({ mergeStateStatus: "BLOCKED", base, head })
+      pr.autoMerge = true
+      const ref = new PullRequestRef(pr)
+      const { pullRequest } = yield* client.LoadPullRequest({ pullRequest: ref })
+      assert.strictEqual(pullRequest.mergeUnderWay, "auto-merge")
+
+      yield* client.TurnOffAutoMerge({ pullRequestId: pullRequest.id })
+
+      const reloaded = (yield* client.LoadPullRequest({ pullRequest: ref })).pullRequest
+      assert.deepStrictEqual(
+        [reloaded.mergeAction, reloaded.mergeUnderWay],
+        [MergeWhenReady.make({ method: "merge" }), null],
+      )
+    }),
+  )
+
+  it.live("says what became of the PR when auto-merge is no longer on", () =>
+    Effect.gen(function* () {
+      const { github, client } = yield* startSignedInBackend
+
+      for (const [change, now] of [
+        [(pr) => pr.edit({ state: "MERGED" }), "merged"],
+        [(pr) => void Object.assign(pr, { autoMerge: false, inMergeQueue: true }), "merge-queue"],
+        [(pr) => void Object.assign(pr, { autoMerge: false }), "off"],
+      ] satisfies ReadonlyArray<readonly [(pr: FakePullRequest) => void, AutoMergeNotOn["now"]]>) {
+        const pr = github.seedPullRequest({ mergeStateStatus: "BLOCKED", base, head })
+        pr.autoMerge = true
+        change(pr)
+
+        const error = yield* client.TurnOffAutoMerge({ pullRequestId: pr.id }).pipe(Effect.flip)
+
+        assert.deepStrictEqual(error, new AutoMergeNotOn({ now }))
       }
     }),
   )

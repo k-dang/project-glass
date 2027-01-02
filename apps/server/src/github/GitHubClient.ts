@@ -1,4 +1,6 @@
 import {
+  AutoMergeNotOn,
+  AutoMergeRejected,
   BinaryFile,
   type ChangedFile,
   ReactionSubjectNotFound,
@@ -106,7 +108,13 @@ import {
   toReviewRequestsPage,
   toSubscribedDetails,
 } from "./repositoryPullRequests"
-import { HEAD_MOVED, type MergedPullRequest, mergedIn, mergeOperation } from "./merging"
+import {
+  DISABLE_AUTO_MERGE_MUTATION,
+  HEAD_MOVED,
+  type MergedPullRequest,
+  mergedIn,
+  mergeOperation,
+} from "./merging"
 import { toPullRequestStatus } from "./pullRequestStatus"
 import { type LookedUpPullRequest, QueuedPullRequests } from "./queuedPullRequests"
 import { type Branch, EndedBranchPullRequests, type EndedPullRequest } from "./branchPullRequests"
@@ -386,6 +394,9 @@ export class GitHubClient extends Context.Service<
       revision: Revision,
       action: MergeAction,
     ) => Effect.Effect<MergedPullRequest | null, StaleRevision | MergeRejected | ConnectionError>
+    readonly turnOffAutoMerge: (
+      pullRequestId: string,
+    ) => Effect.Effect<void, AutoMergeRejected | AutoMergeNotOn | ConnectionError>
     readonly updateDescription: (
       pullRequestId: string,
       previous: string,
@@ -1265,6 +1276,33 @@ export class GitHubClient extends Context.Service<
         return mergedIn(answer)
       })
 
+      const turnOffAutoMerge = Effect.fn("GitHubClient.turnOffAutoMerge")(function* (
+        pullRequestId: string,
+      ) {
+        yield* graphql({
+          name: "DisablePullRequestAutoMerge",
+          query: DISABLE_AUTO_MERGE_MUTATION,
+          variables: { pullRequestId },
+          response: MutationResponse,
+          domainError: ({ message }) => new AutoMergeRejected({ message }),
+        }).pipe(
+          Effect.catchTag("AutoMergeRejected", (rejected) =>
+            pullRequestStatus(pullRequestId).pipe(
+              Effect.catch(() => Effect.fail(rejected)),
+              Effect.flatMap(({ status: { state, mergeUnderWay } }) =>
+                Effect.fail(
+                  mergeUnderWay === "auto-merge"
+                    ? rejected
+                    : new AutoMergeNotOn({
+                        now: state === "merged" ? "merged" : (mergeUnderWay ?? "off"),
+                      }),
+                ),
+              ),
+            ),
+          ),
+        )
+      })
+
       const updateDescription = Effect.fn("GitHubClient.updateDescription")(function* (
         pullRequestId: string,
         previous: string,
@@ -1416,6 +1454,7 @@ export class GitHubClient extends Context.Service<
         deleteDraft,
         submitReview,
         mergePullRequest,
+        turnOffAutoMerge,
         updateDescription,
         replyToReviewThread,
         setReviewThreadResolved,

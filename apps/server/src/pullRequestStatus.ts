@@ -175,7 +175,7 @@ const make = Effect.gen(function* () {
       }),
     )
 
-  const merged = (id: string) =>
+  const reread = (id: string) =>
     Effect.scoped(
       Effect.gen(function* () {
         const cached = yield* RcMap.getOption(observations, id)
@@ -192,7 +192,7 @@ const make = Effect.gen(function* () {
       }),
     )
 
-  return { load, watch, refresh, merged }
+  return { load, watch, refresh, reread }
 })
 
 export class PullRequestStatuses extends Context.Service<

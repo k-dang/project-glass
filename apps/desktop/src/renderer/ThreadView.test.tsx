@@ -1761,7 +1761,7 @@ it("shows in the pane that auto-merge is on, where Merge would be missing withou
   const pane = await screen.findByRole("tabpanel", { name: "#42" })
 
   expect(await within(pane).findByText("Auto-merge on")).toBeTruthy()
-  expect(within(pane).queryByRole("button", { name: /merge/i })).toBeNull()
+  expect(within(pane).queryByRole("button", { name: /^merge/i })).toBeNull()
 })
 
 it("shows the PR as merged after merging it from the pane", async () => {
