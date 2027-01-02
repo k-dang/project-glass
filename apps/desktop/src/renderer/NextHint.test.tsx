@@ -238,16 +238,20 @@ it("leaves Global chat's Earlier Sessions for its waiting Question", async () =>
 const threadNamed = (id: string, sideChat: Thread["sideChat"] = null) =>
   new Thread({ ...threadFields, id, name: id, sideChat })
 
-it("goes on from a side chat you opened yourself", async () => {
+it.each([
+  { from: "a side chat you opened yourself", leavesTab: false, next: "Merge it?" },
+  { from: "the Thread once its side chat is hidden", leavesTab: true, next: "Push now?" },
+])("goes on from $from", async ({ leavesTab, next }) => {
   const asked = [
     { of: threadNamed("first"), question: "Rename it?" },
     { of: threadNamed("side", { of: thread.id, used: true }), question: "Why wait?" },
+    { of: thread, question: "Merge it?" },
     { of: threadNamed("last"), question: "Push now?" },
   ].map(({ of, question }) => ({ of, part: QuestionPart.make(questionPart(question)) }))
 
   const { user } = mount(
     {
-      seed: seedThreads(asked.map(({ of }) => of)),
+      seed: seedThreads(asked.flatMap(({ of }) => (of === thread ? [] : [of]))),
       handlers: {
         WatchNeedsYou: () =>
           Stream.make(
@@ -272,6 +276,8 @@ it("goes on from a side chat you opened yourself", async () => {
   await screen.findByText("Why wait?")
   await waitFor(() => expect(window.location.hash).toBe(`#/threads/${thread.id}`))
 
+  if (leavesTab) await user.click(screen.getByRole("button", { name: "New tab" }))
+
   await user.keyboard(NEXT)
-  await focusedOn("Push now?")
+  await focusedOn(next)
 })
