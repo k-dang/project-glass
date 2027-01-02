@@ -123,7 +123,6 @@ export function ModelPicker<H extends AgentHarness>(props: {
               className={cn(chip, "text-foreground")}
               aria-label={`${harnessDefinitions[props.harness].name}: ${summary}`}
               aria-busy={busy}
-              title={summary}
             />
           }
         >
@@ -155,6 +154,7 @@ export function ModelPicker<H extends AgentHarness>(props: {
       </Popover>
       {efforts.length > 0 && (
         <ChipSelect
+          tooltip={false}
           label="Effort"
           align="end"
           indicator={false}

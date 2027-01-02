@@ -35,6 +35,7 @@ export function ChipSelect<Value extends string>(props: {
   className?: string
   align?: "start" | "end"
   indicator?: boolean
+  tooltip?: boolean
   action?: { label: string; icon: ReactNode; onSelect: () => void; disabled: boolean } | undefined
 }) {
   const valueLabel =
@@ -64,7 +65,7 @@ export function ChipSelect<Value extends string>(props: {
       <SelectTrigger
         aria-label={props.label}
         aria-busy={props.busy}
-        title={valueLabel}
+        title={props.tooltip === false ? undefined : valueLabel}
         size="sm"
         indicator={props.indicator}
         className={cn(chip, props.className)}
