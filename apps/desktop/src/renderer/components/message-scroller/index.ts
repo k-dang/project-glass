@@ -18,6 +18,7 @@ export const MessageScroller = {
 
 export {
   useHoldScrollPosition,
+  useKeepFollowingEnd,
   useMessageScroller,
   useMessageScrollerScrollable,
   useMessageScrollerVisibility,
