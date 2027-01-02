@@ -107,6 +107,25 @@ export const describeError = (error: BackendError): Problem =>
         title: "GitHub didn't merge the pull request",
         detail: gitHubReason(message),
       }),
+      AutoMergeRejected: ({ message }) => ({
+        title: "GitHub didn't turn off auto-merge",
+        detail: gitHubReason(message),
+      }),
+      AutoMergeNotOn: ({ now }) =>
+        ({
+          merged: {
+            title: "The pull request already merged",
+            detail: "It merged before Glass could turn off auto-merge.",
+          },
+          "merge-queue": {
+            title: "The pull request is already in the merge queue",
+            detail: "Auto-merge added it before Glass could turn it off.",
+          },
+          off: {
+            title: "Auto-merge was already off",
+            detail: "The pull request won't merge on its own.",
+          },
+        })[now],
       DescriptionChanged: () => ({
         title: "The description changed on GitHub",
         detail: "Someone changed it after you opened it.",

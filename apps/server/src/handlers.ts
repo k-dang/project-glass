@@ -201,6 +201,8 @@ export const GlassRpcHandlers = GlassRpcs.toLayer(
         github.replyToReviewThread(reviewThreadId, body),
       MergePullRequest: ({ pullRequestId, revision, action }) =>
         merge(pullRequestId, revision, action),
+      TurnOffAutoMerge: ({ pullRequestId }) =>
+        github.turnOffAutoMerge(pullRequestId).pipe(Effect.ensuring(status.reread(pullRequestId))),
       UpdatePullRequestDescription: ({ pullRequestId, previous, description }) =>
         github.updateDescription(pullRequestId, previous, description),
       SetReviewThreadResolved: ({ reviewThreadId, resolved }) =>

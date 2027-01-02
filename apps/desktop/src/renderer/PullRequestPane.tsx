@@ -197,7 +197,7 @@ function LoadedPullRequest(props: {
           />
         )}
         <span className="@container -mr-1 flex min-w-0 flex-1 items-center justify-end gap-0.5">
-          <StatusChips pullRequest={pullRequest} look="inline" />
+          <StatusChips pullRequest={pullRequest} look="inline" onReload={props.onReload} />
         </span>
       </div>
       <TabsContent

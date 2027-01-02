@@ -183,7 +183,7 @@ const make = Effect.gen(function* () {
       }),
     )
 
-  const merged = (id: string) =>
+  const reread = (id: string) =>
     Effect.scoped(
       Effect.gen(function* () {
         const cached = yield* RcMap.getOption(observations, id)
@@ -202,7 +202,7 @@ const make = Effect.gen(function* () {
 
   const subscribeMerges = PubSub.subscribe(merges).pipe(Effect.map(Stream.fromSubscription))
 
-  return { load, watch, refresh, merged, subscribeMerges }
+  return { load, watch, refresh, reread, subscribeMerges }
 })
 
 export class PullRequestStatuses extends Context.Service<

@@ -32,3 +32,18 @@ export class MergeRejected extends Schema.TaggedError<MergeRejected>()("MergeRej
 }) {}
 
 export const MergePullRequestError = Schema.Union([StaleRevision, MergeRejected, ConnectionError])
+
+export class AutoMergeRejected extends Schema.TaggedError<AutoMergeRejected>()(
+  "AutoMergeRejected",
+  { message: Schema.String },
+) {}
+
+export class AutoMergeNotOn extends Schema.TaggedError<AutoMergeNotOn>()("AutoMergeNotOn", {
+  now: Schema.Literals(["merged", "merge-queue", "off"]),
+}) {}
+
+export const TurnOffAutoMergeError = Schema.Union([
+  AutoMergeRejected,
+  AutoMergeNotOn,
+  ConnectionError,
+])
