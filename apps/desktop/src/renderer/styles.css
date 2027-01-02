@@ -732,6 +732,119 @@
   }
 }
 
+@utility glass-bead {
+  position: relative;
+  isolation: isolate;
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 2rem;
+  height: 2rem;
+  overflow: hidden;
+  border-radius: 50%;
+  outline: none;
+  cursor: pointer;
+  color: light-dark(#26263a, #ffffff);
+  background: light-dark(#e9ebf4, #2b2c36);
+  box-shadow:
+    inset 0 0 0 0.5px light-dark(#0000002e, #ffffff38),
+    0 1px 2px #00000033;
+  transition:
+    scale 120ms var(--ease-out),
+    box-shadow 200ms ease,
+    color 200ms ease;
+
+  & > * {
+    pointer-events: none;
+  }
+
+  & > svg {
+    z-index: 3;
+    width: 1rem;
+    height: 1rem;
+  }
+
+  & > [data-bead] {
+    position: absolute;
+    inset: 0;
+    border-radius: 50%;
+    transition: opacity 250ms ease;
+  }
+
+  & > [data-bead="light"] {
+    inset: -9px;
+    border-radius: 0;
+    background:
+      radial-gradient(
+        ellipse 40% 30% at 50% 80%,
+        light-dark(#ffffff, #e4fbff) 0,
+        #62d2ff 34%,
+        transparent 100%
+      ),
+      radial-gradient(circle at 24% 58%, #8f7bff 0, transparent 36%),
+      radial-gradient(circle at 76% 56%, #ff8fc4 0, transparent 34%);
+    transition:
+      opacity 250ms ease,
+      transform 600ms var(--ease-out);
+  }
+
+  & > [data-bead="rim"] {
+    z-index: 1;
+    box-shadow:
+      inset 0 0 3px #ffffff8c,
+      inset 0 -1px 1px #ffffff80;
+  }
+
+  & > [data-bead="gloss"] {
+    inset: 1px 4px auto;
+    z-index: 2;
+    height: 9px;
+    background: linear-gradient(light-dark(#ffffffcc, #ffffff80), transparent 85%);
+  }
+
+  &:hover:not(:disabled) {
+    box-shadow:
+      inset 0 0 0 0.5px light-dark(#0000002e, #ffffff66),
+      0 3px 10px -1px #7a8cff8c;
+  }
+
+  &:active:not(:disabled) {
+    scale: 0.94;
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+
+  &:disabled {
+    cursor: default;
+    color: var(--muted-foreground);
+
+    & > [data-bead="light"] {
+      opacity: 0.12;
+    }
+
+    & > [data-bead="rim"] {
+      opacity: 0.35;
+    }
+
+    & > [data-bead="gloss"] {
+      opacity: 0.3;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    &:active:not(:disabled) {
+      scale: none;
+    }
+
+    & > [data-bead="light"] {
+      transform: none !important;
+    }
+  }
+}
+
 @utility backdrop-motion {
   transition: opacity 150ms var(--ease-out);
 
